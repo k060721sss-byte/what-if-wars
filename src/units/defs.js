@@ -375,6 +375,66 @@ export const DEFS = {
       { body: '#5e554d', far: '#3f3832', wing: '#463f38', comb: '#d8433a', beak: '#eaa83a', leg: '#e0a030', legFar: '#b98424' },   // 검은 닭
     ],
   },
+  // 골렘: 느리고 단단한 바위 거인. 총알·불·물기엔 강하고, 폭발·무거운 타격엔 약함(core/Matchup.js). 부서지면 작은 골렘 셋으로 갈라짐
+  golem: {
+    soul: 0,             // 돌이라 영혼이 없음
+    fireMode: 'immune',
+    fireResist: 0.4,
+    fireKnock: 0,
+    name: '골렘',
+    bigUnit: { y: 1.12, w: 0.62 },
+    height: 118,         // 머리 꼭대기까지 약 0.95H
+    hp: 850,
+    mass: 20,            // 밀리지 않음
+    speed: 45,           // px/s 느릿느릿 (뒷걸음질하는 솔져보다는 조금 빠름)
+    accel: 150,
+    decel: 260,
+    turn: 3.6,           // rad/s 몸을 돌리는 빠르기
+    radius: 0.36,        // ×H
+    ring: 0.46,
+    lightArmor: 0.5,     // 총알·화살·불
+    armor: 0.85,
+    popTime: 1.0,        // 초, 돌이 모여 몸이 되는 시간
+    popArmor: 0.3,       // 그동안 받는 피해 배수
+    cooldown: 0.32,      // 공격 사이
+    knock: 420,          // 독수리를 쳐 낼 때 (ai/Sky.js)
+    stagger: 3,          // 초, 큰 충격에 휘청이는 간격 (연달아 묶이지 않게)
+    slam: { windup: 0.72, strike: 0.12, recover: 0.62, reach: 0.72, r: 0.46, damage: 31, knock: 420, stun: 0.5 },   // 두 주먹 내려찍기: reach·r ×H
+    spin: { windup: 0.42, strike: 0.5, recover: 0.5, r: 0.86, damage: 18, knock: 620, stun: 0.35, cooldown: 4.5, many: 4 },   // 둘러싸이면 한 바퀴 휩쓸기
+    throw: { windup: 1.05, strike: 0.16, recover: 0.5, min: 2.0, max: 8.0, damage: 42, r: 0.5, roll: 16, knock: 380, stun: 0.6, cooldown: 5.5, lead: 60, size: 0.42 },   // 바위 던지기 (core/Boulders.js)
+    taunt: { windup: 0.3, strike: 0.75, recover: 0.2, r: 6.5, time: 4, cooldown: 9, first: 0.1 },   // 가슴을 두드려 둘레의 적이 나를 노리게 함
+    pieces: 3,           // 부서지면 나오는 작은 골렘 수
+    iconScale: 0.72,
+    colors: { stone: ['#a9a59b', '#85817a', '#625f5b'], far: ['#7d7a73', '#67645f', '#4e4b49'], core: '#4a3f35', moss: '#7f9a45', eye: '#ffd45e', glow: 'rgba(255,196,60,.35)', crack: '#3b3733' },
+  },
+  golemkin: {
+    soul: 0,
+    side: 'golem',       // 개인전에서도 골렘과 한편
+    fireMode: 'immune',
+    fireResist: 0.5,
+    fireKnock: 0.2,
+    name: '작은 골렘',
+    height: 54,
+    hp: 95,
+    mass: 3,
+    speed: 64,
+    accel: 260,
+    decel: 320,
+    turn: 7,
+    radius: 0.36,
+    ring: 0.46,
+    lightArmor: 0.6,
+    armor: 0.85,
+    popTime: 0.8,
+    popDelay: 0.45,      // 초, 큰 몸이 무너진 뒤 일어서기 시작할 때까지
+    popArmor: 0.3,
+    cooldown: 0.35,
+    stagger: 1.2,
+    punch: { windup: 0.34, strike: 0.1, recover: 0.32, reach: 0.72, r: 0.42, damage: 14, knock: 190, stun: 0 },
+    big: { head: 1.35, fist: 1.05, low: true },
+    iconScale: 1.4,
+    colors: { stone: ['#a9a59b', '#85817a', '#625f5b'], far: ['#7d7a73', '#67645f', '#4e4b49'], core: '#4a3f35', moss: '#7f9a45', eye: '#ffd45e', glow: 'rgba(255,196,60,.35)', crack: '#3b3733' },
+  },
   dragon: {
     soul: 0,             // 악령이 되면 너무 강해서 되살릴 수 없음
     fireMode: 'immune',

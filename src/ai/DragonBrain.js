@@ -13,9 +13,9 @@ const YK = 1.4;                      // 위아래 거리 보정
 const MAX_SLOPE = 0.85;              // 불을 비스듬히 뿜을 수 있는 최대 기울기
 
 // 처리할 가치: 드래곤에게 주는 피해와 잡기 쉬운 정도를 함께 본 값 (솔져 2 기준)
-const WORTH = { soldier: 2, grenadier: 2.6, ballista: 8, soulmage: 4, ape: 5, rhino: 5, viking: 3, dog: 1.2, tanker: 0.8, chicken: 0.25, eagle: 2, dragon: 8 };
+const WORTH = { soldier: 2, grenadier: 2.6, ballista: 8, soulmage: 4, ape: 5, rhino: 5, viking: 3, dog: 1.2, tanker: 0.8, chicken: 0.25, eagle: 2, dragon: 8, golem: 3.5, golemkin: 1 };
 // 코앞에 있을 때의 위험 (근접 피해). 둘러싸였는지·어디에 내려앉을지 볼 때 씀
-const DANGER = { ape: 5, rhino: 4.5, viking: 3, dog: 1.5, dragon: 5, tanker: 0.7, chicken: 0.2, eagle: 0.8 };
+const DANGER = { ape: 5, rhino: 4.5, viking: 3, dog: 1.5, dragon: 5, tanker: 0.7, chicken: 0.2, eagle: 0.8, golem: 4, golemkin: 0.8 };
 export const danger = (o) => (o.airborne || o.burnT > 0 && o.fleeing ? 0 : DANGER[o.type] ?? 0.3);
 
 // 붙은 불만으로도 곧 쓰러질 적 → 더 건드릴 필요 없음
@@ -99,7 +99,7 @@ export function around(u, x, y, r) {
 // 불이 그 적에게 얼마나 통하는지. f = 불이 날아가는 쪽
 function fireK(o, f) {
   if (o.shieldOn) return o.facing * f < 0 ? 0.45 : 1;    // 방패로 막는 방패병 (방패만 달궈짐. 뒤에서 쏘면 그대로 탐)
-  if (o.type === 'dragon') return 0.3;
+  if (o.def.fireMode === 'immune') return 0.3;           // 드래곤·골렘
   return o.airborne ? 0.6 : 1;
 }
 const FL = [];

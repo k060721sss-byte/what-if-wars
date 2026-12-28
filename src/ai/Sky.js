@@ -5,7 +5,7 @@ import { isFoe } from './Steering.js';
 //  2) braceDive: 내리꽂는 독수리가 닿기 직전 유닛마다 다르게 반응 (받아치기·방패 들기·뛰어올라 물기·흩어지기)
 export const SKY = {
   // 받아칠 확률 (내리꽂을 때마다 노려진 유닛 1번, 옆에 있던 같은 편은 절반)
-  viking: 0.17, ape: 0.27, rhino: 0.42, dog: 0.36, dragon: 0.1,
+  viking: 0.17, ape: 0.27, rhino: 0.42, dog: 0.36, dragon: 0.1, golem: 0.2,
   tankerShove: 0.4,   // 방패병: 방패로 막은 뒤 쳐 낼 확률
   snatch: 0.45,       // 방패병: 막혔을 때 독수리가 방패를 낚아채 갈 확률
 };

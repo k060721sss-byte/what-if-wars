@@ -196,7 +196,7 @@ function metal(dst, { base, dur, gain = 0.3, t = 0, ratios = [1, 2.41, 3.83, 5.2
 }
 
 // ---------- 소리 목록 ----------
-const PLACE_PITCH = { chicken: 900, ape: 330, soldier: 620, tanker: 440, viking: 400, dummy: 520, dragon: 230, ballista: 360, grenadier: 560, soulmage: 300, eagle: 480 };
+const PLACE_PITCH = { chicken: 900, ape: 330, soldier: 620, tanker: 440, viking: 400, dummy: 520, dragon: 230, ballista: 360, grenadier: 560, soulmage: 300, eagle: 480, golem: 210 };
 export function place(type, x) {
   if (!gate('place', 2, 0.04)) return;
   if (sample('place_' + type, x) || (type === 'viking' && sample('place_tanker', x)) || sample('place', x)) return;
@@ -265,6 +265,24 @@ export function rhinoRam(x, hit) {
   if (sample('rhino_ram', x)) return;
   apeSlam(x, hit);
 }
+
+// 골렘: 기존의 묵직한 녹음을 나눠 씀 (samples/에 golem_이름.mp3를 넣으면 그걸로 바뀜)
+const golem = (name, alt, gain, max = 2, win = 0.09) => (x) => {
+  if (!gate('g_' + name, max, win) || sample('golem_' + name, x)) return;
+  if (sample(alt, x, gain)) return;
+  const d = out(x, gain);
+  tone(d, { f0: 100, f1: 40, dur: 0.24, gain: 0.7, a: 0.003 });
+  noise(d, { f0: 700, f1: 130, dur: 0.18, gain: 0.45 });
+};
+export const golemStep = golem('step', 'rhino_step', 0.7);
+export const golemSlam = golem('slam', 'ape_slam', 1.1);
+export const golemPunch = golem('punch', 'ape_step', 0.9);
+export const golemSwing = golem('swing', 'axe_swing', 0.8);
+export const golemDig = golem('dig', 'bolt_hit', 0.9);
+export const golemThrow = golem('throw', 'grenade_throw', 1.3);
+export const golemCrack = golem('crack', 'shield_break', 0.7);
+export const golemCrumble = golem('crumble', 'fall_heavy', 1.2);
+export const boulderLand = golem('boulder', 'ape_slam', 0.9);
 
 // 드래곤 불 뿜기: 낮은 바람 소리 (부드럽게, 높은 소리 없이)
 export function dragonFire(x) {

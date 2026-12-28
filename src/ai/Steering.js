@@ -3,7 +3,7 @@ export function isFoe(u, o) {
   return u.team != null && o.team != null ? u.team !== o.team : faction(u) !== faction(o);
 }
 // 개인전에서의 편: 종류별. 악령은 영혼 주술사 편
-export const faction = (u) => (u.wraith ? 'soulmage' : u.type);
+export const faction = (u) => (u.wraith ? 'soulmage' : u.def.side || u.type);
 
 // 목표 찾기(다른 종류 중 가장 가까운), 분리 힘
 // 서로 닿았을 때 중심 간 거리: 몸이 긴 유닛(드래곤, stretchX)은 충돌 타원이 가로로 길어 반경 합보다 멀리서 멈춤 (근접 유닛이 헛걸음하지 않게)
@@ -14,6 +14,8 @@ export function touchR(a, b) {
 // 상대 반경 대신 쓰는 값 (touchR에서 내 반경을 뺀 것)
 export const effR = (a, b) => touchR(a, b) - a.radius;
 export function findTarget(u, units) {
+  const tb = u.tauntBy;   // 골렘이 가슴을 두드려 도발함: 잠깐 동안 그 골렘만 노림
+  if (tb) { if (tb.alive && u.tauntUntil > u.world.clock && isFoe(u, tb)) return tb; u.tauntBy = null; }
   const low = !u.def.ranged || u.type === 'grenadier';   // 하늘에 뜬 독수리(와 끌려간 유닛)를 못 때림 → 땅에 있는 적 먼저
   let best = null, bd = Infinity;
   for (const o of units) {

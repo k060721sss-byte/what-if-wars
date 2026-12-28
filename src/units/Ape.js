@@ -1,4 +1,5 @@
 import { Unit } from './Unit.js';
+import { matchup } from '../core/Matchup.js';
 import { charColors } from '../ai/Burn.js';
 import { Spring } from '../anim/Spring.js';
 import { solve2 } from '../anim/IK.js';
@@ -385,7 +386,7 @@ export class Ape extends Unit {
       const dx = o.x - (ax < sx ? cx : s.x), dy = (o.y - s.y) * (o.def.stretchX > 1 ? 1.3 : 1.8);   // 몸이 두꺼운 드래곤은 옆구리 판정 넉넉히
       const main = o === this.target ? 1.25 : 1;   // 노린 상대는 판정을 조금 넉넉하게
       if (dx * dx + dy * dy < (R * main + o.radius) ** 2) {
-        let dmg = d.damage * (this.rageT > 0 ? d.rageMul : 1);
+        let dmg = d.damage * matchup('ape', o.type) * (this.rageT > 0 ? d.rageMul : 1);
         // 돌진 첫 타격: 솔져는 즉사 아니면 기절
         const charge = this.chargeHit && (o.type === 'soldier' || o.type === 'ballista' || o.type === 'grenadier' || o.type === 'soulmage');
         const kill = charge && Math.random() < d.chargeKill;

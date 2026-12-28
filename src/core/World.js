@@ -15,10 +15,12 @@ import { Dog } from '../units/Dog.js';
 import { Chicken, CHICK_MANY, drawChickShadows, drawChickRings } from '../units/Chicken.js';
 import { Soulmage } from '../units/Soulmage.js';
 import { Eagle } from '../units/Eagle.js';
+import { Golem, Golemkin } from '../units/Golem.js';
 import { Unit } from '../units/Unit.js';
 import { Bullets } from './Bullets.js';
 import { Bolts } from './Bolts.js';
 import { Grenades } from './Grenades.js';
+import { Boulders } from './Boulders.js';
 import { Souls } from './Souls.js';
 import { liftStep, drawLifted, clearLift } from './Lift.js';
 import { prepareWraiths, drawWraith } from '../fx/wraith.js';
@@ -34,7 +36,7 @@ export const TEAMS = [
 
 const NONE = [];
 const byId = (a, b) => a.id - b.id;
-const TYPES = { ape: Ape, dummy: Dummy, soldier: Soldier, tanker: Tanker, viking: Viking, rhino: Rhino, dog: Dog, chicken: Chicken, dragon: Dragon, ballista: Ballista, grenadier: Grenadier, soulmage: Soulmage, eagle: Eagle };
+const TYPES = { ape: Ape, dummy: Dummy, soldier: Soldier, tanker: Tanker, viking: Viking, rhino: Rhino, dog: Dog, chicken: Chicken, dragon: Dragon, ballista: Ballista, grenadier: Grenadier, soulmage: Soulmage, eagle: Eagle, golem: Golem, golemkin: Golemkin };
 
 // 겹친 두 유닛을 질량에 따라 밀어냄 (World.resolveOverlap)
 function pushApart(u, o) {
@@ -75,6 +77,7 @@ export class World {
     this.bullets = new Bullets(this);
     this.bolts = new Bolts(this);
     this.grenades = new Grenades(this);
+    this.boulders = new Boulders(this);   // 골렘이 던진 바위
     this.souls = new Souls(this);   // 영혼 주술사: 날아가는 영혼·악령
     this.wraiths = [];
     this.midX = 400;          // 팀 경계선 (main에서 화면 가운데로 갱신)
@@ -140,7 +143,7 @@ export class World {
   }
   start() { this.phase = 'fight'; this.time = 0; }
   get canStart() { return this.teamMode && this.phase === 'prep' && this.teamCount(0) > 0 && this.teamCount(1) > 0; }
-  clear() { this.battle = false; this.time = 0; if (this.teamMode && !this.autoStart) this.phase = 'prep'; this.units.length = 0; this.particles.clear(); this.bullets.clear(); this.bolts.clear(); this.grenades.clear(); this.souls.clear(); }
+  clear() { this.battle = false; this.time = 0; if (this.teamMode && !this.autoStart) this.phase = 'prep'; this.units.length = 0; this.particles.clear(); this.bullets.clear(); this.bolts.clear(); this.grenades.clear(); this.boulders.clear(); this.souls.clear(); }
   // 마릿수엔 악령을 넣지 않음 (주인 영혼 주술사가 죽으면 함께 사라지므로 승패는 본체로 판정)
   teamCount(team, type) { let n = 0; for (const u of this.units) if (u.team === team && u.alive && !u.wraith && (!type || u.type === type)) n++; return n; }
   count(type) { let n = 0; for (const u of this.units) if (u.type === type && u.alive && !u.wraith) n++; return n; }
@@ -174,6 +177,7 @@ export class World {
       this.bullets.update(dt);
       this.bolts.update(dt);
       this.grenades.update(dt);
+      this.boulders.update(dt);
       for (const u of this.units) if (!u.alive && !u.soulOut) { u.soulOut = true; this.souls.onDeath(u); }
       this.souls.update(dt);
     }
@@ -245,7 +249,7 @@ export class World {
   }
   // 발밑 팀 링: 얇은 선 + 옅은 채움
   drawTeamRing(ctx, u, a) {
-    if (u.team == null || !u.alive || u.heldBy) return;
+    if (u.team == null || !u.alive || u.heldBy || u.popT < 0) return;   // popT < 0: 아직 잔해 속의 작은 골렘
     const { ox, oy } = u.interp(a);
     const r = u.def.ring ? u.def.ring * u.H : Math.max(u.radius * 1.25, 12), c = TEAMS[u.team].color;
     ctx.save();
@@ -267,7 +271,7 @@ export class World {
     const { ox, oy } = u.interp(a);
     const H = u.def.height * u.variance.scale;
     const w = Math.max(30, H * (u.def.bigUnit.w ?? 0.7)), h = 4;
-    const x = u.x + ox - w / 2, y = u.y + oy - H * u.def.bigUnit.y - (u.alt || 0);
+    const x = u.x + ox - w / 2, y = u.y + oy - H * u.def.bigUnit.y - (u.alt || 0) - (u.barUp || 0);
     ctx.save();
     ctx.globalAlpha = (t < HP_SHOW ? 1 : 1 - (t - HP_SHOW) / HP_FADE) * u.alpha;
     ctx.fillStyle = 'rgba(30,30,36,0.55)'; ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
@@ -287,10 +291,12 @@ export class World {
     for (const u of this.units) if (u.wraith) wr.push(u); else if ((!this.manyChick || u.type !== 'chicken') && !u.heldBy) u.drawShadow(ctx, a);
     if (this.manyChick) drawChickShadows(ctx, this.units, a);
     if (wr.length) prepareWraiths(ctx, wr, a);
+    this.boulders.drawShadows(ctx);
     this.drawTeamRings(ctx, a);
     // y 정렬: 아래쪽이 앞
     const s = this.sorted; s.length = 0;
     for (const u of this.units) { s.push(u); if (u.looseCart) s.push(u.looseCart); }   // 두고 내린 석궁은 제 위치 순서로 그림
+    for (const b of this.boulders.list) s.push(b);
     s.sort((p, q) => p.y - q.y);
     for (const u of s) {
       if (u.lifted > 0 || u.liftRot) drawLifted(ctx, u, a, () => (u.wraith ? drawWraith(ctx, u) : u.draw(ctx, a)));

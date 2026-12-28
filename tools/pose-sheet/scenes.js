@@ -6,6 +6,10 @@ const at = (deg, r) => [Math.cos(deg * Math.PI / 180) * r, Math.sin(deg * Math.P
 const noFire = (u) => { u.fireCD = 99; u.flyCD = 99; };
 const dirs = (pre, r, when, o = {}) => DIR.map(([n, a]) => ({ n: `${pre} ${n}`, at: at(a, r), when, ...o }));
 const kill = (dir) => (u) => { if (u.alive) u.takeHit(9999, dir, 0, 200); };
+// 골렘: 정해 둔 공격 중 어느 순간
+const gm = (atk, state, t) => (u) => u.atk === atk && u.state === state && u.stateTime >= t;
+const noTaunt = (u) => { u.tauntCD = 99; u.throwCD = 0; };
+const spinNow = (u, t, w, k) => { if (k === 20) u.begin('spin'); };
 export const SHEETS = {
   soldier: { w: 100, h: 95, cols: 7, cells: [
     { n: '대기', when: after(60) }, { n: '걷기', at: [1500, 0], when: after(70) }, { n: '걷기2', at: [1500, 0], when: after(85) },
@@ -57,6 +61,21 @@ export const SHEETS = {
     { n: '숨 고르기', at: [500, 0], when: st('rest', .4) }, { n: '기절', at: [300, 0], init: (u) => u.stun(3), when: after(40), fx: 1 }, { n: '쓰러지는 중', init: kill(1), when: (u) => u.stateTime > .35 },
     ...dirs('긁기', 500, st('aim', .5)), ...dirs('돌진', 900, (u) => u.state === 'charge' && u.stateTime > .6), ...dirs('받기', 90, st('strike', .25)),
     { n: '쓰러짐', cx: .3, fx: 1, init: kill(1), when: (u) => u.stateTime > 1.6 },
+  ] },
+  golem: { w: 210, h: 200, cols: 6, cells: [
+    { n: '조립', init: (u) => { u.popT = 0; }, when: after(26) }, { n: '대기', when: after(60) }, { n: '걷기', at: [1500, 0], when: after(70) }, { n: '걷기2', at: [1500, 0], when: after(98) },
+    { n: '주먹 들기', at: [130, 0], when: gm('slam', 'windup', .6) }, { n: '내려찍기', at: [130, 0], when: gm('slam', 'recover', .05), fx: 1 },
+    { n: '바위 뽑기', at: [500, 0], init: noTaunt, when: gm('throw', 'windup', .45) }, { n: '바위 들기', at: [500, 0], init: noTaunt, when: gm('throw', 'windup', .95) }, { n: '던지기', at: [500, 0], init: noTaunt, when: gm('throw', 'recover', .02) },
+    { n: '휩쓸기 준비', at: [90, 0], when: gm('spin', 'windup', .36), tick: spinNow }, { n: '휩쓸기', at: [90, 0], when: gm('spin', 'strike', .12), tick: spinNow }, { n: '휩쓸기2', at: [90, 0], when: gm('spin', 'strike', .3), tick: spinNow },
+    { n: '가슴 두드리기', at: [300, 0], init: (u) => u.begin('taunt'), when: gm('taunt', 'strike', .2), fx: 1 }, { n: '휘청', init: (u) => u.stun(1), when: (u) => u.state === 'hit' && u.stateTime > .2 },
+    { n: '금 1', init: (u) => { u.hp *= .5; u.takeHit(1, 1, 0, 0); }, when: after(60) }, { n: '금 2', init: (u) => { u.hp *= .2; u.takeHit(1, 1, 0, 0); }, when: after(60) },
+    ...dirs('걷기', 1500, after(75)), ...dirs('들기', 130, gm('slam', 'windup', .6)), ...dirs('찍기', 130, gm('slam', 'recover', .05)),
+    { n: '무너지는 중', init: kill(1), when: (u) => u.stateTime > .3 }, { n: '무너짐', init: kill(1), when: (u) => u.stateTime > .8 },
+  ] },
+  golemkin: { w: 100, h: 90, cols: 7, cells: [
+    { n: '대기', when: after(60) }, { n: '걷기', at: [1500, 0], when: after(70) }, { n: '걷기2', at: [1500, 0], when: after(85) },
+    { n: '주먹 당기기', at: [60, 0], when: gm('punch', 'windup', .3) }, { n: '주먹질', at: [60, 0], when: gm('punch', 'recover', .04) }, ...dirs('걷기', 1500, after(75)), ...dirs('주먹질', 60, gm('punch', 'recover', .04)),
+    { n: '무너짐', init: kill(1), when: (u) => u.stateTime > .7 },
   ] },
   dog: { w: 100, h: 70, cols: 7, cells: [
     { n: '대기', when: after(60) }, { n: '달리기', at: [2500, 0], when: after(60) }, { n: '달리기2', at: [2500, 0], when: after(66) },
