@@ -14,6 +14,20 @@ const LW = 1.55, LW2 = 1.25;           // 바깥 외곽선(보이는 굵기), �
 // leg: 허벅지·정강이·발등 길이 l, 굵기 r = [엉덩이, 허벅지 가운데, 무릎, 종아리, 발목, 발볼], 발가락 길이 toe
 // 머리 조각: [주둥이 쪽, 위, 옆 폭]. 옆 폭만큼 양쪽으로 벌려 입체로 만듦
 export const STYLES = {
+  // 기본형: 첫 시안의 균형 잡힌 체형 + 드래곤식 마디와 등 돌기
+  classic: {
+    hip: .93, trunk: [[-.3, .0, .275, .2], [-.02, .0, .335, .26], [.26, -.03, .355, .29], [.52, .02, .325, .27]],
+    tl: .285, tail: [[.21, .155], [.158, .118], [.115, .086], [.078, .06], [.046, .037], [.016, .014]],
+    neck: [[.55, .2, .262, .215], [.95, .2, .222, .185], [1.05, .17, .195, .165]],
+    ls: .19, leg: { l: [.47, .46, .31], r: [.25, .19, .122, .112, .066, .062], toe: .2 }, arm: { at: [.56, -.16], l: [.15, .13], r: .046 },
+    head: 1.04, off: [-.02, .05], eyeR: .046, eye: [.225, .1, .135], brow: [[.08, .17, .14], [.37, .1, .12]], nos: [.69, .092, .068], band: .27, ridge: 1,
+    skull: [[[-.16, -.04, .14], [-.13, .14, .12], [-.02, .2, .13], [.26, .2, .13], [.5, .185, .085], [.7, .145, .07], [.79, .05, .055], [.775, -.065, .062], [.42, -.09, .11], [.02, -.13, .16]],
+      [[.0, .17, .13], [.12, .238, .125], [.27, .245, .12], [.44, .18, .09], [.3, .12, .12]]],
+    jaw: [[-.08, -.03, .13], [-.07, -.17, .12], [.1, -.265, .115], [.46, -.235, .085], [.66, -.175, .06], [.71, -.095, .052], [.34, -.1, .095]],
+    lip: [[.03, -.07, .155], [.2, -.1, .135], [.4, -.075, .112], [.6, -.09, .085], [.775, -.045, .062]],
+    up: [[.24, .055], [.35, .075], [.46, .085], [.57, .08], [.68, .065]], low: [[.32, .06], [.44, .065], [.56, .065]], tw: .027,
+    stand: { pitch: 2, tail: 0, curl: 3.5, neck: 50, head: -6, Nx: -.08, Fx: .26 },
+  },
   // 턱 대장: 머리와 턱이 몸의 절반. 목이 없다시피 굵고 꼬리·다리는 짧음
   jaw: {
     hip: .84, trunk: [[-.24, .0, .27, .22], [.0, .03, .345, .28], [.25, .07, .4, .33], [.48, .13, .4, .34]],
@@ -153,7 +167,7 @@ export function drawTrex(ctx, st, P, v, H, C, W = false, mode = '', spin = 0) {
   const strip = (i0, i1, f0, f1, c) => {
     ctx.fillStyle = c; ctx.beginPath();
     for (const sd of [-1, 1]) for (let i = i0; i < i1; i++) {
-      const q = []; for (const j of [i, Math.min(i1, i + 1)]) for (let k = 0; k <= 6; k++) { const p = skin(j, sd * lerp(f0(j), f1(j), k / 6), 1.03); if (p.d > -.12) q.push(p); }
+      const q = []; for (const j of [i, Math.min(i1, i + 1.2)]) for (let k = 0; k <= 6; k++) { const p = skin(j, sd * lerp(f0(j), f1(j), k / 6), 1.03); if (p.d > -.12) q.push(p); }
       if (q.length > 2) { const u = hull(q); if (u.length > 2) trace(ctx, u); }
     }
     ctx.fill('nonzero');
@@ -179,6 +193,7 @@ export function drawTrex(ctx, st, P, v, H, C, W = false, mode = '', spin = 0) {
       fang(b, a, t, col('spike'), LW2);
     };
     if (S.plates) { for (const f of [-16, 16].sort((a, b) => (skin(18, a).d - skin(18, b).d))) for (let i = 3 + (f > 0 ? 1 : 0); i < M - 3; i += 2.6) if (i >= from && i <= to) { const k = Math.sin(clamp(i / (M + 1), 0, 1) * Math.PI) ** .8; one(i, f, .28 + .62 * k, 1.05, 1.9); } }
+    else if (S.ridge) for (const i of [...B.map((b, k) => (b + (B[k - 1] ?? 0)) / 2), (B[B.length - 1] + M) / 2]) { if (i < from || i > to) continue; const k = clamp(Math.sin(clamp(i / M, 0, 1) * Math.PI), .3, 1); one(i, 0, .2 + .12 * k, .8, 1.1); }      // 마디마다 돌기 하나
     else for (let i = 3; i < M; i += st === 'jaw' ? 2.6 : 2) if (i >= from && i <= to) { const k = st === 'jaw' ? clamp((i - 3) / 14, .25, 1) : clamp((i - M * .45) / (M * .5), .1, 1); one(i, 0, st === 'jaw' ? .1 + .13 * k : .16 + .34 * k, st === 'jaw' ? .75 : .5, st === 'jaw' ? .7 : 1.7); }
   };
 
@@ -218,7 +233,7 @@ export function drawTrex(ctx, st, P, v, H, C, W = false, mode = '', spin = 0) {
 
   // --- 머리 ---
   const both = (list, f) => { const o = []; for (const [x, y, w] of list) o.push(f(x, y, w), f(x, y, -w)); return hull(o); };
-  const rr = .035 * hk * H, skull = S.skull.map((q) => both(q, hd)), jaw = [both(S.jaw, jw)], open = P.jaw > 5;
+  const rr = .035 * hk * H, skull = S.skull.map((q) => both(q, hd)), jaw = [both(S.jaw, jw)], open = P.jaw > 7;
   const see = (sd) => sd * v.c + .16 * n > .02, sides = [-near, near];
   const lipAt = (u) => { const L = S.lip; let i = 0; while (i < L.length - 2 && u > L[i + 1][0]) i++; const a = L[i], b = L[i + 1], k = clamp((u - a[0]) / (b[0] - a[0]), 0, 1); return [lerp(a[1], b[1], k), lerp(a[2], b[2], k)]; };
   const jt = S.jaw[6], jf = S.jaw[5], jTop = (u) => { const k = clamp((u - jt[0]) / (jf[0] - jt[0]), 0, 1); return [lerp(jt[1], jf[1], k), lerp(jt[2], jf[2], k)]; };
