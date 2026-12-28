@@ -322,13 +322,14 @@ function render(t, q = .92) {
 }
 const cue = { T0, B, TI: [0, 1, 2, 3].map(TI), SH, SHUT, S1, STAMP, G1, JOIN: JOIN.map((a) => a[3]), LOOP, END, VO, AT: Object.fromEntries(SCRIPT.map((o) => [o.id, o.at || [0]])), D: Object.fromEntries(SCRIPT.map((o) => [o.id, o.d])) };
 // 썸네일 (세로 1080x1920). 글자·얼굴은 목록에서 잘려도 남는 가운데 영역에 둠
-function thumb() {
-  to(TI(0) + .9); paper(); const at = (i, x, y, z, puff = 0) => { const o = HERO[i]; o.u.puff = puff; ctx.setTransform(z, 0, 0, z, x, y); ctx.lineCap = ctx.lineJoin = 'round'; o.u.drawShadow(ctx, 0); o.u.draw(ctx, 0); ctx.setTransform(1, 0, 0, 1, 0, 0); };
+function thumb(insta) {   // insta: 프로필 목록(가운데 3:4, y 240~1680)에서 안 잘리게 전체를 0.9배로 모음
+  const f = insta ? .9 : 1, dx = VW / 2 * (1 - f), dy = insta ? 272 - 230 * f : 0, base = () => ctx.setTransform(f, 0, 0, f, dx, dy);
+  to(TI(0) + .9); paper(); const at = (i, x, y, z, puff = 0) => { const o = HERO[i]; o.u.puff = puff; base(); ctx.translate(x, y); ctx.scale(z, z); ctx.lineCap = ctx.lineJoin = 'round'; o.u.drawShadow(ctx, 0); o.u.draw(ctx, 0); ctx.setTransform(1, 0, 0, 1, 0, 0); };
   ctx.strokeStyle = '#e3dccb'; ctx.lineWidth = 5; ctx.beginPath(); for (let a = 60; a < VW; a += 240) { ctx.moveTo(a, 0); ctx.lineTo(a, VH); } for (let b = 130; b < VH; b += 240) { ctx.moveTo(0, b); ctx.lineTo(VW, b); } ctx.stroke();
   ctx.globalAlpha = .4; ctx.drawImage(strip, 500, 0, 1300, 900, -60, 390, 1200, 830); ctx.globalAlpha = 1;   // 뒤에 늘어선 부대
   at(1, 325, 1290, 4.7); at(2, 915, 1310, 7); at(0, 610, 1520, 10.4, .45);
   at(3, 890, 1690, 3.3); at(4, 190, 1735, 6.6);
-  const T_ = (q, y, z, c, w) => { ctx.font = `${z}px P`; ctx.textAlign = 'center'; ctx.lineJoin = 'round'; ctx.lineWidth = w; ctx.strokeStyle = OUT; ctx.strokeText(q, VW / 2, y); ctx.fillStyle = c; ctx.fillText(q, VW / 2, y); };
+  base(); const T_ = (q, y, z, c, w) => { ctx.font = `${z}px P`; ctx.textAlign = 'center'; ctx.lineJoin = 'round'; ctx.lineWidth = w; ctx.strokeStyle = OUT; ctx.strokeText(q, VW / 2, y); ctx.fillStyle = c; ctx.fillText(q, VW / 2, y); };
   T_('동물 부대를 이길 사람', 330, 112, '#fff', 20); T_('100명 모집', 560, 200, '#ff3b2f', 42); ctx.lineWidth = 22; ctx.strokeStyle = '#fff'; ctx.strokeText('100명 모집', VW / 2, 560); ctx.fillText('100명 모집', VW / 2, 560);
   return cv.toDataURL('image/png');
 }
