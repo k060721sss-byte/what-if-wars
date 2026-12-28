@@ -346,7 +346,6 @@ export const DEFS = {
     ],
   },
   chicken: {
-    soul: 2,             // 악령 하나에 필요한 영혼 수 (사용자 지정: 닭 2마리당 악령 하나). 안 적으면 1, 0이면 영혼 없음
     fireResist: 0.03,     // 한 방에 죽지 않고 잠깐 타면서 깃털이 빠짐
     burn: { time: 4.5, pct: 0.12, charTime: 1.2, panic: 1, look: 'raw' },    // 깃털이 빠지며 생닭 모습
     name: '닭',
@@ -470,8 +469,8 @@ export const DEFS = {
     tooClose: 1.4,       // ×H, 붙잡혔을 땐
     closeMax: 0.8,       //  이만큼(초) 벗어나지 못하면 그냥 쏨
     bolt: { damage: 9, knock: 25, speed: 330, windup: 0.4, strike: 0.12, recover: 0.4, cooldown: 1.3 },   // 혼불 (약함)
-    // 되살리기: 한 번에 load만큼. weight = 유닛별 무게 (없으면 1)
-    raise: { windup: 0.55, strike: 0.15, recover: 0.4, cooldown: 0.5, load: 1, weight: { chicken: 0.25, dog: 0.34, soldier: 0.5, grenadier: 0.5 } },
+    // 되살리기 의식: 영혼이 full개 모이거나, quiet초 동안 더 안 오거나, 첫 영혼 뒤 max초가 지나면 시작. 끝나는 순간 모은 영혼이 모두 악령이 됨
+    raise: { windup: 1.2, strike: 0.12, recover: 0.5, cooldown: 0.6, float: 0.3, gather: { full: 8, quiet: 0.7, max: 2.5 } },   // float = 떠오르는 높이(×H)
     raiseMove: 0.35,     // 되살리는 동안 이동 속도 배수
     wraithHp: 0.5,       // 악령 체력 (원래 최대 체력의)
     wraithTime: 15,      // 악령이 사라지기까지 (초)
