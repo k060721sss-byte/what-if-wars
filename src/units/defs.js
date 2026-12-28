@@ -126,7 +126,7 @@ export const DEFS = {
     decel: 380,
     radius: 0.3,         // ×H
     range: 9,            // ×H, 던지는 거리 (솔져 12.3의 약 3/4)
-    damage: 34,          // 폭발 한가운데 피해
+    damage: 40,          // 폭발 한가운데 피해
     leadMax: 70,         // px/s, 이 속도까지만 앞질러 던짐 (더 빠른 적은 놓침: 고릴라 질주 160, 코뿔소 돌진 240)
     missK: 0.6,          // 초, leadMax를 넘는 속도 1px/s당 최대 빗나감(px)
     edge: 0.45,          // 폭발 가장자리 피해 배수
@@ -136,7 +136,7 @@ export const DEFS = {
     windup: 0.5,         // 뒤로 젖혔다가 놓기까지
     strike: 0.1,
     recover: 0.35,
-    cooldown: 2.2,       // 다음 수류탄 꺼내기까지
+    cooldown: 1.6,       // 다음 수류탄 꺼내기까지
     nearR: 4,            // ×H, 적이 이 안이면 물러남
     nearFar: 5.5,        // ×H, 물러나기 시작하면 이만큼 벌어질 때까지
     nearSpeed: 1.35,     // 물러날 때 걷기 속도 배수
