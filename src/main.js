@@ -35,8 +35,10 @@ function resize() {
   // 노치/다이내믹 아일랜드/홈바 안전영역만큼 전투 영역을 안쪽으로 (모바일은 카운터 줄도 상단에 있음)
   const si = safeInsets();
   const mobile = window.matchMedia('(max-width: 700px), (max-height: 500px)').matches;
+  // 태블릿은 카운터가 위쪽에 있으므로(index.html의 태블릿 배치) 그만큼 위를 비움
+  const tablet = window.matchMedia('(min-width: 701px) and (max-width: 1100px) and (min-height: 501px)').matches;
   // 모바일은 화면이 작으니 여백을 줄여 배치 영역을 넓게 (가로로 눕히면 위쪽을 조금 더)
-  const top = (mobile ? (SH < 500 ? 98 : 110) : 110) + si.top, bottom = (mobile ? (SW <= 520 ? 88 : 62) : 90) + si.bottom, side = mobile ? 16 : 30;
+  const top = (mobile ? (SH < 500 ? 98 : 110) : tablet ? 196 : 110) + si.top, bottom = (mobile ? (SW <= 520 ? 88 : 62) : 90) + si.bottom, side = mobile ? 16 : 30;
   natural = { x0: (side + si.left) / ZOOM, y0: top / ZOOM, x1: W - (side + si.right) / ZOOM, y1: H - bottom / ZOOM };
   applyArena();
 }
@@ -185,7 +187,7 @@ window.addEventListener('keydown', (e) => {
 // 전투 타이머 + 팀전 시작 버튼
 const startBtn = $('b-start');
 world.autoStart = DEV;
-startBtn.onclick = () => { if (online.active) { online.ready(); return; } world.start(); result.onStart(); };
+startBtn.onclick = () => { if (online.active) { if (online.state === 'ready') online.unready(); else online.ready(); return; } setPaused(false); world.start(); result.onStart(); };
 let timerSig = '';
 const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 function updateTimer() {
@@ -194,9 +196,12 @@ function updateTimer() {
   const t = left == null ? fmt(world.time) : fmt(Math.ceil(left));
   const hurry = left != null && left <= 10 && (prep != null || world.phase !== 'prep');
   if (t !== timerSig || hurry !== timerEl.classList.contains('hurry')) { timerSig = t; timerEl.textContent = t; timerEl.classList.toggle('hurry', hurry); }
-  const showStart = online.active ? online.showReady() : world.canStart;
+  const undo = online.active && online.showUnready();
+  const showStart = online.active ? undo || online.showReady() : world.canStart;
   startBtn.classList.toggle('show', showStart);
-  const label = online.active ? 'Ready' : 'Start';
+  startBtn.classList.toggle('undo', undo);
+  if (!showStart) return;   // 사라지는 동안 글자가 바뀌어 보이지 않게
+  const label = undo ? tr('배치 수정') : online.active ? 'Ready' : 'Start';
   if (startBtn.textContent !== label) startBtn.textContent = label;
 }
 
@@ -323,7 +328,7 @@ const cost = createCost(world, {
 });
 const result = createResult(world, {
   el: $('result'), teams: TEAMS, isOn: () => cost.on,
-  onReplay: (snap) => { world.clear(); result.restore(snap); world.start(); result.onStart(); },
+  onReplay: (snap) => { world.clear(); result.restore(snap); setPaused(false); world.start(); result.onStart(); },
   onEdit: (snap) => { world.clear(); result.restore(snap); },
   onNew: () => world.clear(),
   onShare: (snap) => shareLink(linkFor(snap)),
@@ -343,6 +348,7 @@ const online = createOnline({
     setPaused(false); setErase(false);
   },
   onExit: () => { document.body.classList.remove('online'); world.autoStart = DEV && !cost.on; },
+  onFight: () => setPaused(false),
 });
 const onlBtn = document.createElement('button'); onlBtn.type = 'button'; onlBtn.className = 'pill onl-open'; onlBtn.innerHTML = 'Online <span class="live"></span>';
 onlBtn.onclick = () => { modeEl.classList.remove('open'); online.open(); };

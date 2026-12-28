@@ -24,8 +24,9 @@ if(matchMedia('(pointer: coarse)').matches&&s<600){var k=0.9;
 document.getElementById('vp').setAttribute('content','width=device-width, initial-scale='+k+', minimum-scale='+k+', maximum-scale='+k+', user-scalable=no, viewport-fit=cover');}})();
 </script>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23f4f0e6'/%3E%3Ctext x='32' y='47' text-anchor='middle' font-family='Inter,Arial,sans-serif' font-weight='900' font-size='44' fill='%231c1c1f' transform='rotate(-6 32 32)'%3EW%3C/text%3E%3C/svg%3E" />
-<title>What If Wars</title>
+<title>What If Wars · 5분만</title>
 <meta name="description" content="상상 속 군대를 올려놓고 자동 전투를 구경하는 게임">
+<link rel="canonical" href="https://what-ifwars.5bunman.kr/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="What If Wars">
 <meta property="og:description" content="상상 속 군대를 올려놓고 자동 전투를 구경하세요.">
@@ -184,11 +185,13 @@ document.getElementById('vp').setAttribute('content','width=device-width, initia
   #toast { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom, 0px)); transform: translate(-50%, 8px); z-index: 30; background: #1c1c1f; color: #fff; font: 600 13px "Inter", system-ui, sans-serif; padding: 8px 14px; border-radius: 999px; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; white-space: nowrap; }
   #toast.show { opacity: 1; transform: translate(-50%, 0); }
   #hud { position: fixed; left: 14px; bottom: 14px; z-index: 5; display: flex; flex-direction: column; gap: 3px; padding: 6px 12px; border-radius: 12px; background: rgba(255,255,255,.7); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,.6); box-shadow: 0 2px 12px rgba(60,50,30,.08); font-family: "Inter", system-ui, sans-serif; pointer-events: none; }
+  /* 종류가 많으면 가운데 유닛 메뉴에 닿기 전에 줄바꿈 */
+  #hud { max-width: calc(50vw - 365px); }
   #hud:empty { display: none; }
-  #hud .row { display: flex; align-items: center; gap: 6px; height: 22px; font-size: 13px; color: #1c1c1f; }
+  #hud .row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; min-height: 22px; font-size: 13px; color: #1c1c1f; }
   #hud .row img { width: 20px; height: 20px; object-fit: contain; }
   #hud .row b { width: 8px; height: 8px; border-radius: 50%; flex: none; }
-  #hud .chip { display: flex; align-items: center; gap: 3px; margin-right: 6px; }
+  #hud .chip { display: flex; align-items: center; height: 22px; gap: 3px; margin-right: 6px; }
   #hud .row em { font-style: normal; font-weight: 700; }
   #hud .fps { font-size: 10.5px; color: #b0b0b8; }
   #ctl { position: fixed; left: 50%; top: calc(14px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: 10px; padding: 4px 8px; border-radius: 999px;
@@ -201,6 +204,7 @@ document.getElementById('vp').setAttribute('content','width=device-width, initia
     font: 700 14px "Inter", system-ui, sans-serif; cursor: pointer; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
   #b-start.show { opacity: 1; pointer-events: auto; transform: translate(-50%, 0); }
   #b-start:hover { background: #38383d; }
+  #b-start.undo { background: #fff; color: #1c1c1f; box-shadow: 0 0 0 1px #e6e6e9, 0 4px 14px rgba(0,0,0,.12); }
   #title { position: fixed; left: 0; top: 0; z-index: 20; pointer-events: none; transform-origin: 0 0; white-space: nowrap;
     font: 900 80px/.86 "Inter", system-ui, sans-serif; letter-spacing: -.045em; color: #1c1c1f; padding: 30px 20px 20px 14px; visibility: hidden; }
   #title .l { display: block; position: relative; width: max-content; }
@@ -272,7 +276,16 @@ document.getElementById('vp').setAttribute('content','width=device-width, initia
     #cost .g { width: 38px; height: 38px; }
     #cost .n { font-size: 12px; }
     #home { left: calc(8px + env(safe-area-inset-left, 0px)); top: calc(56px + env(safe-area-inset-top, 0px)); padding: 4px 9px; }
-    #hud { bottom: auto; top: calc(88px + env(safe-area-inset-top, 0px)); left: calc(8px + env(safe-area-inset-left, 0px)); padding: 4px 9px; }
+    #hud { bottom: auto; top: calc(88px + env(safe-area-inset-top, 0px)); left: calc(8px + env(safe-area-inset-left, 0px)); padding: 4px 9px; max-width: calc(100vw - 16px); }
+  }
+  /* 태블릿(아이패드 세로 등): 아래쪽 폭이 모자라 유닛 메뉴와 겹치므로 카운터는 왼쪽 위, 모드·온라인 바는 오른쪽 위로 (main.js resize의 tablet과 같은 조건) */
+  @media (min-width: 701px) and (max-width: 1100px) and (min-height: 501px) {
+    #palette { bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
+    #hud { bottom: auto; top: calc(94px + env(safe-area-inset-top, 0px)); left: calc(14px + env(safe-area-inset-left, 0px)); max-width: calc(100vw - 28px); }
+    body.cost #hud { top: calc(102px + env(safe-area-inset-top, 0px)); }
+    #onl-bar { bottom: auto; top: calc(16px + env(safe-area-inset-top, 0px)); right: calc(14px + env(safe-area-inset-right, 0px)); }
+    #mode { bottom: auto; top: calc(16px + env(safe-area-inset-top, 0px)); right: calc(14px + env(safe-area-inset-right, 0px)); flex-direction: column; }
+    #mode .opts { flex-direction: column; transform: translateY(-6px); }
   }
   /* 좁은 세로 화면: 한 줄에 다 안 들어가므로 두 줄 (위 = 유닛, 아래 = 분류 + 도구) */
   @media (max-width: 520px) {
