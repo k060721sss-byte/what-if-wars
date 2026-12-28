@@ -3,81 +3,44 @@ import { hull } from '../anim/Hull.js';
 import { K } from '../anim/View.js';
 import { clamp, lerp } from '../anim/Ease.js';
 
-// 티라노 그림. 골격(STYLES)만 바꾸면 체형이 통째로 달라짐.
+// 티라노 그림 (시안 v4의 3번). 동작·판단은 units/Trex.js
 //  몸: 등뼈를 따라 굵기가 다른 단면을 이어 한 덩어리로 → 마디 선과 번갈아 어두운 판(드래곤과 같은 구성)을 겉면에 감음
-//  머리·다리·팔·등판은 관절에 붙인 입체 도형을 화면에 눌러 그림 → 어느 방향이든 돌아감
+//  머리·다리·팔·등 돌기는 관절에 붙인 입체 도형을 화면에 눌러 그림 → 어느 방향이든 돌아감
 //  단위는 H(기준 길이). x = 앞, h = 위, s = 오른쪽 옆
 const TAU = Math.PI * 2, D = Math.PI / 180;
 const LW = 1.55, LW2 = 1.25;           // 바깥 외곽선(보이는 굵기), 안쪽 선
 
-// trunk: [앞뒤, 높이, 위아래 반지름, 옆 반지름] (골반 기준), tail: [위아래, 옆] × 마디, neck: [각도 배수, 길이, 위아래, 옆]
+// trunk: [앞뒤, 높이, 위아래 반지름, 옆 반지름] (골반 기준), tail: [위아래, 옆] × 마디(길이 tl), neck: [각도 배수, 길이, 위아래, 옆]
 // leg: 허벅지·정강이·발등 길이 l, 굵기 r = [엉덩이, 허벅지 가운데, 무릎, 종아리, 발목, 발볼], 발가락 길이 toe
 // 머리 조각: [주둥이 쪽, 위, 옆 폭]. 옆 폭만큼 양쪽으로 벌려 입체로 만듦
-export const STYLES = {
-  // 기본형: 첫 시안의 균형 잡힌 체형 + 드래곤식 마디와 등 돌기
-  classic: {
-    hip: .93, trunk: [[-.3, .0, .275, .2], [-.02, .0, .335, .26], [.26, -.03, .355, .29], [.52, .02, .325, .27]],
-    tl: .285, tail: [[.21, .155], [.158, .118], [.115, .086], [.078, .06], [.046, .037], [.016, .014]],
-    neck: [[.55, .2, .262, .215], [.95, .2, .222, .185], [1.05, .17, .195, .165]],
-    ls: .19, leg: { l: [.47, .46, .31], r: [.25, .19, .122, .112, .066, .062], toe: .2 }, arm: { at: [.56, -.16], l: [.15, .13], r: .046 },
-    head: 1.04, off: [-.02, .05], eyeR: .046, eye: [.225, .1, .135], brow: [[.08, .17, .14], [.37, .1, .12]], nos: [.69, .092, .068], band: .27, ridge: 1,
-    skull: [[[-.16, -.04, .14], [-.13, .14, .12], [-.02, .2, .13], [.26, .2, .13], [.5, .185, .085], [.7, .145, .07], [.79, .05, .055], [.775, -.065, .062], [.42, -.09, .11], [.02, -.13, .16]],
-      [[.0, .17, .13], [.12, .238, .125], [.27, .245, .12], [.44, .18, .09], [.3, .12, .12]]],
-    jaw: [[-.08, -.03, .13], [-.07, -.17, .12], [.1, -.265, .115], [.46, -.235, .085], [.66, -.175, .06], [.71, -.095, .052], [.34, -.1, .095]],
-    lip: [[.03, -.07, .155], [.2, -.1, .135], [.4, -.075, .112], [.6, -.09, .085], [.775, -.045, .062]],
-    up: [[.24, .055], [.35, .075], [.46, .085], [.57, .08], [.68, .065]], low: [[.32, .06], [.44, .065], [.56, .065]], tw: .027,
-    stand: { pitch: 2, tail: 0, curl: 3.5, neck: 50, head: -6, Nx: -.08, Fx: .26 },
-  },
-  // 턱 대장: 머리와 턱이 몸의 절반. 목이 없다시피 굵고 꼬리·다리는 짧음
-  jaw: {
-    hip: .84, trunk: [[-.24, .0, .27, .22], [.0, .03, .345, .28], [.25, .07, .4, .33], [.48, .13, .4, .34]],
-    tl: .225, tail: [[.215, .17], [.165, .13], [.118, .095], [.074, .06], [.03, .026]],
-    neck: [[.5, .13, .385, .32], [.75, .13, .36, .3], [.8, .1, .33, .28]],
-    ls: .235, leg: { l: [.42, .38, .24], r: [.27, .2, .135, .13, .09, .088], toe: .2 }, arm: { at: [.56, -.22], l: [.15, .13], r: .045 },
-    head: 1.42, off: [.0, .02], eyeR: .044, eye: [.24, .105, .165], brow: [[.09, .215, .15], [.39, .115, .13]], nos: [.55, .115, .085], band: .25,
-    skull: [[[-.16, -.06, .17], [-.14, .15, .14], [0, .235, .15], [.2, .24, .15], [.3, .12, .165], [.24, -.1, .175], [0, -.14, .185]],
-      [[.12, .21, .13], [.4, .2, .115], [.55, .17, .1], [.615, .07, .092], [.6, -.07, .1], [.3, -.1, .14], [.08, -.1, .17]],
-      [[.06, .19, .16], [.14, .3, .14], [.25, .295, .14], [.39, .19, .125], [.28, .14, .155]]],
-    jaw: [[-.13, -.06, .17], [-.12, -.27, .15], [.06, -.365, .15], [.42, -.35, .13], [.63, -.25, .11], [.685, -.1, .1], [.3, -.1, .15]],
-    lip: [[.0, -.05, .18], [.18, -.12, .165], [.36, -.075, .135], [.5, -.09, .115], [.61, -.045, .095]],
-    up: [[.24, .07], [.35, .1], [.46, .075], [.56, .09]], low: [[.4, .07], [.52, .09], [.645, .15]], tw: .036,
-    stand: { pitch: -2, tail: 10, curl: 2, neck: 18, head: -4, Nx: -.1, Fx: .28 },
-  },
-  // 날렵한 사냥꾼: 낮고 길게 뻗은 몸, 긴 다리, 가늘고 긴 주둥이
-  hunter: {
-    hip: 1.04, trunk: [[-.32, .0, .215, .15], [-.02, .01, .275, .2], [.3, -.03, .3, .22], [.58, .03, .255, .2]],
-    tl: .32, tail: [[.17, .125], [.135, .1], [.105, .08], [.08, .062], [.056, .045], [.034, .028], [.012, .011]],
-    neck: [[.75, .19, .2, .16], [1.25, .19, .165, .135], [.85, .17, .15, .125]],
-    ls: .16, leg: { l: [.49, .52, .37], r: [.2, .165, .09, .095, .052, .05], toe: .21 }, arm: { at: [.62, -.13], l: [.17, .15], r: .045 },
-    head: 1.16, off: [.0, .03], eyeR: .043, eye: [.2, .075, .115], brow: [[.09, .15, .105], [.33, .09, .085]], nos: [.7, .055, .042], band: .29,
-    skull: [[[-.12, -.03, .12], [-.1, .11, .1], [0, .155, .11], [.18, .165, .11], [.27, .04, .118], [.1, -.1, .13]],
-      [[.1, .155, .09], [.4, .115, .064], [.68, .09, .05], [.775, .03, .04], [.765, -.045, .044], [.4, -.07, .085], [.08, -.1, .12]],
-      [[.1, .14, .11], [.15, .235, .1], [.19, .23, .1], [.32, .125, .09]]],
-    jaw: [[-.09, -.03, .11], [-.08, -.14, .1], [.08, -.205, .095], [.46, -.165, .062], [.68, -.115, .046], [.72, -.06, .04], [.3, -.08, .08]],
-    lip: [[.02, -.05, .125], [.2, -.085, .105], [.4, -.06, .083], [.6, -.072, .062], [.765, -.03, .045]],
-    up: [[.24, .04], [.33, .055], [.42, .065], [.51, .06], [.6, .055], [.69, .045]], low: [[.3, .045], [.42, .05], [.54, .05], [.65, .045]], tw: .022,
-    stand: { pitch: 3, tail: 2, curl: 2.5, neck: 44, head: -8, Nx: -.14, Fx: .32 },
-  },
-  // 직립 괴수: 몸을 세우고 꼬리를 땅에 끎. 눈 위 뿔 두 개, 코뿔 하나, 등에 큰 판 두 줄
-  titan: {
-    hip: .82, trunk: [[-.22, .0, .3, .24], [.04, .03, .37, .3], [.34, .05, .39, .33], [.64, .06, .335, .32]],
-    tl: .3, tail: [[.25, .2], [.205, .165], [.16, .13], [.118, .098], [.078, .066], [.034, .03]],
-    neck: [[.95, .16, .265, .24], [.9, .16, .235, .21], [.5, .13, .215, .19]],
-    ls: .25, leg: { l: [.42, .36, .2], r: [.28, .23, .16, .14, .11, .105], toe: .19 }, arm: { at: [.6, -.2], l: [.2, .17], r: .068 },
-    head: 1.12, off: [.03, .03], eyeR: .046, eye: [.21, .085, .145], brow: [[.07, .18, .135], [.36, .09, .115]], nos: [.6, .08, .068], band: .27, plates: 1, scute: 1,
-    skull: [[[-.16, -.06, .15], [-.15, .13, .13], [0, .195, .14], [.2, .2, .14], [.27, .02, .15], [.05, -.13, .16]],
-      [[.1, .19, .11], [.38, .165, .09], [.58, .135, .076], [.66, .05, .068], [.645, -.06, .074], [.3, -.08, .12], [.05, -.12, .14]]],
-    horns: [[[.03, .16, .13], [.2, .175, .13], [-.03, .43, .2]], [[.4, .15, .0], [.58, .13, .0], [.57, .285, .0]]],
-    jaw: [[-.12, -.05, .15], [-.11, -.2, .13], [.08, -.285, .13], [.42, -.245, .095], [.6, -.17, .075], [.64, -.08, .068], [.3, -.09, .115]],
-    lip: [[.02, -.06, .155], [.18, -.1, .14], [.36, -.07, .115], [.5, -.085, .095], [.65, -.04, .072]],
-    up: [[.23, .055], [.33, .08], [.43, .06], [.53, .085], [.61, .06]], low: [[.32, .06], [.44, .07], [.56, .07]], tw: .029,
-    stand: { pitch: 44, tail: -46, curl: 14, neck: 52, head: -4, Nx: -.02, Fx: .3, arm: 28 },
-  },
+const S = {
+  hip: .93, trunk: [[-.3, .0, .275, .2], [-.02, .0, .335, .26], [.26, -.03, .355, .29], [.52, .02, .325, .27]],
+  tl: .285, tail: [[.21, .155], [.158, .118], [.115, .086], [.078, .06], [.046, .037], [.016, .014]],
+  neck: [[.55, .2, .262, .215], [.95, .2, .222, .185], [1.05, .17, .195, .165]],
+  ls: .19, leg: { l: [.47, .46, .31], r: [.25, .19, .122, .112, .066, .062], toe: .2 }, arm: { at: [.56, -.16], l: [.15, .13], r: .046 },
+  head: 1.04, off: [-.02, .05], eyeR: .046, eye: [.225, .1, .135], brow: [[.08, .17, .14], [.37, .1, .12]], nos: [.69, .092, .068], band: .27,
+  skull: [[[-.16, -.04, .14], [-.13, .14, .12], [-.02, .2, .13], [.26, .2, .13], [.5, .185, .085], [.7, .145, .07], [.79, .05, .055], [.775, -.065, .062], [.42, -.09, .11], [.02, -.13, .16]],
+    [[.0, .17, .13], [.12, .238, .125], [.27, .245, .12], [.44, .18, .09], [.3, .12, .12]]],
+  jaw: [[-.08, -.03, .13], [-.07, -.17, .12], [.1, -.265, .115], [.46, -.235, .085], [.66, -.175, .06], [.71, -.095, .052], [.34, -.1, .095]],
+  lip: [[.03, -.07, .155], [.2, -.1, .135], [.4, -.075, .112], [.6, -.09, .085], [.775, -.045, .062]],
+  up: [[.24, .055], [.35, .075], [.46, .085], [.57, .08], [.68, .065]], low: [[.32, .06], [.44, .065], [.56, .065]], tw: .027,
 };
-// 자세 숫자: pitch 몸 세움(도), hy 골반 높이, tail 꼬리 뿌리 각도(도, + = 위), curl 마디마다 더 휨, sway 옆으로 휨, neck 목 각도, reach 목 내밈, head 고개, jaw 입 벌림,
-//  Nx·Nl·Na / Fx·Fl·Fa 오른발·왼발 앞뒤·들림·발목(도), arm 팔 내밈(도)
-const BASE = { pitch: 0, hy: 0, tail: 0, curl: 0, sway: 0, neck: 40, reach: 0, head: 0, jaw: 0, Nx: 0, Nl: 0, Na: 0, Fx: .2, Fl: 0, Fa: 0, arm: 0 };
-export const pose = (style, o) => ({ ...BASE, ...STYLES[style].stand, ...o });
+// 자세 숫자: pitch 몸 세움(도), hy 골반 높이, tail 꼬리 뿌리 각도(도, + = 위), curl 마디마다 더 휨, sway 마디마다 옆으로 휨, neck 목 각도, reach 목 내밈, yaw 목·머리 옆으로 돌림(도),
+//  head 고개, jaw 입 벌림, Nx·Nl·Na / Fx·Fl·Fa 오른발·왼발 앞뒤·들림·발목(도), arm 팔 내밈(도)
+export const STAND = { pitch: 2, hy: 0, tail: 0, curl: 3.5, sway: 0, neck: 50, reach: 0, yaw: 0, head: -6, jaw: 0, Nx: -.08, Nl: 0, Na: 0, Fx: .26, Fl: 0, Fa: 0, arm: 0 };
+
+// 목 끝(머리가 붙는 곳)까지의 뼈. key를 주면 마디마다 단면을 담음
+function neckTo(P, key) {
+  const cp = Math.cos(P.pitch * D), sp = Math.sin(P.pitch * D), [tx, th] = S.trunk[3], cw = Math.cos(P.yaw * D), sw = Math.sin(P.yaw * D);
+  let x = tx * cp - th * sp, h = S.hip + P.hy + tx * sp + th * cp, s = 0;
+  for (const [k, l, rv, rs] of S.neck) { const an = (P.neck * k + P.pitch * .3) * D, L = l + P.reach / 3, c = Math.cos(an) * L; x += c * cw; h += Math.sin(an) * L; s += c * sw * .6; if (key) key.push({ x, h, s, rv, rs }); }
+  return { x, h, s };
+}
+// 이빨 가운데 위치 (H 단위: 앞 x, 높이 h, 옆 s)
+export function mouthAt(P) {
+  const J = neckTo(P), ca = Math.cos(P.head * D), sa = Math.sin(P.head * D), u = .5 * S.head, y = -.1 * S.head, f = S.off[0] + u * ca - y * sa;
+  return { x: J.x + f * Math.cos(P.yaw * D), h: J.h + S.off[1] + u * sa + y * ca, s: J.s + f * Math.sin(P.yaw * D) };
+}
 
 const CIR = []; for (let i = 0; i < 24; i++) CIR.push([Math.cos(i / 24 * TAU), Math.sin(i / 24 * TAU)]);
 const ball = (p, r, o) => { for (const [c, s] of CIR) o.push([p[0] + c * r, p[1] + s * r]); return o; };
@@ -95,18 +58,17 @@ function round(ctx, q, r) {
   ctx.closePath();
 }
 
-export function trexRig(S, P, v, H) {
+function rig(P, v, H) {
   const put = (x, h, s = 0) => { const q = v.p(x * H, -h * H, s * H); return [q.x, q.y]; };
   const hip = S.hip + P.hy, cp = Math.cos(P.pitch * D), sp = Math.sin(P.pitch * D), tb = (x, h) => [x * cp - h * sp, hip + x * sp + h * cp];
   const key = [], T = S.trunk, t0 = tb(T[0][0], T[0][1]);
-  let x = t0[0], h = t0[1], s = 0, a = P.tail, w = 0;
+  let x = t0[0], h = t0[1], s = 0, a = P.tail, w = P.sway;
   for (const [rv, rs] of S.tail) {
     x -= Math.cos(a * D) * Math.cos(w * D) * S.tl; h = Math.max(h + Math.sin(a * D) * S.tl, rv * .9); s += Math.sin(w * D) * S.tl;      // 꼬리는 땅속으로 안 들어감
     key.unshift({ x, h, s, rv, rs }); a += P.curl; w += P.sway;
   }
   for (const [tx, th, rv, rs] of T) { const q = tb(tx, th); key.push({ x: q[0], h: q[1], s: 0, rv, rs }); }
-  const c = tb(T[3][0], T[3][1]); x = c[0]; h = c[1]; s = 0;
-  for (const [k, l, rv, rs] of S.neck) { const an = (P.neck * k + P.pitch * .3) * D, L = l + P.reach / 3; x += Math.cos(an) * L; h += Math.sin(an) * L; key.push({ x, h, s, rv, rs }); }
+  neckTo(P, key);
   // 마디 사이를 부드럽게 이음 (마디당 SUB칸)
   const N = [], n = key.length, cr = (p, q, r, t, k) => .5 * (2 * q + (r - p) * k + (2 * p - 5 * q + 4 * r - t) * k * k + (3 * q - p - 3 * r + t) * k * k * k);
   for (let i = 0; i < n - 1; i++) for (let j = 0; j < SUB; j++) {
@@ -120,13 +82,20 @@ export function trexRig(S, P, v, H) {
     Object.assign(N[i], { ux: -st * cy, uh: ct, us: -st * sy, sx: -sy, ss: cy, tx: dx / l, th: dh / l, ts: ds / l });
   }
   // 겉면 점: 등뼈 위치 i, 둘레 f(0 = 등, 90 = 오른쪽 옆구리, 180 = 배), k = 반지름 배수. q.d > 0 이면 보이는 면
+  //  자주 불려서 마디마다 화면에 눌러 둔 축(가운데 c, 위쪽 u, 옆쪽 r)을 미리 구해 두고 섞기만 함
+  for (const o of N) {
+    const c = put(o.x, o.h, o.s), u = put(o.x + o.ux * o.rv, o.h + o.uh * o.rv, o.s + o.us * o.rv), r = put(o.x + o.sx * o.rs, o.h, o.s + o.ss * o.rs);
+    o.cx = c[0]; o.cy = c[1]; o.px = u[0] - c[0]; o.py = u[1] - c[1]; o.qx = r[0] - c[0]; o.qy = r[1] - c[1];
+    o.du = o.ux * v.n + o.us * v.c + o.uh * K; o.dr = o.sx * v.n + o.ss * v.c;
+  }
   const skin = (i, f, k = 1) => {
-    i = clamp(i, 0, N.length - 1.001); const i0 = Math.floor(i), t = i - i0, A = N[i0], B = N[i0 + 1], m = (g) => lerp(A[g], B[g], t), cf = Math.cos(f * D), sf = Math.sin(f * D), rv = m('rv') * k, rs = m('rs') * k;
-    const q = put(m('x') + m('ux') * cf * rv + m('sx') * sf * rs, m('h') + m('uh') * cf * rv, m('s') + m('us') * cf * rv + m('ss') * sf * rs);
-    q.d = (m('ux') * cf + m('sx') * sf) * v.n + (m('us') * cf + m('ss') * sf) * v.c + m('uh') * cf * K; return q;
+    i = clamp(i, 0, N.length - 1.001); const i0 = i | 0, t = i - i0, w = 1 - t, A = N[i0], B = N[i0 + 1], c = Math.cos(f * D) * k, e = Math.sin(f * D) * k;
+    const q = [w * (A.cx + A.px * c + A.qx * e) + t * (B.cx + B.px * c + B.qx * e), w * (A.cy + A.py * c + A.qy * e) + t * (B.cy + B.py * c + B.qy * e)];
+    q.d = (w * (A.du * c + A.dr * e) + t * (B.du * c + B.dr * e)) / k; return q;
   };
   const J = key[n - 1], hk = S.head, ca = Math.cos(P.head * D), sa = Math.sin(P.head * D);
-  const hd = (u, y, z = 0) => { u *= hk; y *= hk; return put(J.x + S.off[0] + u * ca - y * sa, J.h + S.off[1] + u * sa + y * ca, J.s + z * hk); };
+  const cw = Math.cos(P.yaw * D), sw = Math.sin(P.yaw * D);
+  const hd = (u, y, z = 0) => { u *= hk; y *= hk; z *= hk; const f = S.off[0] + u * ca - y * sa; return put(J.x + f * cw - z * sw, J.h + S.off[1] + u * sa + y * ca, J.s + f * sw + z * cw); };
   const cj = Math.cos(P.jaw * D), sj = Math.sin(P.jaw * D), jx = .0, jy = -.08;
   const jw = (u, y, z = 0) => hd(jx + (u - jx) * cj + (y - jy) * sj, jy - (u - jx) * sj + (y - jy) * cj, z);
   const [L1, L2, L3] = S.leg.l;
@@ -137,17 +106,17 @@ export function trexRig(S, P, v, H) {
   };
   return { put, tb, N, skin, hd, jw, leg };
 }
-const SUB = 4;
+const SUB = 3;
 
-// st: 체형 이름, P: 자세, v: 보는 방향, C: 색, W: 흰 깜빡임, mode: '' | 'dead' | 'dizzy', spin: 어지러운 눈 회전
-export function drawTrex(ctx, st, P, v, H, C, W = false, mode = '', spin = 0) {
-  const S = STYLES[st], R = trexRig(S, P, v, H), { put, tb, N, skin, hd, jw } = R, n = v.n, near = v.c >= 0 ? 1 : -1, front = n > .3, back = n < -.3, M = N.length - 1, hk = S.head;
+// P: 자세, v: 보는 방향, C: 색, W: 흰 깜빡임, mode: '' | 'dead' | 'dizzy', spin: 어지러운 눈 회전, held: 입에 문 것을 그리는 함수 (아래턱과 위턱 사이)
+export function drawTrex(ctx, P, v, H, C, W = false, mode = '', spin = 0, held = null) {
+  const R = rig(P, v, H), { put, tb, N, skin, hd, jw } = R, n = v.n, near = v.c >= 0 ? 1 : -1, front = n > .3, back = n < -.3, M = N.length - 1, hk = S.head;
   const col = (k) => (W ? '#fff' : C[k]), lat = Math.min(1, Math.abs(n) * 1.25);
   ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   const fillAll = (list, rr) => { ctx.beginPath(); for (const q of list) rr ? round(ctx, q, rr) : trace(ctx, q); };
   const merged = (list, c, lw = LW, rr = 0) => {
     if (lw) { fillAll(list, rr); ctx.lineWidth = lw * 2; ctx.strokeStyle = OUT; ctx.stroke(); }
-    ctx.fillStyle = c; for (const q of list) { ctx.beginPath(); rr ? round(ctx, q, rr) : trace(ctx, q); ctx.fill(); }
+    fillAll(list, rr); ctx.fillStyle = c; ctx.fill('nonzero');      // 한 번에 칠해야 마디 사이에 실선이 안 비침
   };
   const poly = (q, c, lw = LW2) => { ctx.beginPath(); trace(ctx, q); ctx.fillStyle = c; ctx.fill(); if (lw) { ctx.lineWidth = lw; ctx.strokeStyle = OUT; ctx.stroke(); } };
   const line = (q, lw = LW2, c = OUT) => { ctx.beginPath(); q.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.lineWidth = lw; ctx.strokeStyle = c; ctx.stroke(); };
@@ -160,41 +129,41 @@ export function drawTrex(ctx, st, P, v, H, C, W = false, mode = '', spin = 0) {
   };
 
   // --- 몸 ---
-  const disc = N.map((o, i) => { const q = []; for (let k = 0; k < 16; k++) q.push(skin(i, k / 16 * 360)); return q; });
+  const disc = N.map((o, i) => { const q = []; for (let k = 0; k < 14; k++) q.push(skin(i, k / 14 * 360)); return q; });
   const parts = []; for (let i = 0; i < M; i++) parts.push(hull(disc[i].concat(disc[i + 1])));
   const E = N[M], cap = hull(ball(put(E.x, E.h, E.s), E.rs * H, []));
-  // 겉면을 따라 감긴 띠: 등뼈 i0~i1, 둘레 f0(i)~f1(i)
+  // 겉면을 따라 감긴 띠: 등뼈 i0~i1, 둘레 f0(i)~f1(i). 마디마다 보이는 구간의 두 끝만 이어 칠함
   const strip = (i0, i1, f0, f1, c) => {
-    ctx.fillStyle = c; ctx.beginPath();
-    for (const sd of [-1, 1]) for (let i = i0; i < i1; i++) {
-      const q = []; for (const j of [i, Math.min(i1, i + 1.2)]) for (let k = 0; k <= 6; k++) { const p = skin(j, sd * lerp(f0(j), f1(j), k / 6), 1.03); if (p.d > -.12) q.push(p); }
-      if (q.length > 2) { const u = hull(q); if (u.length > 2) trace(ctx, u); }
+    ctx.fillStyle = c;
+    let a = [], b = [];
+    const flush = () => { if (a.length > 1) { ctx.beginPath(); trace(ctx, a.concat(b.reverse())); ctx.fill('nonzero'); } a = []; b = []; };
+    for (let i = i0; i <= i1; i++) {
+      const o = N[i], m = Math.atan2(o.dr, o.du) / D, R = Math.hypot(o.du, o.dr), h = R > .2 ? Math.acos(-.2 / R) / D : 180;      // 보이는 둘레의 가운데와 반폭
+      let g0 = f0(i), g1 = f1(i); const s = Math.round((m - (g0 + g1) / 2) / 360) * 360; g0 = Math.max(g0 + s, m - h); g1 = Math.min(g1 + s, m + h);
+      if (g1 <= g0) { flush(); continue; }
+      a.push(skin(i, g0, 1.03)); b.push(skin(i, g1, 1.03));
     }
-    ctx.fill('nonzero');
+    flush();
   };
-  const ringLine = (i, f0, f1, lw = LW2) => { let q = []; for (let f = f0; f <= f1; f += 6) { const p = skin(i, f, 1); if (p.d > -.02) q.push(p); else if (q.length) { line(q, lw); q = []; } } if (q.length > 1) line(q, lw); };
+  const ringLine = (i, f0, f1, lw = LW2) => { let q = []; for (let f = f0; f <= f1; f += 10) { const p = skin(i, f, 1); if (p.d > -.02) q.push(p); else if (q.length) { line(q, lw); q = []; } } if (q.length > 1) line(q, lw); };
   const B = []; { let L = 0; for (let i = 1; i < M - 2; i++) { L += Math.hypot(N[i].x - N[i - 1].x, N[i].h - N[i - 1].h, N[i].s - N[i - 1].s); if (L >= S.band) { B.push(i); L = 0; } } }      // 마디 경계 (같은 간격)
   const bellyAt = (i) => lerp(150, 118, clamp(i / (M * .55), 0, 1));
   const marks = (from = 0, to = M) => {
     if (W) return;
     clip(parts.slice(from, to), () => {
-      for (let k = 0; k < B.length - 1; k += 2) { const a = Math.max(B[k], from), b = Math.min(B[k + 1], to); if (b > a) strip(a, b, () => 0, bellyAt, C.plate); }      // 홀수 마디 어둡게
-      strip(Math.max(from, 0), to, bellyAt, () => 180, C.belly);
-      strip(Math.max(from, 0), to, (i) => bellyAt(i) - 26, bellyAt, 'rgba(0,0,0,.1)');      // 옆구리 아래 그늘
+      for (let k = 0; k < B.length - 1; k += 2) { const a = Math.max(B[k], from), b = Math.min(B[k + 1], to); if (b > a) strip(a, b, (i) => -bellyAt(i), bellyAt, C.plate); }      // 홀수 마디 어둡게
+      strip(from, to, bellyAt, (i) => 360 - bellyAt(i), C.belly);
+      strip(from, to, (i) => bellyAt(i) - 26, bellyAt, 'rgba(0,0,0,.1)'); strip(from, to, (i) => -bellyAt(i), (i) => 26 - bellyAt(i), 'rgba(0,0,0,.1)');      // 옆구리 아래 그늘
       for (const i of B) if (i >= from && i <= to) ringLine(i, -bellyAt(i), bellyAt(i));
-      if (S.scute) for (let i = 14; i < M; i += 2) if (i >= from && i <= to) { ringLine(i, bellyAt(i), 180, 1); ringLine(i, -180, -bellyAt(i), 1); }
       for (const sd of [-1, 1]) { let q = []; for (let i = from; i <= to; i++) { const p = skin(i, sd * bellyAt(i), 1); if (p.d > 0) q.push(p); else { if (q.length > 1) line(q, 1); q = []; } } if (q.length > 1) line(q, 1); }
     });
   };
-  // --- 등판 ---
-  const crest = (from = 0, to = M) => {
-    const one = (i, f, len, wd, lean) => {
-      const a = skin(i - wd, f, .93), b = skin(i + wd, f, .93), t = skin(i - lean, f, 1 + len); if ((a.d + b.d) < -1.1) return;
-      fang(b, a, t, col('spike'), LW2);
-    };
-    if (S.plates) { for (const f of [-16, 16].sort((a, b) => (skin(18, a).d - skin(18, b).d))) for (let i = 3 + (f > 0 ? 1 : 0); i < M - 3; i += 2.6) if (i >= from && i <= to) { const k = Math.sin(clamp(i / (M + 1), 0, 1) * Math.PI) ** .8; one(i, f, .28 + .62 * k, 1.05, 1.9); } }
-    else if (S.ridge) for (const i of [...B.map((b, k) => (b + (B[k - 1] ?? 0)) / 2), (B[B.length - 1] + M) / 2]) { if (i < from || i > to) continue; const k = clamp(Math.sin(clamp(i / M, 0, 1) * Math.PI), .3, 1); one(i, 0, .2 + .12 * k, .8, 1.1); }      // 마디마다 돌기 하나
-    else for (let i = 3; i < M; i += st === 'jaw' ? 2.6 : 2) if (i >= from && i <= to) { const k = st === 'jaw' ? clamp((i - 3) / 14, .25, 1) : clamp((i - M * .45) / (M * .5), .1, 1); one(i, 0, st === 'jaw' ? .1 + .13 * k : .16 + .34 * k, st === 'jaw' ? .75 : .5, st === 'jaw' ? .7 : 1.7); }
+  // --- 등 돌기: 마디마다 하나 ---
+  const crest = () => {
+    for (const i of [...B.map((b, k) => (b + (B[k - 1] ?? 0)) / 2), (B[B.length - 1] + M) / 2]) {
+      const len = .2 + .12 * clamp(Math.sin(clamp(i / M, 0, 1) * Math.PI), .3, 1), a = skin(i - .2 * SUB, 0, .93), b = skin(i + .2 * SUB, 0, .93); if (a.d + b.d < -1.1) continue;
+      fang(b, a, skin(i - .28 * SUB, 0, 1 + len), col('spike'), LW2);
+    }
   };
 
   // --- 다리 ---
@@ -249,9 +218,7 @@ export function drawTrex(ctx, st, P, v, H, C, W = false, mode = '', spin = 0) {
       lowTeeth(near);
     }
   };
-  const horn = (h) => { const [a, b, t] = h; for (const sd of t[2] ? sides : [1]) fang(hd(b[0], b[1], b[2] * sd), hd(a[0], a[1], a[2] * sd), hd(t[0], t[1], t[2] * sd), col('claw'), LW2); };
   const headTop = () => {
-    if (S.horns && back) S.horns.forEach(horn);
     merged(skull, col('body'), LW, rr);
     if (W) return;
     clip(skull, () => {
@@ -269,9 +236,7 @@ export function drawTrex(ctx, st, P, v, H, C, W = false, mode = '', spin = 0) {
       const e = S.eye, m = S.nos; line([hd(lerp(e[0], m[0], .38), lerp(e[1], m[1], .38) - .005, lerp(e[2], m[2], .38) * sd), hd(lerp(e[0], m[0], .78), lerp(e[1], m[1], .78) + .005, lerp(e[2], m[2], .78) * sd)], 1.1);
     }
     if (n > .25) { const e = S.lip[S.lip.length - 1], z = e[2]; line([hd(e[0], e[1], -z), hd(e[0] + .012, e[1] + .015, 0), hd(e[0], e[1], z)], 1.7); for (const k of [-.45, .45]) fang(hd(e[0] + .01, e[1] + .01, z * k + S.tw), hd(e[0] + .01, e[1] + .01, z * k - S.tw), hd(e[0], e[1] - S.up[0][1] * 1.1, z * k), C.tooth); }
-    if (st === 'jaw' && !open && n > -.5) for (const sd of sides) if (see(sd)) { const [u, l] = S.low[2], [y, z] = jTop(u); fang(jw(u - .045, y - .015, z * sd), jw(u + .04, y - .015, z * sd), jw(u - .005, y + l, z * sd), C.tooth); }      // 삐져나온 아래 송곳니
     if (n > -.5) for (const sd of sides) if (see(sd) || n > .45) { const e = hd(S.nos[0], S.nos[1], S.nos[2] * sd); ctx.fillStyle = OUT; ctx.beginPath(); ctx.ellipse(e[0], e[1], .022 * hk * H, .013 * hk * H, -.5 * near, 0, TAU); ctx.fill(); }
-    if (S.horns && !back) S.horns.slice().reverse().forEach(horn);
   };
   const eyes = () => {
     if (n < -.85) return;
@@ -292,14 +257,14 @@ export function drawTrex(ctx, st, P, v, H, C, W = false, mode = '', spin = 0) {
 
   // --- 순서: 먼 것부터 ---
   if (back) {
-    jawPart(); headTop(); eyes(); arm(-near); arm(near); leg(-near); leg(near);
+    jawPart(); held?.(); headTop(); eyes(); arm(-near); arm(near); leg(-near); leg(near);
     merged([cap, ...parts], col('body')); marks(); crest();
   } else if (front) {
-    leg(-near); crest(0, M); merged([cap, ...parts], col('body')); marks(); leg(near); arm(-near); arm(near); jawPart(); headTop(); eyes();
+    leg(-near); crest(); merged([cap, ...parts], col('body')); marks(); leg(near); arm(-near); arm(near); jawPart(); held?.(); headTop(); eyes();
   } else {
-    arm(-near); leg(-near); crest(); merged([cap, ...parts], col('body')); marks(); jawPart(); headTop();
+    arm(-near); leg(-near); crest(); merged([cap, ...parts], col('body')); marks(); jawPart(); held?.(); headTop();
     // 머리 뒤쪽 윤곽선을 목으로 덮어 이음매를 지움 (턱뼈 선은 남김)
-    clip([[hd(-.7, -.06), hd(-.7, .7), hd(-.03, .7), hd(-.03, -.06)]], () => { merged(parts.slice(-10, -1), col('body'), 0); marks(M - 10, M - 1); });
+    clip([[hd(-.7, -.06), hd(-.7, .7), hd(-.03, .7), hd(-.03, -.06)]], () => { merged(parts.slice(-2.5 * SUB | 0, -1), col('body'), 0); marks(M - (2.5 * SUB | 0), M - 1); });
     eyes(); leg(near); arm(near);
   }
   ctx.restore();

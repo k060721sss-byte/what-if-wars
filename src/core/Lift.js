@@ -3,7 +3,7 @@ import { clamp, lerp } from '../anim/Ease.js';
 import * as FX from '../fx/effects.js';
 import * as SFX from '../audio/Sfx.js';
 
-// 낚아채여 하늘로 끌려간 유닛 (독수리, units/Eagle.js): 매달림 → 떨어짐 → 땅에 부딪힘.
+// 낚아채여 하늘로 끌려간 유닛 (독수리 units/Eagle.js, 티라노에게 물린 유닛 units/Trex.js): 매달림 → 떨어짐 → 땅에 부딪힘.
 //  u.heldBy = 붙잡은 유닛, u.lifted = 발이 땅에서 뜬 높이(px, u.alt도 같이 맞춰 총알이 제 높이로 날아옴), u.liftRot = 기울기
 const G = 950;                 // 떨어지는 가속도
 const FALL = 80;               // 제 높이(FULL)에서 떨어졌을 때 피해
@@ -12,8 +12,8 @@ const SPLASH = { r: 26, damage: 14, knock: 150 };   // 몸이 떨어진 자리�
 const LIE = 1.42;              // 떨어지며 눕는 각도 (사람 유닛의 쓰러진 각도와 같게 → 땅에 닿은 순간 그대로 이어짐)
 const MAX_MASS = 1.5;          // 이보다 무거우면 못 듦
 
-// 발톱이 잡는 높이 (어깨·등)
-export const gripH = (o) => (o.type === 'chicken' ? 0.9 : o.type === 'dog' ? 0.95 : 0.8) * (o.H || o.def.height);
+// 발톱이 잡는 높이 (어깨·등). 티라노 입에는 다리를 물림
+export const gripH = (o) => (o.heldBy && o.heldBy.def.jaws ? 0.34 : o.type === 'chicken' ? 0.9 : o.type === 'dog' ? 0.95 : 0.8) * (o.H || o.def.height);
 export function canLift(o) {
   if (!o.alive || o.remove || o.heldBy || o.lifted > 0 || o.riseT > 0 || (o.alt || 0) > 14 || o.type === 'eagle') return false;
   if (o.manned) return !o.wraith;   // 대형 석궁병은 병사만 뽑아 감
@@ -65,7 +65,7 @@ export function liftStep(o, dt) {
   if (h && (!o.alive || !h.alive || h.remove || h.holding !== o)) release(o);
   if (o.heldBy) {
     o.liftRotPrev = o.liftRot;
-    const want = clamp(-o.vx * 0.0016, -0.4, 0.4) + Math.sin(o.liftT * 9) * 0.07;   // 끌려가는 반대쪽으로 쏠림
+    const want = h.def.jaws ? h.gripRot() : clamp(-o.vx * 0.0016, -0.4, 0.4) + Math.sin(o.liftT * 9) * 0.07;   // 끌려가는 반대쪽으로 쏠림 / 입에 물려 휘둘림
     o.liftRot += (want - o.liftRot) * (1 - Math.exp(-9 * dt));
     if (o.looseCart) { o.cart.px = o.cart.x; o.cart.py = o.cart.y; }
     flail(o, dt);

@@ -3,6 +3,7 @@ const after = (n) => (u, t, w, k) => k >= n;
 // 여덟 방향 (화면 각도): 오른쪽·아래45·아래90·왼쪽아래…
 export const DIR = [['오른쪽', 0], ['아래 45', 45], ['아래 90', 90], ['왼쪽 아래', 135], ['왼쪽 위', 225], ['위 90', 270], ['위 45', 315]];
 const at = (deg, r) => [Math.cos(deg * Math.PI / 180) * r, Math.sin(deg * Math.PI / 180) * r];
+const heavy = (u, t) => { t.def = { ...t.def, mass: 3 }; };   // 티라노가 물어 올리지 못하게
 const noFire = (u) => { u.fireCD = 99; u.flyCD = 99; };
 const dirs = (pre, r, when, o = {}) => DIR.map(([n, a]) => ({ n: `${pre} ${n}`, at: at(a, r), when, ...o }));
 const kill = (dir) => (u) => { if (u.alive) u.takeHit(9999, dir, 0, 200); };
@@ -81,6 +82,14 @@ export const SHEETS = {
     ...dirs('비행', 1800, (u) => u.state === 'fly' && u.stateTime > .5 && Math.sin(u.flapPh) < -.7),
     ...dirs('걷기', 330, (u) => u.state === 'move' && u.stateTime > .6, { init: noFire }),
     { n: '쓰러짐', cx: .5, fx: 1, init: kill(1), when: (u) => u.stateTime > 1.6 },
+  ] },
+  trex: { w: 330, h: 190, cols: 5, cells: [
+    { n: '대기', when: after(60) }, { n: '걷기', at: [190, 0], when: (u) => u.mv > .8 && u.phase > .1 && u.phase < .2 }, { n: '달리기', at: [2500, 0], when: (u) => u.runK > .75 && u.phase > .3 && u.phase < .36 }, { n: '달리기2', at: [2500, 0], when: (u) => u.runK > .75 && u.phase > .02 && u.phase < .1 },
+    { n: '물기 준비', at: [120, 0], when: st('windup', .33) }, { n: '물기', at: [120, 0], init: heavy, when: st('recover', .03) }, { n: '물기 (낮은 적)', at: [100, 0], foe: 'dog', init: heavy, when: st('recover', .05) },
+    ...[.2, .42].map((k) => ({ n: '물고 흔들기', at: [110, 0], foe: 'soldier', show: 1, when: st('shake', k) })), { n: '내던짐', at: [110, 0], foe: 'soldier', show: 1, when: st('toss', .16) },
+    { n: '포효', at: [120, 0], fx: 1, init: (u) => u.start('roar'), when: (u) => u.atk === 'roar' && u.state === 'strike' && u.stateTime > .4 }, { n: '꼬리 준비', init: (u) => u.start('tail'), when: st('windup', .3) }, { n: '꼬리', init: (u) => u.start('tail'), when: st('strike', .1) }, { n: '꼬리 끝', init: (u) => u.start('tail'), when: st('recover', .02) },
+    { n: '기절', at: [900, 0], init: (u) => u.stun(3), when: after(20), fx: 1 }, { n: '쓰러지는 중', init: kill(1), when: (u) => u.stateTime > .4 }, { n: '쓰러짐', init: kill(1), when: (u) => u.stateTime > 1.8 },
+    ...dirs('물기', 118, st('recover', .03), { init: heavy }), ...dirs('물고 흔들기', 110, st('shake', .3), { foe: 'soldier', show: 1 }), ...dirs('달리기', 2500, (u) => u.runK > .75 && u.phase > .3 && u.phase < .36),
   ] },
   soulmage: { w: 120, h: 125, cols: 7, cells: [
     { n: '대기', when: after(60), fx: 1 }, { n: '이동', at: [1500, 0], when: after(90) }, { n: '물러남', at: [200, 0], when: after(50) },

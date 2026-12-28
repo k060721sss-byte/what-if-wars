@@ -196,7 +196,7 @@ function metal(dst, { base, dur, gain = 0.3, t = 0, ratios = [1, 2.41, 3.83, 5.2
 }
 
 // ---------- 소리 목록 ----------
-const PLACE_PITCH = { chicken: 900, ape: 330, soldier: 620, tanker: 440, viking: 400, dummy: 520, dragon: 230, ballista: 360, grenadier: 560, soulmage: 300, eagle: 480 };
+const PLACE_PITCH = { chicken: 900, ape: 330, soldier: 620, tanker: 440, viking: 400, dummy: 520, dragon: 230, ballista: 360, grenadier: 560, soulmage: 300, eagle: 480, trex: 210 };
 export function place(type, x) {
   if (!gate('place', 2, 0.04)) return;
   if (sample('place_' + type, x) || (type === 'viking' && sample('place_tanker', x)) || sample('place', x)) return;
@@ -273,6 +273,30 @@ export function dragonFire(x) {
   const d = out(x, 0.55);
   noise(d, { f0: 300, f1: 900, ftype: 'lowpass', q: 0.7, dur: 1.0, gain: 0.5, a: 0.15 });
   noise(d, { f0: 150, f1: 400, ftype: 'lowpass', q: 0.7, dur: 0.9, gain: 0.4, a: 0.1 });
+}
+
+// 티라노: 포효 (낮게 끓는 울림 + 거친 숨) / 턱 다무는 소리 / 발 디딤
+export function trexRoar(x) {
+  if (!gate('troar', 2, 0.5)) return;
+  if (sample('trex_roar', x)) return;
+  const d = out(x, 0.8), f = ac.createBiquadFilter();
+  f.type = 'lowpass'; f.frequency.value = 620; f.Q.value = 3; f.connect(d);
+  tone(f, { f0: 78, f1: 52, dur: 1.1, type: 'sawtooth', gain: 0.55, a: 0.09 });
+  tone(f, { f0: 117, f1: 73, dur: 1.0, type: 'sawtooth', gain: 0.35, a: 0.12 });
+  tone(f, { f0: 83, f1: 49, dur: 1.1, type: 'square', gain: 0.2, a: 0.1 });
+  noise(d, { f0: 420, f1: 180, ftype: 'bandpass', q: 0.8, dur: 1.0, gain: 0.55, a: 0.1 });
+}
+export function trexBite(x, hit) {
+  if (!gate('tbite', 3, 0.08)) return;
+  if (sample('trex_bite', x)) return;
+  const d = out(x, 0.75);
+  noise(d, { f0: 1500, f1: 500, ftype: 'bandpass', q: 1.4, dur: 0.05, gain: 0.55 });
+  tone(d, { f0: hit ? 130 : 170, f1: 60, dur: hit ? 0.13 : 0.06, gain: hit ? 0.6 : 0.25, a: 0.002 });
+}
+export function trexStep(x, run) {
+  if (!gate('tstep', 3, 0.08)) return;
+  if (sample('trex_step', x) || sample('rhino_step', x, 0.7 + 0.4 * run)) return;
+  apeStep(x);
 }
 
 // 솔져 소총
