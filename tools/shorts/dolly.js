@@ -321,4 +321,15 @@ function render(t, q = .92) {
   return cv.toDataURL('image/jpeg', q);
 }
 const cue = { T0, B, TI: [0, 1, 2, 3].map(TI), SH, SHUT, S1, STAMP, G1, JOIN: JOIN.map((a) => a[3]), LOOP, END, VO, AT: Object.fromEntries(SCRIPT.map((o) => [o.id, o.at || [0]])), D: Object.fromEntries(SCRIPT.map((o) => [o.id, o.d])) };
-window.R = { ready: true, render, END, cue };
+// 썸네일 (세로 1080x1920). 글자·얼굴은 목록에서 잘려도 남는 가운데 영역에 둠
+function thumb() {
+  to(TI(0) + .9); paper(); const at = (i, x, y, z, puff = 0) => { const o = HERO[i]; o.u.puff = puff; ctx.setTransform(z, 0, 0, z, x, y); ctx.lineCap = ctx.lineJoin = 'round'; o.u.drawShadow(ctx, 0); o.u.draw(ctx, 0); ctx.setTransform(1, 0, 0, 1, 0, 0); };
+  const g = ctx.createRadialGradient(VW / 2, 1150, 100, VW / 2, 1150, 1250); g.addColorStop(0, '#ffd84a'); g.addColorStop(1, '#f59a1b'); ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
+  ctx.fillStyle = 'rgba(255,255,255,.2)'; for (let k = 0; k < 18; k++) { const a = k * Math.PI / 9; ctx.beginPath(); ctx.moveTo(VW / 2, 1150); ctx.lineTo(VW / 2 + Math.cos(a) * 2200, 1150 + Math.sin(a) * 2200); ctx.lineTo(VW / 2 + Math.cos(a + .17) * 2200, 1150 + Math.sin(a + .17) * 2200); ctx.fill(); }
+  at(1, 325, 1290, 4.7); at(2, 915, 1310, 7); at(0, 610, 1520, 10.4, .45);
+  at(3, 890, 1690, 3.3); at(4, 190, 1735, 6.6);
+  const T_ = (q, y, z, c, w) => { ctx.font = `${z}px P`; ctx.textAlign = 'center'; ctx.lineJoin = 'round'; ctx.lineWidth = w; ctx.strokeStyle = OUT; ctx.strokeText(q, VW / 2, y); ctx.fillStyle = c; ctx.fillText(q, VW / 2, y); };
+  T_('동물 부대를 이길 사람', 330, 112, '#fff', 20); T_('100명 모집', 560, 200, '#ff3b2f', 42); ctx.lineWidth = 22; ctx.strokeStyle = '#fff'; ctx.strokeText('100명 모집', VW / 2, 560); ctx.fillText('100명 모집', VW / 2, 560);
+  return cv.toDataURL('image/png');
+}
+window.R = { thumb, ready: true, render, END, cue };
