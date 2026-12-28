@@ -14,7 +14,7 @@ function farK(b) {
   return 1 - (1 - d.far.min) * Math.max(0, Math.min(1, k));
 }
 
-// 대형 석궁 화살: 유도 없이 곧게 날아가 처음 닿은 적에게 꽂힘 (아군은 그냥 지나감 → 방패병 뒤에서 쏠 수 있음)
+// 대형 석궁 화살: 유도 없이 곧게 날아가 처음 닿은 땅 위의 적에게 꽂힘. 하늘의 적은 못 맞힘 (아군은 그냥 지나감 → 방패병 뒤에서 쏠 수 있음)
 export class Bolts {
   constructor(world) { this.world = world; this.list = []; }
   clear() { this.list.length = 0; }
@@ -28,9 +28,9 @@ export class Bolts {
     for (const b of this.list) {
       const step = b.speed * dt;
       b.x += b.ux * step; b.y += b.uy * step; b.gone += step;
-      // 높이: 목표 높이까지 곧게. 땅 위 목표를 지나면 그 높이로 계속, 공중 목표는 그대로 솟음
+      // 높이: 목표 높이까지 곧게, 목표를 지나면 그 높이로 계속
       const k = b.gone / Math.max(b.td, 1);
-      b.z = b.z0 + (b.tz - b.z0) * (b.air ? k : Math.min(1, k));
+      b.z = b.z0 + (b.tz - b.z0) * Math.min(1, k);
       this.sweep(b);
       b.px = b.x; b.py = b.y;
       if (!b.dead && b.gone >= b.dist) { b.dead = true; this.stickGround(b); }
@@ -48,8 +48,7 @@ export class Bolts {
       const al = rx * cx + ry * cy, lat = Math.abs(-rx * cy + ry * cx);
       const wide = o.radius * (1 + ((o.def.stretchX || 1) - 1) * Math.abs(cy)) * 0.85 + 4;
       if (al < -o.radius * 0.5 || al > L + o.radius * 0.3 || lat > wide) continue;
-      const alt = o.alt || 0, oh = o.H ?? 48;
-      if (alt > 14 ? (b.z < alt - 0.2 * oh || b.z > alt + 1.5 * oh) : b.z > Math.max(1.4 * oh, 36)) continue;   // 머리 위로 지나감
+      if ((o.alt || 0) > 14 || b.z > Math.max(1.4 * (o.H ?? 48), 36)) continue;   // 머리 위로 지나감
       HITS.push({ o, al });
     }
     HITS.sort((p, q) => p.al - q.al || p.o.id - q.o.id);
@@ -61,7 +60,7 @@ export class Bolts {
     b.dead = true;
     const hp0 = o.hp;
     o.takeHit(b.dmg * farK(b) * matchup('ballista', o.type) * rnd(0.88, 1.12), b.ux, b.uy, b.knock, true);
-    if (o.hp === hp0) return;                        // 피했거나 비껴감 (들개·나는 드래곤): 맞은 자국 없음
+    if (o.hp === hp0) return;                        // 피했거나 비껴감 (들개): 맞은 자국 없음
     const blocked = o.shieldOn && o.blocked;
     if (blocked && o.shieldHits != null) o.shieldHits += b.src.def.shieldChip;   // 많이 박히면 방패가 부서짐
     FX.impact(w.particles, o.x - b.ux * o.radius * 0.6, o.y + 0.002, b.z, H0(o) / 60);
@@ -77,7 +76,6 @@ export class Bolts {
   }
   // 힘이 남은 채 끝까지 날아가면 땅에 비스듬히 꽂힘
   stickGround(b) {
-    if (b.air) return;
     const bd = this.world.bounds;
     if (b.x < bd.x0 - 60 || b.x > bd.x1 + 60 || b.y < bd.y0 - 60 || b.y > bd.y1 + 60) return;
     FX.dust(this.world.particles, b.x, b.y, 1, 0.5);
@@ -87,7 +85,7 @@ export class Bolts {
   draw(ctx) {
     for (const b of this.list) {
       const x = b.x, y = b.y - b.z;
-      const sl = b.air || b.gone < b.td ? (b.tz - b.z0) / Math.max(b.td, 1) : 0;
+      const sl = b.gone < b.td ? (b.tz - b.z0) / Math.max(b.td, 1) : 0;
       let ux = b.ux, uy = b.uy - sl; const l = Math.hypot(ux, uy) || 1; ux /= l; uy /= l;
       // 바람 자국
       const t = Math.min(b.gone, 80);

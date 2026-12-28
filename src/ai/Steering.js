@@ -14,7 +14,7 @@ export function touchR(a, b) {
 // 상대 반경 대신 쓰는 값 (touchR에서 내 반경을 뺀 것)
 export const effR = (a, b) => touchR(a, b) - a.radius;
 export function findTarget(u, units) {
-  const low = !u.def.ranged || u.type === 'grenadier';   // 하늘에 뜬 독수리(와 끌려간 유닛)를 못 때림 → 땅에 있는 적 먼저
+  const low = !u.def.ranged || u.type === 'grenadier' || u.type === 'ballista';   // 하늘에 뜬 독수리(와 끌려간 유닛)를 못 때림 → 땅에 있는 적 먼저
   let best = null, bd = Infinity;
   for (const o of units) {
     if (o === u || !o.alive || !isFoe(u, o)) continue;

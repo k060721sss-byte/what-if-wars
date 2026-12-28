@@ -31,6 +31,7 @@ const G = {
   boltL: 0.56 * CS, magF: 0.04 * CS,  // 화살 길이, 탄창 자리
 };
 const MAN = -0.74;                    // 병사가 서는 자리 (석궁 중심에서 뒤로)
+const inSky = (o) => (o.alt || 0) > 14;   // 나는 독수리·드래곤, 낚아채여 끌려간 유닛: 석궁으로는 못 쏨
 const FOOT = Object.assign(Object.create(DEFS.ballista), DEFS.ballista.foot);
 
 // 대형 석궁병: 바퀴 달린 석궁을 느리게 밀고, 돌려서 겨눈 뒤 탄창 한 통을 연발로 쏟아부음. 다 쏘면 탄창을 갈아 끼움.
@@ -126,7 +127,7 @@ export class Ballista extends Unit {
   updateManned(dt) {
     const d = this.def, H = this.H, C = this.cart;
     const firing = this.state === 'strike', free = this.state !== 'hit' && !firing;
-    if (this.retarget <= 0 || (this.target && !this.target.alive)) { this.retarget = firing ? 0.3 : 0.5; this.target = this.pickTarget(); }
+    if (this.retarget <= 0 || (this.target && (!this.target.alive || inSky(this.target)))) { this.retarget = firing ? 0.3 : 0.5; this.target = this.pickTarget(); }
     const t = this.target && this.target.alive ? this.target : null;
     if (!t && C.ammo > 0 && C.ammo < d.mag * 0.5) C.ammo = 0;   // 싸움이 끝나면 반 넘게 쓴 탄창은 미리 갈아 둠
     const ready = C.ammo > 0;
@@ -146,6 +147,10 @@ export class Ballista extends Unit {
       }
       if (this.state === 'windup' && this.off > 0.35) this.setState('idle');     // 너무 빨리 지나가 버린 적은 다시 돌려 겨눔
       else if (free && this.state !== 'windup' && ready && !far && this.cooldown <= 0 && this.off < 0.08) this.setState('windup');
+    } else if (this.watch && this.watch.alive && this.state !== 'hit') {   // 하늘에만 적이 있음: 쏘지 않고 석궁만 천천히 돌려 내려앉기를 기다림
+      const o = this.watch, dx = o.x - this.x, dy = o.y - this.y;
+      if (Math.hypot(dx, dy) > 1.5 * H) this.heading = wrap(this.heading + clamp(wrap(Math.atan2(dy / K, dx) - this.heading), -d.turnRate * 0.5 * dt, d.turnRate * 0.5 * dt));
+      this.pitch += clamp(-this.pitch, -dt, dt);
     }
     this.pushing = far && ready && free;
     if (this.state === 'windup' && (!t || far)) this.setState('idle');
@@ -180,7 +185,7 @@ export class Ballista extends Unit {
     const t = this.target;
     let dvx = 0, dvy = 0, look = 0;
     if (this.state !== 'hit') {
-      const near = t && Math.hypot(t.x - this.x, (t.y - this.y) * 1.4) < touchR(this, t) + d.punchR * H && !((t.alt || 0) > 14);
+      const near = t && Math.hypot(t.x - this.x, (t.y - this.y) * 1.4) < touchR(this, t) + d.punchR * H && !inSky(t);
       if (duck) { dvx = dgo.x * dgo.sp; dvy = dgo.y * dgo.sp; }
       else if (scared && !(!(this.burnT > 0) && t && t.def.speed <= 36 && Math.hypot(t.x - C.x, t.y - C.y) > 3 * H && Math.hypot(t.x - this.x, t.y - this.y) > 1.5 * H)) {   // 느린 적(방패병)을 따돌렸으면 겁나도 석궁으로 돌아가 다시 쏨
         const sh = shelter(this, fdir);
@@ -254,13 +259,15 @@ export class Ballista extends Unit {
     return false;
   }
 
-  // 목표 고르기: 가까운 적 먼저. 방패에 막히는 적은 나중, 아군 방패병이 막아선 적은 먼저(집중 사격), 많이 돌려야 하는 적은 나중
+  // 목표 고르기: 땅에 있는 적만 (하늘의 적은 this.watch로 지켜보기만). 가까운 적 먼저. 방패에 막히는 적은 나중, 아군 방패병이 막아선 적은 먼저(집중 사격), 많이 돌려야 하는 적은 나중
   pickTarget() {
     const d = DEFS.ballista, H = this.H, R = d.range * H, F = this._foes || (this._foes = []);
-    F.length = 0;
+    F.length = 0; this.watch = null;
+    let wl = Infinity;
     for (const o of this.world.units) {
       if (!o.alive || !isFoe(this, o)) continue;
       const dx = o.x - this.x, dy = (o.y - this.y) * 1.4, l = Math.hypot(dx, dy) || 1;
+      if (inSky(o)) { if (l < wl) { wl = l; this.watch = o; } continue; }
       F.push({ o, dx, dy, l });
     }
     if (!F.length) return null;
@@ -273,9 +280,9 @@ export class Ballista extends Unit {
     for (let j = 0; j < n; j++) {
       const c = F[j];
       if (c.l > R) break;
-      const ux = c.dx / c.l, uy = c.dy / c.l, air = (c.o.alt || 0) > 14;
+      const ux = c.dx / c.l, uy = c.dy / c.l;
       let block = wall(c) ? 90 : 0;
-      if (!air && !block) for (let i = 0; i < j; i++) {   // 앞에서 방패병이 가로막고 있나
+      if (!block) for (let i = 0; i < j; i++) {   // 앞에서 방패병이 가로막고 있나
         const e = F[i], al = e.dx * ux + e.dy * uy;
         if (al > 0 && al < c.l && wall(e) && Math.abs(-e.dx * uy + e.dy * ux) < e.o.radius * 0.85 + 4) { block = 80; break; }
       }
@@ -305,12 +312,11 @@ export class Ballista extends Unit {
     const d = this.def, H = this.H, w = this.world, C = this.cart, t = this.target;
     const hd = this.heading + rnd(-1, 1) * d.spread;
     const c = Math.cos(hd), s = Math.sin(hd) * K, l = Math.hypot(c, s) || 1, ux = c / l, uy = s / l;
-    const air = !!t && (t.alt || 0) > 14;
     const gx = Math.cos(this.pitch) * (G.nock1 + G.boltL) * H * l;     // 화살촉까지 바닥 거리
     const z0 = G.z * H + Math.sin(this.pitch) * (G.nock1 + G.boltL) * H;
     const td = t ? Math.max(20, Math.hypot(this._aim.x - this.x, this._aim.y - this.y) - gx) : 400;
-    const tz = t ? (air ? z0 + Math.tan(this.pitch) * td / l : Math.min(this._aim.z, z0)) : z0;
-    w.bolts.fire({ src: this, cx: this.x, cy: this.y, x: this.x + ux * gx, y: this.y + uy * gx, z: z0, ux, uy, tz, td, air,
+    const tz = t ? Math.min(this._aim.z, z0) : z0;
+    w.bolts.fire({ src: this, cx: this.x, cy: this.y, x: this.x + ux * gx, y: this.y + uy * gx, z: z0, ux, uy, tz, td,
       dist: d.range * H * 1.1, dmg: d.damage, knock: d.knock, speed: d.boltSpeed, len: G.boltL * H * Math.max(0.6, l) });
     C.wind = 0; C.ammo--;
     C.kick.impulse(-2.6); C.hop.impulse(0.45); this.sLean.impulse(-0.35);
