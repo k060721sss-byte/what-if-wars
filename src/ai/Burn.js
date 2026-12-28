@@ -39,6 +39,11 @@ export function fireHit(o, f, src) {
   if (o.fireExp >= IGNITE_TIME - 0.001) ignite(o);
 }
 
+// 지금 붙은 불만으로 앞으로 더 깎일 체력 (드래곤이 어차피 쓰러질 적에게 불을 낭비하지 않게)
+export const burnLeft = (o) => (o.burnT > 0 && o.def.fireMode !== 'immune' ? o.maxHp * ((o.def.burn || BURN).pct ?? BURN.pct) * o.burnT : 0);
+// 불붙기까지 진행된 정도 0~1 (불줄기가 끊기면 0)
+export const igniteK = (o) => (o.world.clock - (o.fireLast ?? -9) > 0.3 ? 0 : Math.min(1, o.fireExp / IGNITE_TIME));
+
 export function ignite(o) {
   const m = o.def.fireMode;
   if (m === 'immune' || m === 'sweat' || !o.alive || o.wraith) return;
@@ -67,7 +72,7 @@ export function burnTick(u, dt) {
     if (d.fireMode === 'sweat' && u.alive && u.heat > 0.08 && Math.random() < dt * (0.5 + 1.6 * Math.min(1, u.heat))) sweat(u, H);
   }
   if (!(u.burnT > 0)) return;
-  const alive = u.alive;
+  const alive = u.alive, up = u.def.flies ? u.alt : 0;
   u.burnT -= alive ? dt : dt * 2;
   if (alive && d.sweatBurn) { u.sweatT = (u.sweatT ?? rnd(0, 0.4)) - dt; if (u.sweatT <= 0) { u.sweatT = rnd(0.55, 0.95); sweat(u, H); } }   // 타는 동안 땀 흘림 (고릴라)   // 죽은 뒤엔 금방 꺼짐
   const busy = P.count > 1000 ? 0.3 : P.count > 600 ? 0.6 : 1;   // 파티클이 많으면 불꽃을 솎음
@@ -103,7 +108,7 @@ export function burnTick(u, dt) {
     if (u.spreadT <= 0) {
       u.spreadT = SPREAD.every;
       w.grid.query(u.x, u.y, u.radius * 2.2 + 12, (o) => {
-        if (o === u || !o.alive || o.burnT > 0 || o.def.fireMode === 'immune' || o.def.fireMode === 'sweat' || o.shieldOn) return;
+        if (o === u || !o.alive || o.airborne || u.airborne || o.burnT > 0 || o.def.fireMode === 'immune' || o.def.fireMode === 'sweat' || o.shieldOn) return;
         if (Math.hypot(o.x - u.x, (o.y - u.y) * 1.6) > (u.radius + o.radius) * 1.15) return;
         if (Math.random() < SPREAD.chance) ignite(o);
       });
@@ -113,11 +118,11 @@ export function burnTick(u, dt) {
   const rate = (alive ? 16 : 9) * Math.min(1.6, Math.max(0.6, H / 45)) * busy;
   let n = rate * dt; n = Math.floor(n) + (nativeRandom() < n % 1 ? 1 : 0);
   for (let i = 0; i < n; i++) {
-    P.spawn({ kind: 'custom', drawFn: drawFlame, k: 0, x: u.x + vis(-0.28, 0.28) * H, y: u.y + 0.001 + vis(-1, 1), z: vis(0.1, 0.85) * H,
+    P.spawn({ kind: 'custom', drawFn: drawFlame, k: 0, x: u.x + vis(-0.28, 0.28) * H, y: u.y + 0.001 + vis(-1, 1), z: up + vis(0.1, 0.85) * H,
       vx: u.vx * 0.5 + vis(-12, 12), vy: vis(-6, 6), vz: vis(25, 70), drag: 1.2, gravity: -vis(60, 120), bounce: 0, maxLife: vis(0.4, 0.8), size: vis(0.055, 0.09) * H, layer: 'top' });
   }
   if (nativeRandom() < dt * 7 * busy) {
-    P.spawn({ kind: 'dust', x: u.x + vis(-0.2, 0.2) * H, y: u.y + 0.001, z: vis(0.5, 1.0) * H, vx: vis(-8, 8), vy: 0, vz: vis(25, 45), drag: 1, size: 0.07 * H, sizeVel: 0.08 * H, maxLife: vis(0.7, 1.1), color: '#4a4440', layer: 'top' });
+    P.spawn({ kind: 'dust', x: u.x + vis(-0.2, 0.2) * H, y: u.y + 0.001, z: up + vis(0.5, 1.0) * H, vx: vis(-8, 8), vy: 0, vz: vis(25, 45), drag: 1, size: 0.07 * H, sizeVel: 0.08 * H, maxLife: vis(0.7, 1.1), color: '#4a4440', layer: 'top' });
   }
 }
 

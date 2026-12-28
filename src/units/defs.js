@@ -381,7 +381,7 @@ export const DEFS = {
     name: '드래곤',
     bigUnit: { y: 2.35, w: 1.2 },   // 빅유닛: 피격 시 머리 위 체력바 (뿔·접은 날개와 안 겹치게)
     height: 62,          // 기준 길이 R (사용자: 78에서 20% 축소). 등 높이 약 0.9R, 몸길이(꼬리 끝~머리) 약 4.5R
-    hp: 1070,
+    hp: 700,
     stretchX: 2.2,       // 충돌 타원의 가로 배율 (몸이 길어서 다른 유닛이 몸 밑에 겹치지 않게)
     mass: 25,            // 아주 무거움: 다른 유닛에 밀리지 않고, 맞아도 거의 안 밀림
     speed: 66,           // px/s 걷기 (날지 않음)
@@ -408,9 +408,47 @@ export const DEFS = {
     takeoffTime: 0.8,
     flyMax: 4,          // 초, 한 번에 나는 최대 시간
     flyCooldown: 4,      // 착지 후 다시 날기까지
+    raidEarly: 1.5,      // 초, 멀리서 쏘는 무리·다친 적을 치러 갈 땐 이만큼 일찍 날 수 있음
     iconScale: 0.4,
     spring: { f: 1.6, z: 0.5 },
     colors: { body: '#42424c', far: '#2b2b33', wing: '#b0293d', wingFar: '#6e1826', spike: '#15151a', horn: '#ece0bf', eye: '#c9c2ea' },
+  },
+  eagle: {
+    fireResist: 0.35,
+    burn: { time: 4, pct: 0.1, charTime: 1.6, panic: 0.4, look: 'soot' },
+    name: '독수리',
+    flies: true,
+    height: 44,          // 앉은 키 (사람 60의 약 3/4). 날개를 펴면 폭이 약 3.2H
+    hp: 62,
+    mass: 0.8,
+    radius: 0.34,        // ×H
+    ring: 0.6,           // ×H, 팀 링 (앉으면 꼬리에 가려져서 몸 반경보다 크게)
+    speed: 215,          // px/s 하늘에서 도는 속도
+    turn: 3.1,           // rad/s
+    cruise: 112,         // px, 나는 높이
+    lowAlt: 72,          // px, 이보다 낮게 덮칠 땐 근접 공격에도 맞음
+    evade: 0.45,         // 나는 동안 총알·화살이 비켜 갈 확률
+    diveMin: 2.2,        // ×H, 이만큼은 떨어져야 내리꽂기 시작
+    diveMax: 6.5,        // ×H
+    diveSpeed: 430,
+    diveTurn: 3.4,       // rad/s, 내리꽂는 동안 방향 전환 (빠르게 옆으로 피하면 놓침)
+    grab: 6,             // 낚아채는 순간 피해 (떨어질 때 피해는 core/Lift.js)
+    damage: 15,          // 못 드는 적을 할퀼 때
+    knock: 90,
+    cooldown: 0.9,       // 다음 내리꽂기까지
+    carrySpeed: 175,
+    lift: 105,           // px/s, 적을 들고 올라가는 속도
+    dropAlt: 158,        // px, 이 높이에서 떨어뜨림
+    carryMax: 2.4,       // 초
+    stamina: 9,          // 초, 한 번에 나는 시간
+    rest: 2.6,           // 초, 땅에서 다 회복하는 시간
+    restMin: 0.9,        // 초, 적이 와도 이만큼은 못 뜸
+    alarm: 2.9,          // ×H, 쉬는 중 이 안에 적이 오면 달아남
+    iconScale: 1,
+    colors: {
+      body: '#5a3f2e', thigh: '#4c3527', wing: '#6e4e38', quill: '#3f2c21', under: '#352519', underCov: '#54392a', tail: '#f1ede2', head: '#f6f3ea',
+      beak: '#f2b233', beakD: '#d9962a', cere: '#ffd05c', leg: '#eab02e', iris: '#ffd84a',
+    },
   },
   soulmage: {
     soul: 0,
