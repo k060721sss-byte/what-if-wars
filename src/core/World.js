@@ -198,13 +198,13 @@ export class World {
   // 하드 충돌: 살아있는 유닛끼리 겹치지 않게 위치를 직접 밀어냄 (질량 큰 쪽이 덜 밀림)
   resolveOverlap() {
     const us = this.units, bd = this.bounds;
-    let maxR = 0; for (const u of us) if (u.alive && u.radius > maxR) maxR = u.radius;
+    let maxR = 0, long = 2.4; for (const u of us) if (u.alive) { if (u.radius > maxR) maxR = u.radius; if (u.type === 'mammoth') long = Math.max(long, u.def.selfStretch); }   // long: 가로로 가장 긴 배율
     for (let it = 0; it < 2; it++) {
       this.grid.clear();
       for (const u of us) if (u.alive) this.grid.insert(u);
       for (const u of us) {
         if (!u.alive) continue;
-        const far = Math.max((u.radius + maxR) * 0.85 * 2.4, (u.def.personal || 0) * u.def.height), uid = u.id;   // 겹칠 수 있는 최대 거리만 검사
+        const far = Math.max((u.radius + maxR) * 0.85 * (u.type === 'mammoth' ? long : 2.4), (u.def.personal || 0) * u.def.height), uid = u.id;   // 겹칠 수 있는 최대 거리만 검사
         // 격자를 직접 훑음 (닭 수백 마리일 때 가장 무거운 곳이라 함수 호출 없이). 같은 칸이어도 먼 유닛은 바로 넘김
         const g = this.grid, i0 = g.cx(u.x - far), i1 = g.cx(u.x + far), j0 = g.cy(u.y - far), j1 = g.cy(u.y + far);
         if (g.cols) for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {

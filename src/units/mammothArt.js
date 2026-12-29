@@ -17,6 +17,7 @@ export const STAND = {
   tl: 1,          // 코 길이 배율
   mouth: 0,       // 입 벌림 0~1
   ear: 0,         // 귀 펄럭임 0~1
+  tuck: 0,        // 털 자락이 걷혀 다리가 드러남 (H 단위)
   lean: 0,        // 털 자락이 쏠리는 정도 (화면 가로)
 };
 // 옆모습 조절점
@@ -41,13 +42,13 @@ function merged(ctx, parts, lw) {
 }
 // 털 자락: 타원 둘레(가운데 cx, 앞뒤 a, 옆 b)의 보이는 쪽 절반을 두르고 아랫단이 털 뭉치로 갈라짐
 //  f(x, y, s) = 화면 점, top/bot(x) = 위·아래 높이 (top의 둘째 값 = 둘레 위치 0~1), tufts = 뭉치 수, len = 뭉치 길이
-function fringe(f, v, { cx, a, b, top, bot, tufts, len, lean = 0, seed = 0 }) {
-  const e = Math.atan2(-b * v.n, a * v.c), up = [], lo = [];
+function fringe(f, v, { cx, a, b, top, bot, tufts, len, lean = 0, seed = 0, wrap = 0 }) {
+  const e = Math.atan2(-b * v.n, a * v.c) - (v.c < 0 ? wrap : 0), arc = Math.PI + wrap, up = [], lo = [];   // wrap: 앞에서 볼 때 가까운 옆구리를 따라 뒤쪽으로 더 두름
   for (let i = 0; i <= tufts; i++) {
-    const th = e + Math.PI * i / tufts, x = cx + a * Math.cos(th), s = b * Math.sin(th);
+    const th = e + arc * i / tufts, x = cx + a * Math.cos(th), s = b * Math.sin(th);
     up.push(f(x, top(x, i / tufts), s)); lo.push(f(x, bot(x), s));
   }
-  const L = len * f.H;
+  const L = len * f.H, [ox, oy] = f(cx, -0.95, 0);
   // edge면 윗변을 뺀 테두리 선만
   return (ctx, edge) => {
     ctx.beginPath();
@@ -55,7 +56,15 @@ function fringe(f, v, { cx, a, b, top, bot, tufts, len, lean = 0, seed = 0 }) {
     else { ctx.moveTo(up[tufts][0], up[tufts][1]); ctx.lineTo(lo[tufts][0], lo[tufts][1]); }
     for (let i = tufts; i > 0; i--) {
       const p = lo[i], q = lo[i - 1], h = L * (0.8 + 0.2 * Math.sin(i * 2.4 + seed)), w = Math.abs(p[0] - q[0]);
-      const mx = (p[0] + q[0]) / 2 + lean * L - v.c * 0.3 * w, my = (p[1] + q[1]) / 2 + h;      // 끝이 뒤로 살짝 휘는 두툼한 털 뭉치
+      let mx = (p[0] + q[0]) / 2 + lean * L - v.c * 0.3 * w, my = (p[1] + q[1]) / 2 + h;      // 끝이 뒤로 살짝 휘는 두툼한 털 뭉치
+      const ey = q[1] - p[1], steep = wrap && Math.abs(ey) > w;
+      if (steep) {   // 가파른 가장자리: 털 끝이 몸 뒤쪽 아래로 삐져나와 톱니가 살아 있게
+        const l = Math.hypot(w, ey) || 1, sx = Math.sign((p[0] + q[0]) / 2 - ox) || 1;
+        mx = (p[0] + q[0]) / 2 + sx * Math.abs(ey) / l * h * 0.95; my = Math.max(p[1], q[1]) + h * 0.2;
+        const top = p[1] < q[1] ? p : q, low = top === p ? q : p, c1 = [lerp(top[0], mx, 0.75), lerp(top[1], my, 0.55)], c2 = [lerp(low[0], mx, 0.4), low[1] + (my - low[1]) * 0.3];
+        if (top === p) { ctx.quadraticCurveTo(...c1, mx, my); ctx.quadraticCurveTo(...c2, ...q); } else { ctx.quadraticCurveTo(...c2, mx, my); ctx.quadraticCurveTo(...c1, ...q); }
+        continue;
+      }
       ctx.bezierCurveTo(p[0] + lean * 0.4 * L, p[1] + h * 0.5, lerp(p[0], mx, 0.7), my - h * 0.18, mx, my);
       ctx.bezierCurveTo(lerp(q[0], mx, 0.75), my - h * 0.22, q[0] + lean * 0.3 * L, q[1] + h * 0.42, q[0], q[1]);
     }
@@ -142,11 +151,12 @@ export function drawMammoth(ctx, P, v, H, c, L, opt = {}) {
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
 
   const farC = col(lat > 0.45 ? 'leg' : 'legFar');
+  const low = (x, y) => (front && y < -0.6 ? clamp(-0.15 - x, 0, 0.7) * 0.2 * n : 0);   // 앞에서 볼 땐 엉덩이가 어깨보다 솟아 보이지 않게
   const torso = [
-    { t: [[-0.8, -0.38], [-0.96, -0.5], [-1.01, -0.72], [-0.93, -0.91], [-0.72, -1.0], [-0.34, -1.03], [0.04, -1.08 - 0.09 * L.hump], [0.44, -1.13 - 0.05 * L.hump], [0.72, -0.72], [0.58, -0.36], [0, -0.32], [-0.58, -0.34]].map(([x, y]) => B(x, y)), c: col('fur') },
-    { t: ring(B, [[0.26, -0.73, 0.42, 0.34], [-0.22, -0.69, 0.43, 0.32], [-0.72, -0.65, 0.4, 0.32], [-0.86, -0.68, 0.27, 0.27]], 20), c: col('fur') },
+    { t: [[-0.8, -0.38], [-0.96, -0.5], [-1.01, -0.72], [-0.93, -0.91], [-0.72, -1.0], [-0.34, -1.03], [0.04, -1.08 - 0.09 * L.hump], [0.44, -1.13 - 0.05 * L.hump], [0.72, -0.72], [0.58, -0.36], [0, -0.32], [-0.58, -0.34]].map(([x, y]) => B(x, y + low(x, y))), c: col('fur') },
+    { t: ring(B, [[0.26, -0.73, 0.42, 0.34], [-0.22, -0.69, 0.43, 0.32], [-0.72, -0.65, 0.4, 0.32], [-0.86, -0.68, 0.27, 0.27]].map(([x, y, a, b]) => [x, y + low(x, -0.9) * 0.8, a, b]), 20), c: col('fur') },
   ];
-  const botY = (x) => lerp(-0.4, -0.36, clamp((x + 0.8) / 1.4, 0, 1)) + L.skirt;
+  const botY = (x) => lerp(-0.4, -0.36, clamp((x + 0.8) / 1.4, 0, 1)) + L.skirt - P.tuck;
   const skirt = (o) => fringe(B, v, { cx: -0.12, a: 0.77, b: 0.4, top: (x, u) => (u > 0.01 && u < 0.99 ? -0.66 : -0.5), bot: botY, tufts: 7, len: 0.15, lean: P.lean, ...o });
   const under = { path: skirt({ a: 0.71, b: 0.36, bot: (x) => botY(x) + 0.045, tufts: 6, len: 0.15, seed: 1.7 }), c: col('under') };
   const coat = { path: skirt({}), c: col('fur') };
@@ -167,7 +177,7 @@ export function drawMammoth(ctx, P, v, H, c, L, opt = {}) {
   };
   const legs = (ids, k) => merged(ctx, ids.map((i) => leg(i, k)), lw);
   const tail = () => {
-    const bk = Math.max(0, -n), s = 0.1 * bk, w = Math.sin(P.wag || 0) * 0.05, a = B(-0.9, -0.82, 0), m = B(-1.05 - 0.03 * bk, -0.66, s + w), e = B(-1.05, -0.48, s + w * 2);
+    const bk = Math.max(0, -n), s = 0.1 * bk, w = Math.sin(P.wag || 0) * 0.05, a = B(-0.9, -0.82 + low(-0.85, -1), 0), m = B(-1.05 - 0.03 * bk, -0.66, s + w), e = B(-1.05, -0.48, s + w * 2);
     ctx.strokeStyle = OUT; ctx.lineWidth = 0.075 * H; ctx.beginPath(); ctx.moveTo(...a); ctx.quadraticCurveTo(...m, ...e); ctx.stroke();
     ctx.strokeStyle = col('under'); ctx.lineWidth = 0.075 * H - 3.6; ctx.stroke();
     merged(ctx, [{ t: [[e[0] - 0.05 * H, e[1] - 0.03 * H], [e[0] + 0.05 * H, e[1] - 0.03 * H], [e[0] + 0.03 * H, e[1] + 0.12 * H], [e[0] - 0.05 * H, e[1] + 0.16 * H]], c: col('under') }], 2.6);
@@ -177,7 +187,7 @@ export function drawMammoth(ctx, P, v, H, c, L, opt = {}) {
   const dm = 0.1 * L.dome;
   const head = [
     { t: [[0.36, -1.02], [0.56, -1.18 - dm], [0.78, -1.3 - dm], [1.0, -1.18 - dm], [1.09, -0.96], [1.13, -0.72], [0.98, -0.56], [0.72, -0.52], [0.44, -0.62]].map(([x, y]) => D(x, y)), c: col('fur') },
-    { t: ring(D, [[0.77, -1.02 - dm * 0.7, 0.29, 0.32], [0.92, -0.76, 0.25, 0.19]]), c: col('fur') },
+    { t: ring(D, [[0.77, -1.02 - dm * 0.7, 0.29, lerp(0.26, 0.32, Math.min(1, lat * 2.5))], [0.92, -0.76, 0.25, 0.19]]), c: col('fur') },
   ];
   const line = trunkLine(P, H, R).map(onScreen(P, v, H, R));
   const tw = (k) => lerp(0.15, 0.052, Math.pow(k, 0.8)) * H;
@@ -218,7 +228,7 @@ export function drawMammoth(ctx, P, v, H, c, L, opt = {}) {
   // 정수리 털 (돔 윗부분 + 앞머리)
   const crown = () => overlay(ctx, head, cap, col('cap'), lw * 0.7);
   // 어깨 갈기: 혹 뒤에서 앞가슴까지 비스듬히 덮는 긴 털
-  const mane = () => overlay(ctx, torso, fringe(B, v, { cx: 0.24, a: 0.52, b: 0.5, top: () => -1.6, bot: (x) => lerp(-1.02, -0.72, clamp((x + 0.28) / 0.8, 0, 1)) + L.skirt * 0.6, tufts: 6, len: 0.15, lean: P.lean, seed: 2.2 }), col('mane'), lw * 0.7);
+  const mane = () => overlay(ctx, torso, fringe(B, v, { cx: 0.24, a: 0.52, b: 0.5, top: () => -1.6, bot: (x) => lerp(-1.02, -0.72, clamp((x + 0.28) / 0.8, 0, 1)) + L.skirt * 0.6, tufts: 6, len: 0.15, lean: P.lean, seed: 2.2, wrap: 1.15 * clamp(n * 1.3, 0, 1) }), col('mane'), lw * 0.7);
   const drawHead = () => {
     const both = lat > 0.35;
     if (back) {

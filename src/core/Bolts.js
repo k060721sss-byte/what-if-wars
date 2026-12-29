@@ -14,6 +14,9 @@ function farK(b) {
   return 1 - (1 - d.far.min) * Math.max(0, Math.min(1, k));
 }
 
+// 두꺼운 털(defs의 thickFur): 멀리서 날아와 힘 빠진 화살은 얕게 박힘
+const furK = (b, o) => { const F = o.def.thickFur; return F ? 1 - (1 - F.min) * Math.max(0, Math.min(1, (b.gone / b.src.def.height - F.from) / (F.to - F.from))) : 1; };
+
 // 대형 석궁 화살: 유도 없이 곧게 날아가 처음 닿은 적에게 꽂힘 (아군은 그냥 지나감 → 방패병 뒤에서 쏠 수 있음)
 export class Bolts {
   constructor(world) { this.world = world; this.list = []; }
@@ -60,7 +63,7 @@ export class Bolts {
     const w = this.world;
     b.dead = true;
     const hp0 = o.hp;
-    o.takeHit(b.dmg * farK(b) * matchup('ballista', o.type) * rnd(0.88, 1.12), b.ux, b.uy, b.knock, true);
+    o.takeHit(b.dmg * farK(b) * furK(b, o) * matchup('ballista', o.type) * rnd(0.88, 1.12), b.ux, b.uy, b.knock, true);
     if (o.hp === hp0) return;                        // 피했거나 비껴감 (들개·나는 드래곤): 맞은 자국 없음
     const blocked = o.shieldOn && o.blocked;
     if (blocked && o.shieldHits != null) o.shieldHits += b.src.def.shieldChip;   // 많이 박히면 방패가 부서짐
