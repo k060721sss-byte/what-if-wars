@@ -1,7 +1,7 @@
 import { Particles } from '../fx/Particles.js';
 import { drawParticle } from '../fx/effects.js';
 import { Camera } from './Camera.js';
-import { SpatialHash, faction } from '../ai/Steering.js';
+import { SpatialHash, faction, stretch } from '../ai/Steering.js';
 import { Ape } from '../units/Ape.js';
 import { Dummy } from '../units/Dummy.js';
 import { Soldier } from '../units/Soldier.js';
@@ -47,7 +47,7 @@ function pushApart(u, o) {
     const pr = u.def.personal * u.def.height * (u.target || o.target ? 0.7 : 1);
     if (pr > rr) { rr = pr; soft = true; fy = 1.2; }
   }
-  const sx = u.type !== o.type ? Math.max(u.def.stretchX || 1, o.def.stretchX || 1) : 1;   // 몸이 긴 유닛(드래곤)은 가로로 길쭉한 타원으로 충돌
+  const sx = u.type !== o.type ? stretch(u, o) : u.def.selfStretch || 1;   // 몸이 긴 유닛(드래곤)은 가로로 길쭉한 타원으로 충돌. selfStretch: 같은 종류끼리 머리를 맞댈 거리
   const dx = (o.x - u.x) / sx, dy = (o.y - u.y) * fy;
   if (dx >= rr || dx <= -rr || dy >= rr || dy <= -rr) return;
   const d = Math.hypot(dx, dy);
@@ -299,7 +299,7 @@ export class World {
     const s = this.sorted; s.length = 0;
     for (const u of this.units) { s.push(u); if (u.looseCart) s.push(u.looseCart); }   // 두고 내린 석궁은 제 위치 순서로 그림
     s.sort((p, q) => p.y - q.y);
-    for (const u of s) if (!(u.heldBy && u.heldBy.def.jaws)) this.drawUnit(ctx, u, a);   // 매머드가 감은 유닛은 매머드가 코에 그림
+    for (const u of s) if (!(u.heldBy && u.heldBy.def.jaws && u.heldBy.holding === u)) this.drawUnit(ctx, u, a);   // 매머드가 감은 유닛은 매머드가 코에 그림
     if (debug) for (const u of this.units) u.drawDebug(ctx);
     this.bullets.draw(ctx);
     this.bolts.draw(ctx);

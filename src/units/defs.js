@@ -459,7 +459,9 @@ export const DEFS = {
     bigUnit: { y: 1.52, w: 0.85 },
     height: 108,         // 어깨 혹까지의 높이 H. 정수리는 1.25H (솔져의 약 2.2배), 꼬리~상아 끝 약 2.7H
     hp: 760,
-    stretchX: 1.5,       // 충돌 타원의 가로 배율
+    stretchX: 1.75,      // 충돌 타원의 가로 배율
+    selfStretch: 3.2,    // 매머드끼리는 상아를 맞댄 거리에서 멈춤
+    bigStretch: 2.3,     // 코뿔소·드래곤과는 머리를 맞댄 거리에서 멈춤
     ring: 0.72,
     mass: 18,
     radius: 0.4,         // ×H
@@ -470,16 +472,16 @@ export const DEFS = {
     accel: 90,
     decel: 170,
     armor: 0.75,         // 휘두르는 공격 피해 배수
-    flank: 1.6,          // 옆구리·뒤쪽으로 파고든 공격은 이만큼 더 아픔
+    flank: 2,            // 옆구리·뒤쪽으로 파고든 공격은 이만큼 더 아픔
     lightArmor: 0.18,    // 총알·화살 피해 배수 (두꺼운 털)
     stunMax: 0.4,        // 초, 아무리 세게 맞아도 이만큼만 비틀거림
     steady: 2,           // 초, 비틀거린 뒤 이 시간 동안은 다시 안 비틀거림
     cooldown: 0.35,      // 초, 앞에 적이 없을 때
     again: 0.4,          // 초, 적이 아직 앞에 있을 때 다음 공격까지 (이 틈에 옆·뒤로 파고들 수 있음)
-    sweep: { windup: 0.4, strike: 0.14, hitAt: 0.03, recover: 0.3, damage: 42, knock: 620, stun: 0.5, up: 330, lifts: 3, lunge: 95, shieldTear: 1 },   // up: 퍼 올리는 속도 (떨어질 때 피해는 core/Lift.js)
+    sweep: { windup: 0.4, strike: 0.14, hitAt: 0.03, recover: 0.3, damage: 42, knock: 620, bigKnock: 1.5, stun: 0.5, up: 330, lifts: 3, lunge: 95, shieldTear: 1 },   // up: 퍼 올리는 속도 (떨어질 때 피해는 core/Lift.js)
     grab: { windup: 0.34, strike: 0.06, recover: 0.36, cooldown: 5, slams: 2, up: 0.3, down: 0.13, rest: 0.1, damage: 26, r: 0.75, splash: 18, knock: 260, stun: 0.4 },
     stomp: { windup: 0.62, strike: 0.13, recover: 0.5, cooldown: 7, count: 4, r: 1.9, damage: 58, edge: 24, knock: 620, lunge: 130, stun: 1 },   // count: 이만큼 달라붙으면, r ×H
-    trample: { from: 0.4, damage: 26, knock: 420, stun: 0.55, mass: 2.6, again: 1.2 },   // from: 이 기세부터, mass: 이보다 무거우면 안 밀림
+    trample: { from: 0.4, damage: 26, knock: 420, stun: 0.55, mass: 2.6, again: 1.2, ram: 44, ramKnock: 2600 },   // from: 이 기세부터, ram: 불붙어 날뛰다 덩치 큰 적을 들이받을 때, mass: 이보다 무거우면 안 밀림
     iconScale: 0.5,
     colors: { fur: '#54392a', mane: '#634432', cap: '#75503a', under: '#38261c', leg: '#432e23', legFar: '#32221a', ear: '#46301f', line: '#33231a', tusk: '#f0e4c6', tuskD: '#cbb98f', mouth: '#7d2430' },
   },

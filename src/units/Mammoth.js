@@ -1,5 +1,5 @@
 import { Unit } from './Unit.js';
-import { STAND, LEGS, SHAPE, drawMammoth, aimTrunk, trunkTip } from './mammothArt.js';
+import { STAND, LEGS, SHAPE, drawMammoth, aimTrunk, trunkTip, bodyXY } from './mammothArt.js';
 import { View, PoseMix, K } from '../anim/View.js';
 import { Spring } from '../anim/Spring.js';
 import { clamp, lerp } from '../anim/Ease.js';
@@ -37,7 +37,8 @@ const POSE = {
   slam: at({ pitch: -8, hy: 0.06, head: -12, c1: 2, c2: 4, ear: 0.6 }),
   hit: at({ pitch: -5, hy: 0.04, head: -14, tr: -6, c1: 0, c2: 5, ear: 0.4 }),
   panic: at({ pitch: 2, head: 10, tr: 100, c1: 9, c2: 12, mouth: 1, ear: 1 }),
-  dead: at({ hy: 0.3, pitch: -3, head: -17, tr: 52, c1: 5, c2: 3, mouth: 0.3 }),
+  kneel: at({ hy: 0.13, pitch: -17, head: 16, tr: 74, c1: 8, c2: 8, mouth: 1, ear: 0.8 }),      // 앞무릎이 꺾이며 마지막 울음
+  dead: at({ hy: 0.36, pitch: -2, head: -15, tr: 66, c1: 3, c2: 1, mouth: 0.4 }),
 };
 // 코가 가리키는 방향(0 아래, 90 앞, 180 위)과 뻗은 길이(H): 들어 올렸을 때 → 땅에 내리쳤을 때
 const UP = [158, 0.86], DOWN = [47, 0.86];
@@ -91,9 +92,9 @@ export class Mammoth extends Unit {
       const stuck = this.wasRage && this.rageT < 0.6 && Math.hypot(this.x - this.rageX, this.y - this.rageY) < 0.3 * H;   // 누가 막고 있으면 다른 쪽으로
       if (!this.wasRage || this.rageT <= 0 || stuck) {
         if (!this.wasRage) SFX.mammothCall(this.x);
-        // 가장 가까운 적의 반대쪽으로 튀어 나갔다가, 그다음부터는 마구 돎
-        const q = this.wasRage ? null : this.target, away = q && Math.hypot(q.x - this.x, q.y - this.y) < 4 * H;
-        this.rageA = away ? Math.atan2(this.y - q.y, this.x - q.x) + rnd(-0.6, 0.6) : this.rageA + rnd(0.9, 2.2) * (Math.random() < 0.5 ? -1 : 1);
+        // 노리던 적의 반대쪽으로 튀어 나가거나 그대로 들이받고, 그다음부터는 마구 돎
+        const q = this.wasRage ? null : this.target, close = q && Math.hypot(q.x - this.x, q.y - this.y) < 4 * H, sg = close && Math.random() < 0.45 ? -1 : 1;
+        this.rageA = close ? Math.atan2((this.y - q.y) * sg, (this.x - q.x) * sg) + rnd(-0.6, 0.6) * (sg < 0 ? 0.3 : 1) : this.rageA + rnd(0.9, 2.2) * (Math.random() < 0.5 ? -1 : 1);
         this.wasRage = true; this.rageT = rnd(1, 1.7); this.rageX = this.x; this.rageY = this.y;
       }
       let ax = Math.cos(this.rageA), ay = Math.sin(this.rageA) * 0.7;
@@ -106,14 +107,14 @@ export class Mammoth extends Unit {
       const st = this.state;
       if (t && st === 'windup' && this.atk !== 'stomp') {   // 준비하면서도 계속 밀고 들어감
         this.face(t.x - this.x);
-        dvx = this.facing * clamp(((t.x - this.x) * this.facing - (this.atk === 'grab' ? 1.45 : 1.15) * H) * 3, -24, d.speed * 1.7) * vs; dvy = clamp((t.y - this.y) * 2.5, -55, 55);
+        dvx = this.facing * clamp(((t.x - this.x) * this.facing - (this.atk === 'grab' ? 1.45 * H : Math.max(1.15 * H, this.gap(t)))) * 3, -24, d.speed * 1.7) * vs; dvy = clamp((t.y - this.y) * 2.5, -55, 55);
       } else if (st === 'strike' && d[this.atk].lunge) { dvx = this.facing * d[this.atk].lunge * vs; acc = d.accel * 8; }
     } else if (this.state !== 'hit' && t) {
       if (this.cooldown <= 0 && this.choose(t)) { this.turn(dt); this.computePose(dt); this.carry(); return; }
       if (skyWait(this, t, SW)) { const k = d.speed * vs * (SW.run ? 1.8 : 1); dvx = SW.x * k; dvy = SW.y * k; this.face(t.x - this.x); }
       else {
         // 목표 옆(내가 온 쪽), 상아가 닿는 거리로. 벽에 막히면 반대쪽
-        const b = this.world.bounds, reach = Math.max(1.05 * H, effR(this, t) + this.radius * 0.6), dx = t.x - this.x;
+        const b = this.world.bounds, reach = this.gap(t), dx = t.x - this.x;
         let f = Math.abs(dx) > 0.35 * H ? Math.sign(dx) : this.facing;
         if (Math.abs(clamp(t.x - f * reach, b.x0, b.x1) - t.x) < 0.7 * H) f = -f;
         const gx = t.x - f * reach - this.x, gy = t.y - this.y, l = Math.hypot(gx, gy);
@@ -163,9 +164,11 @@ export class Mammoth extends Unit {
     if (f === this.facing || Math.abs(dx) < 0.25 * this.H || this.time - (this.faceAt ?? -9) < (this.raging ? 0.4 : 0.9)) return;
     this.facing = f; this.faceAt = this.time; this.mo *= 0.3;
   }
+  // 상대와 마주 설 때 중심끼리의 거리
+  gap(t) { return t.type === this.type ? (this.radius + t.radius) * 0.86 * this.def.selfStretch : Math.max(1.05 * this.H, effR(this, t) + this.radius); }
   // 상아가 쓸고 가는 앞쪽
   inSweep(o, more = 0) {
-    const H = this.H, r = o.def.stretchX > 1 ? effR(this, o) * 0.7 : o.radius, ax = (o.x - this.x) * this.facing;
+    const H = this.H, r = o.type === this.type ? 0.85 * H : o.def.stretchX > 1 ? effR(this, o) * 0.7 : o.radius, ax = (o.x - this.x) * this.facing;
     return ax > 0.25 * H - r && ax < (1.62 + more) * H + r && Math.abs(o.y - this.y) * 1.6 < (0.85 + more) * H + r && !((o.alt || 0) > 14 && !(o.airborne && o.low));
   }
   weight(o) { return o.type === 'chicken' ? 0.3 : (o.def.mass ?? 1) >= 2.6 ? 1.6 : 1; }
@@ -230,7 +233,7 @@ export class Mammoth extends Unit {
       const dx = o.x - this.x, dy = o.y - this.y; n++;
       o.reached = true;
       const heavy = (o.def.mass ?? 1) > 1.5 || !canLift(o) || up >= S.lifts;   // 상아 둘에 걸리는 만큼만 뜨고 나머지는 밀려남
-      o.takeHit((heavy ? S.damage : S.damage * 0.55) * matchup('mammoth', o.type) * rnd(0.92, 1.06), f, dy * 0.012 + this.side * f * 0.35, heavy ? S.knock : 60, false, dx, dy);
+      o.takeHit((heavy ? S.damage : S.damage * 0.55) * matchup('mammoth', o.type) * rnd(0.92, 1.06), f, dy * 0.012 + this.side * f * 0.35, heavy ? S.knock * ((o.def.mass ?? 1) >= 2.6 ? S.bigKnock : 1) : 60, false, dx, dy);
       o.reached = false;
       if (heavy) { big++; if (o.alive && !o.blocked && o.type !== 'ape') o.stun?.(S.stun * (o.type === 'rhino' ? 0.4 : 1)); if (o.shieldOn && o.blocked) o.shieldHits += S.shieldTear; }
       else { launch(o, this, f * rnd(110, 330), this.side * f * rnd(10, 150) + dy * 0.7, rnd(S.up * 0.72, S.up * 1.18)); up++; }
@@ -315,10 +318,11 @@ export class Mammoth extends Unit {
   trample() {
     const R = this.def.trample, H = this.H, w = this.world, v = this.view, k = this.raging ? 0.8 : this.mo; let n = 0;
     for (const o of w.near(this.x, this.y, 1.8 * H, NEAR)) {
-      if (o === this || !o.alive || !isFoe(this, o) || (o.def.mass ?? 1) > R.mass || (o.alt || 0) > 14 || this.time - (this.bumped.get(o) ?? -9) < R.again) continue;
+      if (o === this || !o.alive || !isFoe(this, o) || ((o.def.mass ?? 1) > R.mass && !this.raging) || (o.alt || 0) > 14 || this.time - (this.bumped.get(o) ?? -9) < R.again) continue;
       const dx = o.x - this.x, dy = (o.y - this.y) / K, ax = dx * v.c + dy * v.n, lat = dy * v.c - dx * v.n;
       if (ax < -0.2 * H || ax > 1.15 * H + o.radius || Math.abs(lat) > 0.5 * H + o.radius) continue;
       this.bumped.set(o, this.time); n++;
+      if ((o.def.mass ?? 1) > R.mass) { o.takeHit(R.ram, v.c, v.n, R.ramKnock, false, dx, o.y - this.y); FX.impact(w.particles, o.x - dx * 0.3, o.y + 0.002, 0.5 * H, H / 34); w.camera.shake(5); SFX.rhinoRam(this.x, true); this.rageT = Math.min(this.rageT, 0.25); continue; }
       const sd = Math.sign(lat) || 1, kx = v.c * 0.7 - v.n * sd, ky = v.n * 0.7 + v.c * sd;
       o.takeHit(R.damage * (0.6 + 0.4 * k) * rnd(0.9, 1.1), kx, ky, R.knock * (0.6 + 0.4 * k), false, dx, o.y - this.y);
       if (o.alive && !o.blocked) o.stun?.(R.stun);
@@ -331,9 +335,16 @@ export class Mammoth extends Unit {
     // 상아가 못 막는 뒤쪽·옆구리로 파고든 공격은 더 아픔
     const bx = ax ?? dirx, by = ay ?? diry, back = !light && -(bx * this.facing) / (Math.hypot(bx, by) || 1) < 0.1;
     super.takeHit(dmg * (light ? this.def.lightArmor : this.def.armor * (back ? this.def.flank : 1)), dirx, diry, force, light, ax, ay);
+    if (back && this.alive) { this.sBob.impulse(0.32); this.sFur.impulse(dirx * 5); this.sHead.impulse(14); }   // 약한 곳을 맞으면 크게 움찔
     if (this.time < this.flashAt) this.flash = 0; else this.flashAt = this.time + 0.35;   // 여럿에게 맞을 때 큰 몸이 계속 번쩍이지 않게
   }
   onHit(dx, dy, k) { this.sBob.impulse(Math.min(0.4, k * 0.004)); this.sHead.impulse(-dx * this.facing * Math.min(24, k * 0.2)); this.sFur.impulse(dx * 2); }
+  // 박힌 화살: 날아온 쪽 몸통의 한 점 (몸을 따라 움직임). 지저분하지 않게 마지막 8개만 보임
+  stickAt(ux) {
+    const fr = -ux * this.facing;
+    return [clamp(fr * 0.2 - 0.2 + rnd(-0.6, 0.6), -0.85, 0.5), rnd(-0.95, -0.45), 0.36 * this.view.f, this.stuckN = (this.stuckN || 0) + 1];
+  }
+  stickXY(a) { if (a[3] <= this.stuckN - 8) return null; const p = bodyXY(this.P, this.view, this.H, a); return [(this.drawX ?? this.x) + p[0], (this.drawY ?? this.y) + p[1]]; }
   onLightHit(dx) { this.sFur.impulse(dx * 0.8); }
   stun(sec) {   // 어지간해선 안 비틀거림
     if (this.attacking || this.raging || this.time < this.steadyAt) return;
@@ -345,12 +356,13 @@ export class Mammoth extends Unit {
     const t = this.stateTime, H = this.H, w = this.world, v = this.view;
     this.vx *= Math.exp(-3.5 * dt); this.vy *= Math.exp(-3.5 * dt);
     this.integrate(dt);
-    this.deathK = clamp((t - 0.35) / 0.5, 0, 1) ** 2;   // 앞무릎이 먼저 꺾이고 몸이 내려앉음
+    this.deathK = clamp((t - 0.7) / 0.42, 0, 1) ** 2;   // 앞무릎이 먼저 꺾이고, 버티다가 옆으로 쓰러짐
+    if (t > 0.3 && !this.knelt) { this.knelt = true; SFX.mammothStomp(this.x); w.camera.shake(3); FX.dust(w.particles, this.x + v.gx(0.5 * H), this.y + v.gy(0.5 * H), 8, 1.2); }
     if (this.deathK >= 1 && !this.landed) {
-      this.landed = true; SFX.bodyFall(this.x, true); w.camera.shake(7); this.sBob.impulse(-0.7);
-      for (const k of [-0.7, 0, 0.7]) FX.dust(w.particles, this.x + v.gx(k * H), this.y + v.gy(k * H), 7, 1.4);
+      this.landed = true; SFX.bodyFall(this.x, true); w.camera.shake(9); this.sBob.impulse(-0.7);
+      for (const k of [-0.7, 0, 0.7]) FX.dust(w.particles, this.x + v.gx(k * H), this.y + v.gy(k * H) + 0.1 * H, 11, 1.9);
     }
-    if (!this.ghosted && t > 1.1) { this.ghosted = true; FX.ghost(w.particles, this.x + this.facing * 0.2 * H, this.y, 0.8 * H, this.def.colors.fur, this.variance.scale * 2); }
+    if (!this.ghosted && t > 1.4) { this.ghosted = true; FX.ghost(w.particles, this.x + this.facing * 0.2 * H, this.y, 0.8 * H, this.def.colors.fur, this.variance.scale * 2); }
     if (t > 3.3) this.alpha = Math.max(0, 1 - (t - 3.3) / 0.8);
     if (t > 4.1) this.remove = true;
     this.view.to(dt, this.view.t, 3);
@@ -375,7 +387,7 @@ export class Mammoth extends Unit {
   computePose(dt) {
     const st = this.state, ts = this.stateTime, a = this.atk, d = this.def, H = this.H, mv = this.mv, P = this.P, G = d.grab;
     let q = POSE.stand, rate = 5, chord = null;
-    if (st === 'dying') { q = POSE.dead; rate = 5; }
+    if (st === 'dying') { q = ts < 0.7 ? POSE.kneel : POSE.dead; rate = ts < 0.7 ? 7 : 8; }
     else if (st === 'hit') { q = POSE.hit; rate = 10; }
     else if (st === 'slam') {
       const last = this.nSlam >= G.slams, up = ts < G.up, k = up ? ease(ts / G.up) : clamp((ts - G.up) / G.down, 0, 1) ** 1.6;
@@ -388,16 +400,16 @@ export class Mammoth extends Unit {
     else if (this.callT > 0) { q = POSE.call; rate = 8; }
     else if (this.mo > 0.35) q = POSE.run;
     else if (mv > 0.3) q = POSE.walk;
+    if (q.yaw) q = { ...q, yaw: q.yaw * this.side };   // 휘두르는 쪽
     const v = this.pose.to(dt, q, rate);
     for (const i in v) P[i] = v[i];
-    if (a === 'sweep') P.yaw *= this.side;
     const live = 1 - this.deathK, calm = live * (1 - mv);
     // 네 발
     const A = this.stride() * mv, B = 0.64, up = 0.075 + 0.05 * this.mo;
     for (const id of IDS) {
       const F = P.feet[id], L = LEGS[id], ph = (this.phase - PH[id] + 1) % 1; let x, l = 0;
       if (ph < B) x = lerp(A, -A, ph / B); else { const k = (ph - B) / (1 - B); x = lerp(-A, A, ease(k)); l = Math.sin(Math.PI * k) * up * mv; }
-      F[0] = L.x + x + this.deathK * (L.front ? 0.16 : -0.12); F[1] = l * live;
+      F[0] = L.x + x + this.deathK * (L.front ? 0.24 : -0.16); F[1] = l * live - this.deathK * (L.near ? 0.2 : 0.09);   // 옆으로 누우면 다리가 보는 쪽으로 뻗음
     }
     // 출렁임·숨쉬기
     const c2 = Math.cos(this.phase * Math.PI * 4), s1 = Math.sin(this.phase * Math.PI * 2), bob = this.sBob.update(dt, 0), hd = this.sHead.update(dt, 0);
@@ -434,6 +446,7 @@ export class Mammoth extends Unit {
   draw(ctx, a) {
     const { ox, oy } = this.interp(a), x = this.x + ox, y = this.y + oy, o = this.holding;
     ctx.save(); ctx.globalAlpha = this.alpha; ctx.translate(x, y);
+    if (this.deathK) ctx.transform(1, 0, 0.1 * this.deathK * this.facing, 1 - 0.17 * this.deathK, 0, 0);   // 보는 쪽으로 넘어가 눕는 만큼 낮아짐
     drawMammoth(ctx, this.P, this.view, this.H, charColors(this, this.def.colors), SHAPE, {
       white: this.flash > 0, dead: this.state === 'dying', mad: this.attacking || this.mo > 0.4,
       held: o && o.heldBy === this ? () => { ctx.save(); ctx.translate(-x, -y); this.world.drawUnit(ctx, o, a); ctx.restore(); } : null });

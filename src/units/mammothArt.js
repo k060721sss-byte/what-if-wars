@@ -126,6 +126,9 @@ export function trunkTip(P, v, H) {
   return { x: (px + s * H * v.n) / (Math.abs(v.c) < 0.2 ? 0.2 * Math.sign(v.c || 1) : v.c), s: s * H, py };
 }
 
+// 몸통의 점 [앞뒤, 높이, 옆] → 화면 (박힌 화살 자리)
+export const bodyXY = (P, v, H, [x, y, s]) => { const q = quadProj(v, H, rig(P, H).tb, (a, b) => [a, b], NECK, HD); return q.body(x, y, s * q.lat); };
+
 // 체형: hump 어깨 혹, dome 정수리, skirt 털 길이(+ 길게), tusk·tuskW 상아 길이·굵기, leg 다리 굵기, beard 턱 털, bangs 앞머리
 export const SHAPE = { hump: 1, dome: 1, skirt: 0, tusk: 1, tuskW: 1, leg: 1, beard: 1, bangs: 0 };
 // ---- 그리기 ----
