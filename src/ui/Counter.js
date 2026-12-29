@@ -19,6 +19,8 @@ const KINDS = [
   { type: 'golem', label: tr('골렘') },
   { type: 'golemkin', label: tr('작은 골렘') },
   { type: 'mammoth', label: tr('매머드') },
+  { type: 'trex', label: tr('티라노') },
+  { type: 'saber', label: tr('검치호') },
   { type: 'dummy', label: tr('허수아비') },
 ];
 

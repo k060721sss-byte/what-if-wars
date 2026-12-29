@@ -196,7 +196,7 @@ function metal(dst, { base, dur, gain = 0.3, t = 0, ratios = [1, 2.41, 3.83, 5.2
 }
 
 // ---------- 소리 목록 ----------
-const PLACE_PITCH = { chicken: 900, ape: 330, soldier: 620, tanker: 440, viking: 400, dummy: 520, dragon: 230, ballista: 360, grenadier: 560, soulmage: 300, eagle: 480, golem: 210, mammoth: 170 };
+const PLACE_PITCH = { chicken: 900, ape: 330, soldier: 620, tanker: 440, viking: 400, dummy: 520, dragon: 230, ballista: 360, grenadier: 560, soulmage: 300, eagle: 480, golem: 210, mammoth: 170, trex: 210, saber: 300 };
 export function place(type, x) {
   if (!gate('place', 2, 0.04)) return;
   if (sample('place_' + type, x) || (type === 'viking' && sample('place_tanker', x)) || sample('place', x)) return;
@@ -314,6 +314,69 @@ export function mammothStep(x, k) {
   if (!gate('mstep', 3, 0.09)) return;
   if (sample('mammoth_step', x) || sample('rhino_step', x, 0.55 + 0.45 * k)) return;
   apeStep(x);
+}
+
+// 티라노: 포효 (낮게 끓는 울림 + 거친 숨) / 턱 다무는 소리 / 발 디딤
+export function trexRoar(x) {
+  if (!gate('troar', 2, 0.5)) return;
+  if (sample('trex_roar', x)) return;
+  const d = out(x, 0.8), f = ac.createBiquadFilter();
+  f.type = 'lowpass'; f.frequency.value = 620; f.Q.value = 3; f.connect(d);
+  tone(f, { f0: 78, f1: 52, dur: 1.1, type: 'sawtooth', gain: 0.55, a: 0.09 });
+  tone(f, { f0: 117, f1: 73, dur: 1.0, type: 'sawtooth', gain: 0.35, a: 0.12 });
+  tone(f, { f0: 83, f1: 49, dur: 1.1, type: 'square', gain: 0.2, a: 0.1 });
+  noise(d, { f0: 420, f1: 180, ftype: 'bandpass', q: 0.8, dur: 1.0, gain: 0.55, a: 0.1 });
+}
+export function trexBite(x, hit) {
+  if (!gate('tbite', 3, 0.08)) return;
+  if (sample('trex_bite', x)) return;
+  const d = out(x, 0.75);
+  noise(d, { f0: 1500, f1: 500, ftype: 'bandpass', q: 1.4, dur: 0.05, gain: 0.55 });
+  tone(d, { f0: hit ? 130 : 170, f1: 60, dur: hit ? 0.13 : 0.06, gain: hit ? 0.6 : 0.25, a: 0.002 });
+}
+export function trexStep(x, run) {
+  if (!gate('tstep', 3, 0.08)) return;
+  if (sample('trex_step', x) || sample('rhino_step', x, 0.7 + 0.4 * run)) return;
+  apeStep(x);
+}
+
+// 검치호: 목을 긁는 으르렁 / 뛰어오름 / 앞발 / 송곳니가 박히는 소리 / 발 디딤
+export function saberGrowl(x) {
+  if (!gate('sgrowl', 2, 0.35)) return;
+  if (sample('saber_growl', x)) return;
+  const d = out(x, 0.6), f = ac.createBiquadFilter();
+  f.type = 'lowpass'; f.frequency.value = 900; f.Q.value = 2; f.connect(d);
+  tone(f, { f0: 96, f1: 70, dur: 0.42, type: 'sawtooth', gain: 0.4, a: 0.05 });
+  tone(f, { f0: 131, f1: 88, dur: 0.36, type: 'sawtooth', gain: 0.22, a: 0.07 });
+  noise(d, { f0: 700, f1: 320, ftype: 'bandpass', q: 0.9, dur: 0.4, gain: 0.4, a: 0.05 });
+}
+export function saberLeap(x) {
+  if (!gate('sleap', 2, 0.15)) return;
+  if (sample('saber_leap', x)) return;
+  const d = out(x, 0.6);
+  tone(d, { f0: 150, f1: 270, dur: 0.12, type: 'sawtooth', gain: 0.2, a: 0.02 });
+  tone(d, { f0: 270, f1: 95, dur: 0.34, type: 'sawtooth', gain: 0.24, a: 0.1 });
+  noise(d, { f0: 420, f1: 1300, ftype: 'bandpass', q: 0.9, dur: 0.32, gain: 0.45, a: 0.06 });
+}
+export function saberClaw(x, hit) {
+  if (!gate('sclaw', 3, 0.07)) return;
+  if (sample('saber_claw', x)) return;
+  const d = out(x, 0.55);
+  noise(d, { f0: 900, f1: 3000, ftype: 'bandpass', q: 1.2, dur: 0.1, gain: 0.4, a: 0.02 });
+  if (hit) { noise(d, { f0: 2200, f1: 700, ftype: 'bandpass', q: 1.5, dur: 0.07, gain: 0.45 }); tone(d, { f0: 170, f1: 80, dur: 0.08, gain: 0.35 }); }
+}
+export function saberBite(x, hit) {
+  if (!gate('sbite', 3, 0.08)) return;
+  if (sample('saber_bite', x)) return;
+  const d = out(x, 0.75);
+  noise(d, { f0: 3400, f1: 1100, ftype: 'bandpass', q: 1.8, dur: 0.05, gain: 0.5 });
+  tone(d, { f0: hit ? 150 : 200, f1: 55, dur: hit ? 0.16 : 0.06, gain: hit ? 0.65 : 0.2, a: 0.002 });
+  if (hit) noise(d, { f0: 620, f1: 200, dur: 0.14, gain: 0.4 });
+}
+export function saberStep(x) {
+  if (!gate('sstep', 2, 0.12)) return;
+  const d = out(x, 0.2);
+  noise(d, { f0: 420, f1: 150, dur: 0.07, gain: 0.45 });
 }
 
 // 솔져 소총

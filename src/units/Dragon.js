@@ -563,7 +563,7 @@ export class Dragon extends Unit {
   // 비늘: 총알 같은 가벼운 공격은 많이 튕겨냄 (느리게 걸어 다가가는 동안 버티게)
   takeHit(dmg, dirx, diry, force, light = false) {
     this.recentHit = 2;
-    if (this.alt > 14 && !(light && Math.random() < 0.55)) return;   // 공중에선 근접은 닿지 않고, 총알만 55%로 맞음
+    if (this.alt > 14 && !this.reached && !(light && Math.random() < 0.55)) return;   // 공중에선 근접은 닿지 않고, 총알만 55%로 맞음 (낮게 떴을 때 뛰어올라 무는 티라노만 예외: reached)
     dmg *= light ? this.def.lightArmor : this.def.armor;
     const hp = this.hp;
     super.takeHit(dmg, dirx, diry, force, light);

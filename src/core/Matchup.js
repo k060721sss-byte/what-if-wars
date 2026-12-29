@@ -2,9 +2,11 @@
 // 밸런스 기준: 1:1은 덩치 순, 상성이 맞으면 그걸 뒤집을 수 있게. 수치는 이 표 한 곳에서만 고친다.
 // (현재 코뿔소만 연결됨. 나머지는 연결하며 채운다)
 export const MATCHUP = {
-  ballista: { ape: 0.6, rhino: 0.6, dragon: 1.6, mammoth: 5.8 },   // 석궁 화살 → 고릴라·코뿔소는 가죽이 두꺼워 덜 박힘, 드래곤·매머드는 1/4~1/5로 깎는 걸 상쇄. 매머드는 멀리선 defs의 thickFur가 다시 깎음 (느리고 커서 화살이 깊이 박힘)
-  grenadier: { ape: 0.55, rhino: 0.7, dragon: 0.9, dog: 1.5, viking: 1.1, golem: 1.35, golemkin: 1.2, mammoth: 1.1 },   // 수류탄 → 덩치 큰 유닛에겐 덜 아픔 (뭉친 무리를 잡는 유닛). 들개는 자주 빗나가는 대신 맞으면 크게 다침
+  ballista: { ape: 0.6, rhino: 0.6, dragon: 1.6, mammoth: 5.8, trex: 0.7 },   // 석궁 화살 → 고릴라·코뿔소는 가죽이 두꺼워 덜 박힘, 드래곤·매머드는 1/4~1/5로 깎는 걸 상쇄. 매머드는 멀리선 defs의 thickFur가 다시 깎음 (느리고 커서 화살이 깊이 박힘)
+  grenadier: { ape: 0.55, rhino: 0.7, dragon: 0.9, dog: 1.5, viking: 1.1, golem: 1.35, golemkin: 1.2, mammoth: 1.1, trex: 0.8 },   // 수류탄 → 덩치 큰 유닛에겐 덜 아픔 (뭉친 무리를 잡는 유닛). 들개는 자주 빗나가는 대신 맞으면 크게 다침
   eagle: { rhino: 0.85, dragon: 1.2, golem: 0.7 },   // 독수리 발톱 → 코뿔소 가죽엔 얕게, 방패병은 방패를 낚아챔 (나머지 유닛은 낚아챔: core/Lift.js)
+  trex: { dragon: 0.6 },   // 티라노 이빨 → 드래곤 비늘은 잘 안 뚫림 (코스트가 두 배인 드래곤을 혼자 이기지 못하게)
+  saber: { rhino: 1.15, golem: 0.65 },   // 검치호 송곳니 → 코뿔소(같은 코스트에서 반반), 돌에는 잘 안 박힘
   rhino: { ape: 1.6, golem: 1.7, mammoth: 1.05 },   // 코뿔소 → 고릴라 (고릴라 2마리와 5:5)
   ape: { golem: 1.7 }, viking: { golem: 0.95 }, dog: { golem: 0.8 },   // 돌에는 무거운 주먹이 잘 먹히고 이빨은 안 박힘
   golem: { ape: 0.75, dragon: 0.6 }, boulder: { dragon: 0.8 },
