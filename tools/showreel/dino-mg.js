@@ -28,7 +28,7 @@ export const MG = {
     const q = t - 2.32; if (q > 0) { const [X, Y] = at(x, u.x + u.mouth.x * u.H * .72, u.y - u.mouth.h * u.H); for (const [i, d] of [[-1, 0], [0, .05], [1, .1]]) txt(c, '!', X - 40 + i * 78, Y - 300 + Math.abs(i) * 24, 180, YEL, { k: pop(q - d) * (1 - sm((t - 2.75) / .12)), r: i * .22 }); }
     two(c, t - 2.85, '그런데 그날,', '하늘에서…', '#fff', { s2: 150 }); },
   // 경고 띠 + 충돌 카운트다운
-  fear(c, t) { tape(c, 205, t, 1, -.05, t / .25); tape(c, 1735, t, -1, .04, (t - .08) / .25); const left = Math.max(0, 2.5 - t), s = left.toFixed(2).padStart(5, '0'), n = Math.floor(t / .33), q = t - n * .33; txt(c, '충돌까지', 350, 318, 66, '#fff', { k: pop(t - .1) }); txt(c, s, 350, 440, 178, t > 1.2 ? RED : '#fff', { k: pop(t - .14) * (1 + .07 * Math.exp(-q * 14)) }); },
+  fear(c, t) { tape(c, 205, t, 1, -.05, t / .25); tape(c, 1735, t, -1, .04, (t - .08) / .25); const left = Math.max(0, 2.1 - t), s = left.toFixed(2).padStart(5, '0'), n = Math.floor(t / .33), q = t - n * .33; txt(c, '충돌까지', 350, 318, 66, '#fff', { k: pop(t - .1) }); txt(c, s, 350, 440, 178, t > 1 ? RED : '#fff', { k: pop(t - .14) * (1 + .07 * Math.exp(-q * 14)) }); },
   witch(c, t, W, H, x) {
     // 운석에 취소선 → 마녀
     const a = t - 2, e = 1 - sm((t - 3.45) / .2); if (a > 0 && e > 0) { c.save(); c.translate(0, -300 * (1 - e)); txt(c, '운석', 540, 270, 140, '#fff', { k: pop(a), a: e }); const s = out((a - .3) / .16); if (s > 0) { c.save(); c.globalAlpha = e; c.lineCap = 'round'; for (const [w, k] of [[34, INK], [20, RED]]) { c.lineWidth = w; c.strokeStyle = k; c.beginPath(); c.moveTo(375, 288); c.lineTo(lerp(375, 710, s), lerp(288, 252, s)); c.stroke(); } c.restore(); } txt(c, '마녀?', 540, 440, 190, YEL, { k: pop(a - .55), a: e }); c.restore(); }
@@ -36,5 +36,5 @@ export const MG = {
     frost(c, W, H, sm((t - 3.75) / 2.8) * .6 * (1 - sm((t - 11) / 1)));
     if (t < 8.9) { const o = sm((t - 8.55) / .25); c.save(); c.translate(0, -700 * o); two(c, t - 7.05, '빙하기가', '날아왔다', ICE, { s1: 112, s2: 172, y: 330, g: 155, d: .12 }); c.restore(); }
     // 눈으로 덮고 → (마녀가 사라지는 순간) 사라졌다
-    const v = sm((t - 11.8) / .22); if (t > 9.2 && v < 1) { c.save(); c.translate(0, -700 * v); two(c, t - 9.3, '눈으로 덮고', '사라졌다', '#fff', { s1: 118, s2: 190, y: 330, g: 165, d: 1.72 }); c.restore(); } },
+    const v = sm((t - 12.05) / .3); if (t > 9.2 && v < 1) { c.save(); c.translate(0, -700 * v); two(c, t - 9.3, '눈으로 덮고', '사라졌다', '#fff', { s1: 118, s2: 190, y: 330, g: 165, d: 1.72 }); c.restore(); } },
 };

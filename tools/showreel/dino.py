@@ -25,7 +25,7 @@ tick = norm(sweep(420, 210, .07, 60)); whoosh = lambda d: norm(band(noise(d), 25
 
 # 음악: 센 구간 → 하늘이 붉어지면 끊김 → 마녀가 날아오를 때 다시 터짐 → 매머드에서 사라짐
 b = load(BGM); cut = lambda a, z, fi=.004, fo=.05: fade(b[int(a * SR):int(z * SR)], fi, fo)
-Kg, F, Wt = T['king'], T['fear'], T['witch']; Hit = F + 2.5; red = Kg + 1.65; add(cut(14.13, 14.13 + red + .3, .004, .4), 0, .5, mus); drop = Wt + 3.1; add(cut(18.31, 18.31 + 10.13, .004, .03), drop, .6, mus)
+Kg, F, Wt = T['king'], T['fear'], T['witch']; Hit = F + 2.1; red = Kg + 1.65; add(cut(14.13, 14.13 + red + .3, .004, .4), 0, .5, mus); drop = Wt + 3.1; add(cut(18.31, 18.31 + 11.73, .004, .03), drop, .6, mus)
 # 1 사냥: 물기·패대기는 아래 기록된 효과음이 맡음
 add(hit, 0, .8); add(norm(load(f'{ROAR}/roar_2.mp3', .95)), 0, .55)
 # 2 한 마리의 포효 → 붉은 하늘, 낮은 울림, 심장
@@ -35,8 +35,8 @@ for i in range(3): add(tick, Kg + 2.3 + i * .05, .5)
 add(norm(load(f'{ROAR}/roar_2.mp3', 1.18))[:int(.5 * SR)] * np.linspace(1, 0, int(.5 * SR)), Kg + 2.3, .3); add(hit, Kg + 2.85, .5); add(hit, Kg + 2.95, .6)
 k = s + .7
 while k < e - .15: add(sweep(85, 42, .16, 20), k, .75); add(sweep(75, 40, .14, 22), k + .16, .5); k += .62 - .22 * (k - s) / d
-for i in range(7): add(tick, F + .14 + i * .33, .5 + .06 * i)
-x = noise(2.5); u = tt(2.5) / 2.5; add(band(x, 200, 1500) / .25 * u ** 3 * .5 + band(noise(2.5), 40, 220) / .12 * u ** 2.5 * .4 * (1 + .35 * np.sin(2 * np.pi * 17 * tt(2.5))), F, 1)   # 운석이 다가오는 굉음
+for i in range(6): add(tick, F + .14 + i * .33, .5 + .06 * i)
+x = noise(2.1); u = tt(2.1) / 2.1; add(band(x, 200, 1500) / .25 * u ** 3 * .5 + band(noise(2.1), 40, 220) / .12 * u ** 2.5 * .4 * (1 + .35 * np.sin(2 * np.pi * 17 * tt(2.1))), F, 1)   # 운석이 다가오는 굉음
 # 3 쾅 → 정적 속에 이빨 부딪히는 소리 → 눈 뜨고 마녀
 s = Wt; mix[int((Hit - .02) * SR):] = 0; add(boom, Hit, 1.3); add(slam, Hit - .1, .8); add(sweep(120, 28, 1.3, 2.6), Hit, .95)
 k = .75
@@ -70,7 +70,7 @@ for p in plan:
         elif a == 'mammoth_call_1': add(call, q, .75)
 # 5 바람과 매머드
 s = Wt + 6.6; d = D - s + .3; t = tt(d); add(band(noise(d), 180, 700) / .16 * (.6 + .4 * np.sin(t * 1.9)) * np.minimum(1, t / .6) * (.075 + .16 * np.exp(-((t - 3.5) / 1.2) ** 2)), s, 1)   # 폭설 때 바람이 가장 셈
-i = int((Wt + 11.4) * SR); m = int(.7 * SR); g = np.full(len(mus) - i, .3); g[:m] = np.linspace(1, .3, m); mus[i:] *= g   # 매머드가 나올 땐 음악이 뒤로 물러남
+q = np.arange(len(mus)) / SR - Wt; mus *= np.interp(q, [11.1, 12.1, 13.3, 13.9], [1, .05, .05, .32])   # 매머드가 나올 땐 음악이 뒤로 물러남
 i = int(Kg * SR); m = int(1.1 * SR); mus[i:i + m] *= .4 + .6 * np.linspace(0, 1, m) ** 2
 i = int(.9 * SR); mus[:i] *= .5 + .5 * np.linspace(0, 1, i) ** 2
 o = np.tanh((mus + np.tanh(mix * .9) * .85) * .95)[:int(D * SR)]; o[-2400:] *= np.linspace(1, 0, 2400); o = np.repeat(o[:, None], 2, 1).astype('f4'); o.tofile('/tmp/dino.f32')
