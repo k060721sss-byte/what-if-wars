@@ -99,7 +99,7 @@ export class Mammoth extends Unit {
       if (!this.wasRage || this.rageT <= 0 || stuck) {
         if (!this.wasRage) SFX.mammothCall(this.x);
         // 노리던 적의 반대쪽으로 튀어 나가거나 그대로 들이받고, 그다음부터는 마구 돎
-        const q = this.wasRage ? null : this.target, close = q && Math.hypot(q.x - this.x, q.y - this.y) < 4 * H, sg = close && Math.random() < 0.45 ? -1 : 1;
+        const q = this.wasRage ? null : this.target, close = q && Math.hypot(q.x - this.x, q.y - this.y) < 4 * H, sg = close && Math.random() < 0.3 ? -1 : 1;
         this.rageA = close ? Math.atan2((this.y - q.y) * sg, (this.x - q.x) * sg) + rnd(-0.6, 0.6) * (sg < 0 ? 0.3 : 1) : this.rageA + rnd(0.9, 2.2) * (Math.random() < 0.5 ? -1 : 1);
         this.wasRage = true; this.rageT = rnd(1, 1.7); this.rageX = this.x; this.rageY = this.y;
       }
@@ -127,7 +127,7 @@ export class Mammoth extends Unit {
         if (Math.abs(clamp(t.x - f * reach, b.x0, b.x1) - t.x) < 0.7 * H) f = -f;
         const gx = t.x - f * reach - this.x, gy = t.y - this.y, l = Math.hypot(gx, gy);
         if (l > 0.12 * H) {
-          const far = l > 0.7 * H, sp = (far ? lerp(d.speed, d.runSpeed, this.mo) : d.speed * clamp(l / (0.4 * H), 0.5, 1.3)) * vs;
+          const far = l > 0.7 * H, sp = (far ? lerp(d.speed, d.runSpeed * (l > 3 * H ? d.chase : 1), this.mo) : d.speed * clamp(l / (0.4 * H), 0.5, 1.3)) * vs;
           dvx = gx / l * sp; dvy = gy / l * sp * (far ? 0.85 : 1); if (far) go = 1;
         }
         this.face(l > 1.5 * H ? dvx : dx);
@@ -174,7 +174,7 @@ export class Mammoth extends Unit {
     this.facing = f; this.faceAt = this.time; this.mo *= 0.3;
   }
   // 상대와 마주 설 때 중심끼리의 거리
-  gap(t) { return t.type === this.type ? (this.radius + t.radius) * 0.86 * this.def.selfStretch : Math.max(1.05 * this.H, effR(this, t) + this.radius); }
+  gap(t) { return t.type === this.type ? (this.radius + t.radius) * 0.9 * this.def.selfStretch : Math.max(1.05 * this.H, effR(this, t) + this.radius); }
   // 상아가 쓸고 가는 앞쪽
   inSweep(o, more = 0) {
     const H = this.H, r = Math.max(o.def.stretchX > 1 ? effR(this, o) * 0.7 : o.radius, (o.def.mass ?? 1) >= 6 ? this.gap(o) * 1.1 - 1.62 * H : 0), ax = (o.x - this.x) * this.facing;
@@ -199,7 +199,7 @@ export class Mammoth extends Unit {
     }
     if (!best) return false;
     const g = this.inGrab(t) ? t : this.inGrab(best) ? best : null;
-    if (g && this.grabCD <= 0 && this.mo < 0.5 && n < 2.5) { this.target = g; this.start('grab'); return true; }
+    if (g && this.grabCD <= 0 && this.mo < 0.6 && n < 3.6) { this.target = g; this.start('grab'); return true; }
     if (!this.inSweep(t)) this.target = best;
     this.start('sweep'); return true;
   }
