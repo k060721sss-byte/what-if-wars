@@ -247,6 +247,11 @@ export function drawTrex(ctx, P, v, H, C, W = false, mode = '', spin = 0, held =
         ctx.fillStyle = W ? '#fff' : 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(e[0], e[1], r * 1.55, r * 1.25, Math.atan2(b1[1] - b0[1], b1[0] - b0[0]) * .5, 0, TAU); ctx.fill();      // 움푹 들어간 눈두덩
         if (mode === 'dead') { ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(e[0] - r, e[1]); ctx.quadraticCurveTo(e[0], e[1] + r * .7, e[0] + r, e[1]); ctx.stroke(); continue; }
         if (mode === 'dizzy') { ctx.lineWidth = 1.8; ctx.beginPath(); ctx.arc(e[0], e[1], r * .8, spin * 9, spin * 9 + 4.4); ctx.stroke(); continue; }
+        if (mode === 'fear') {   // 겁먹음: 크게 뜬 흰 눈, 점처럼 작아져 위를 보는 눈동자, 안쪽이 치켜 올라간 눈썹
+          const R = r * 1.75, u = hd(S.eye[0] + .03, S.eye[1] + .03, S.eye[2] * sd), q0 = hd(.09, .155, S.eye[2] * sd), q1 = hd(.33, .2, S.eye[2] * sd);
+          ctx.beginPath(); ctx.arc(e[0], e[1], R, 0, TAU); ctx.fillStyle = '#fffdf2'; ctx.fill(); ctx.lineWidth = LW2; ctx.stroke();
+          ctx.fillStyle = EYE; ctx.beginPath(); ctx.arc(u[0], u[1], r * .42, 0, TAU); ctx.fill(); line([q0, q1], 2.6); continue;
+        }
         ctx.beginPath(); ctx.arc(e[0], e[1], r, 0, TAU); ctx.fillStyle = col('eye'); ctx.fill(); ctx.lineWidth = LW2; ctx.stroke();
         const p = hd(S.eye[0] + .012, S.eye[1] - .003, S.eye[2] * sd); ctx.fillStyle = EYE; ctx.beginPath(); ctx.ellipse(p[0], p[1], r * .26, r * .75, 0, 0, TAU); ctx.fill();
         const dx = b1[0] - b0[0], dy = b1[1] - b0[1], l = Math.hypot(dx, dy) || 1, w = .05 * hk * H, up = [dy / l * (v.c < 0 ? -1 : 1) * near * near, -Math.abs(dx) / l]; // 눈을 덮는 눈썹뼈

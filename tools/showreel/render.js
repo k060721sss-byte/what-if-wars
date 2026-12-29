@@ -20,7 +20,7 @@ world.phase = 'fight';
 world.bounds = { x0: 0, y0: 0, x1: 3000, y1: 3000, ...sc.bounds };
 world.midX = 1500;
 world.drawTeamRing = () => {};   // 편 구분 고리는 게임 UI라 영상에선 숨김
-if (sc.id[0] === 'd' && /^d\d$/.test(sc.id)) world.drawHpBar = () => {};   // 릴스에선 체력바 숨김
+if (sc.reel === 'dino') world.drawHpBar = () => {};   // 릴스에선 체력바 숨김
 const { drawParticle } = await import('../../src/fx/effects.js');
 const FX = await import('../../src/fx/effects.js');
 world.placeFx = (x, y) => { sfxLog.push({ t: globalThis.__vt, name: 'place_viking', gain: 2, x }); FX.dust(world.particles, x, y, 12, 1.3); FX.slamRing(world.particles, x, y, 46); world.camera.shake(5); };   // 유닛을 놓는 순간
@@ -81,7 +81,7 @@ function render(q = 0.93, camOver) {
   ctx.stroke();
   const fo = sc.focus?.(Math.max(0, f - 1) / FPS, refs);
   if (fo && fo.k > 0.01) spotlight(fo.k, fo.heroes); else world.render(ctx, 1, false);
-  vignette(); sc.over?.(ctx, Math.max(0, f - 1) / FPS, VW, VH);
+  vignette(); sc.over?.(ctx, Math.max(0, f - 1) / FPS, VW, VH, { w: world, o: refs, c });
   return cv.toDataURL('image/jpeg', q);
 }
 const counts = () => { const o = {}; for (const u of world.units) if (u.alive) { const k = u.wraith ? 'wraith' : u.type; o[k] = (o[k] || 0) + 1; } return o; };

@@ -2,14 +2,15 @@
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
-import { SCENES } from './scenes.js';
 const { chromium } = createRequire(import.meta.url)('playwright');
+const LIST = process.env.LIST || 'scenes.js';   // 장면표 파일 (릴스는 dino.js)
 const OUT = process.env.OUT || '/tmp/reel', only = process.argv[2]?.split(',');
 fs.mkdirSync(OUT, { recursive: true });
 const srv = spawn('npx', ['vite', '--config', 'tools/showreel/vite.config.js'], { stdio: 'ignore', detached: true });
 await new Promise((r) => setTimeout(r, 2500));
 const b = await chromium.launch();
 // 장면 시작 프레임을 누적 시간에서 반올림 (박자가 밀리지 않게)
+const t0 = await b.newPage(); await t0.goto('http://localhost:5198/tools/showreel/render.html?scene=ape'); const SCENES = await t0.evaluate(async (f) => (await import(`/tools/showreel/${f}`)).SCENES.map((s) => ({ id: s.id, dur: s.dur, punch: s.punch })), LIST); await t0.close();
 let acc = 0; const plan = SCENES.map((s) => { const f0 = Math.round(acc * 60); acc += s.dur; return { id: s.id, f0, n: Math.round(acc * 60) - f0, punch: (s.punch || []).map((t) => Math.round(t * 60)) }; });
 const jobs = plan.filter((p) => !only || only.includes(p.id));
 await Promise.all([0, 1, 2, 3].map(async () => {

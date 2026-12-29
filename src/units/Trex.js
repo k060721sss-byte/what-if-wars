@@ -708,7 +708,7 @@ export class Trex extends Unit {
     ctx.save();
     ctx.globalAlpha = this.alpha;
     ctx.translate(x, y);
-    drawTrex(ctx, this.P, this.view, this.H, charColors(this, this.def.colors), this.flash > 0, this.state === 'dying' ? 'dead' : this.state === 'hit' && this.stunDur > 0 ? 'dizzy' : '', this.time,
+    drawTrex(ctx, this.P, this.view, this.H, charColors(this, this.def.colors), this.flash > 0, this.state === 'dying' ? 'dead' : this.state === 'hit' && this.stunDur > 0 ? 'dizzy' : this.scared ? 'fear' : '', this.time,
       o && o.heldBy === this ? () => { ctx.save(); ctx.translate(-x, -y); this.world.drawUnit(ctx, o, a); ctx.restore(); } : null);
     ctx.restore();
   }
