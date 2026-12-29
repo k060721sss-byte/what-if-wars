@@ -53,7 +53,7 @@ const blast = (ctx, W, H, q) => {
 const tint = (ctx, W, H, k, c = '#7a2408') => { ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = k; ctx.fillStyle = c; ctx.fillRect(0, 0, W, H); ctx.restore(); };
 const white = (ctx, W, H, k, c = '#fffdf6') => { if (k > 0) { ctx.globalAlpha = cl(k); ctx.fillStyle = c; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; } };
 // ── 후반부 배경 ──
-const SNOW = 8.95, GONE = 11, LAND = 13.3, STARE = 14.8, HERD2 = [[1230, 1235], [1500, 1215], [1770, 1230], [1160, 1080], [1420, 1055], [1700, 1070], [1880, 1130], [1240, 910], [1540, 895], [1810, 900], [1120, 760], [1410, 745], [1700, 740], [1260, 1665], [1530, 1690], [1790, 1660], [1140, 1800], [1430, 1840], [1720, 1830], [1900, 1740], [1230, 1980], [1540, 1995], [1840, 1970], [1360, 2140], [1690, 2130]];
+const SNOW = 8.95, GONE = 11, LAND = 13.25, STARE = 16.25, HERD2 = [[1230, 1235], [1500, 1215], [1770, 1230], [1160, 1080], [1420, 1055], [1700, 1070], [1880, 1130], [1240, 910], [1540, 895], [1810, 900], [1120, 760], [1410, 745], [1700, 740], [1260, 1665], [1530, 1690], [1790, 1660], [1140, 1800], [1430, 1840], [1720, 1830], [1900, 1740], [1230, 1980], [1540, 1995], [1840, 1970], [1360, 2140], [1690, 2130]];
 // 그을린 땅·불씨 금·불길, 그 위로 번지는 얼음 바닥
 const flameP = (g, r) => { g.beginPath(); g.moveTo(0, -r * 2.3); g.quadraticCurveTo(r * 1.1, -r * .9, r * .8, -r * .25); g.quadraticCurveTo(r * .5, r * .3, 0, r * .3); g.quadraticCurveTo(-r * .5, r * .3, -r * .8, -r * .25); g.quadraticCurveTo(-r, -r, 0, -r * 2.3); };
 const scorch = (w, o) => { const FIRE = [[1405, 1290], [1590, 1265], [1330, 1610], [1640, 1625], [1470, 1660], [1560, 1735], [1385, 1735], [1700, 1300], [1300, 1310], [1510, 1330]], R = (x, y) => Math.hypot(x - 1500, (y - 1500) / .85);
@@ -100,7 +100,7 @@ export const SCENES = [
     over(ctx, t, W, H, { o, c }) { tint(ctx, W, H, .85, '#c2592c'); for (const u of o.T) sweat(ctx, u, c, W, H, t); },
     top(ctx, t, W, H) { const k = cl(t / HIT); if (t < HIT) { ctx.fillStyle = `rgba(40,14,8,${.5 * k ** 3})`; ctx.beginPath(); ctx.ellipse(540, 1272, 60 + 190 * k ** 3, 22 + 62 * k ** 3, 0, 0, TAU); ctx.fill(); M3.draw(ctx, k, t); } else blast(ctx, W, H, t - HIT); white(ctx, W, H, (t - 2.26) / .11); } },
   // 한 컷: 불타는 폐허 → 눈을 뜸 → 마녀 → 날아다니며 얼림 → 카메라가 빠지며 무리 전체가 얼음 물결에 얼어붙음 → 폭설에 묻힘 → 눈밭 위로 매머드 한 마리
-  { id: 'witch', dur: 15.65, setup(w) {
+  { id: 'witch', dur: 17.1, setup(w) {
       const o = { t: 0, ice: 0, pts: [] }; scorch(w, o); crater(w, 1500, 1537, () => 1 - cl((o.t - SNOW - .4) / .8)); smoke(w, 1500, 1520, 60, 190, 1.1);
       const FZ = [3.9, 4.4, 4.95, 5.5], sh = { a: .12, scared: 'shut', shake: 2 }, turn = [];
       const T = [[1335, 1515, 1], [1350, 1385, 1], [1655, 1370, -1], [1668, 1508, -1]].map(([x, y, f], i) => rex(w, x, y, f, [[0, 'duck', 12, sh], [[1.6, 1.85, 1.75, 1.35][i], 'peek', 5, { a: .12, scared: 1, shake: .7 }], [2.25 + i * .06, 'huh', 5, { a: .12, scared: 0 }], [3.2 + i * .07, 'gape', 9, { a: .12, ...FEAR }], ...(i === 3 ? [[4.6, 'cower', 7, { a: .12, scared: 1, shake: 1, walk: [-66, 58, 2.2] }]] : [])]));
@@ -133,10 +133,10 @@ export const SCENES = [
       });
       o.gone = () => { for (const u of T) if (u.x0 == null && o.t >= LAND) { u.x0 = u.x; u.x += 9000; u.prevX = u.x; } };
       // 매머드 한 마리: 말없이 눈밭 위를 걸어와 멈춤
-      const m = w.spawn('mammoth', 600, 1622, 0); Object.assign(m, { choose: () => false, trample: () => {}, called: true, think() { m.target = null; m.retarget = 9; }, facing: 1 }); const mu = m.update.bind(m); let mt = 0, gone = 0, foot = 0;
-      m.update = (dt) => { mt += dt; const v = 205 * (1 - sm((mt - STARE + .12) / .16)), px = m.x; m.vx = v; m.vy = 0; m.mo = 0; m.facing = 1; mu(dt); if (mt > 13.5) gone += v * dt; m.x = mt < 13.5 ? 600 : 1195 + gone; m.prevX = mt < 13.55 ? m.x : px; m.y = m.prevY = 1622;
-        { const k = sm((mt - STARE) / .2); if (k > 0) { m.view.set(lerp(m.view.a, 1.12, k)); m.P.yaw = lerp(m.P.yaw, 12, k); m.P.head = lerp(m.P.head, 3, k); m.P.ear = lerp(m.P.ear, .9 * Math.exp(-(mt - STARE) * 5), k); } }   // 걷다가 고개를 돌려 카메라를 똑바로 봄
-        if (gone - foot > 27) { foot = gone; const n = Math.round(gone / 27), X = m.x + (n % 2 ? 42 : -42), Y = 1622 + (n % 4 < 2 ? 5 : -7); say('SNOWSTEP', 1); w.particles.spawn({ kind: 'custom', x: X, y: Y, z: 0, size: 1, maxLife: 1e9, layer: 'ground', drawFn: (g) => { g.fillStyle = '#b4cfde'; g.beginPath(); g.ellipse(X, Y, 11, 5, 0, 0, TAU); g.fill(); g.fillStyle = '#93b6ca'; g.beginPath(); g.ellipse(X, Y - 1.2, 9, 3.4, 0, 0, TAU); g.fill(); } }); mist(w.particles, X, Y, 4, 2, 16); } };
+      const m = w.spawn('mammoth', 600, 1622, 0); Object.assign(m, { choose: () => false, trample: () => {}, called: true, think() { m.target = null; m.retarget = 9; }, facing: 1 }); const mu = m.update.bind(m); let mt = 0, gone = 0, foot = 0; m.stride = () => .23;   // 보폭을 넓혀 천천히 성큼성큼
+      m.update = (dt) => { mt += dt; const v = 88 * (1 - sm((mt - STARE + .45) / .5)), px = m.x; m.vx = v; m.vy = 0; m.mo = 0; m.facing = 1; mu(dt); if (mt > 13.3) gone += v * dt; m.x = mt < 13.3 ? 600 : 1193 + gone; m.prevX = mt < 13.35 ? m.x : px; m.y = m.prevY = 1622;
+        { const k = sm((mt - STARE) / .28); if (k > 0) { m.view.set(lerp(m.view.a, 1.12, k)); m.P.yaw = lerp(m.P.yaw, 12, k); m.P.head = lerp(m.P.head, 3, k); m.P.ear = lerp(m.P.ear, .9 * Math.exp(-(mt - STARE) * 5), k); } }   // 걷다가 고개를 돌려 카메라를 똑바로 봄
+        if (gone - foot > 33) { foot = gone; const n = Math.round(gone / 33), X = m.x + (n % 2 ? 42 : -42), Y = 1622 + (n % 4 < 2 ? 5 : -7); say('SNOWSTEP', 1); w.particles.spawn({ kind: 'custom', x: X, y: Y, z: 0, size: 1, maxLife: 1e9, layer: 'ground', drawFn: (g) => { g.fillStyle = '#b4cfde'; g.beginPath(); g.ellipse(X, Y, 11, 5, 0, 0, TAU); g.fill(); g.fillStyle = '#93b6ca'; g.beginPath(); g.ellipse(X, Y - 1.2, 9, 3.4, 0, 0, TAU); g.fill(); } }); mist(w.particles, X, Y, 4, 2, 16); } };
       o.M = [m];
       return Object.assign(o, { T, s, m: o.M[0] });
     }, tick(w, o, g) { o.gone(); if (g > STARE && !o.call) { o.call = 1; say('STARE', 1); }
