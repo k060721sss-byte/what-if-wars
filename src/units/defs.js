@@ -519,6 +519,7 @@ export const DEFS = {
     soul: 0,             // 악령이 되면 너무 강해서 되살릴 수 없음
     fireResist: 1.1,     // 털이 많아 불에 약함
     burn: { time: 4.5, pct: 0.055, charTime: 5, panic: 0, look: 'soot' },   // 불붙으면 날뜀 (Mammoth.js raging)
+    chillK: 0.7, slowMul: 0.5,   // 추운 곳에 살아 냉기가 천천히 쌓이고, 다 얼어도 절반(30%)만 느려짐 (core/Frost.js)
     name: '매머드',
     jaws: true, gripAt: 0.52,   // 코로 감은 유닛을 직접 그림, 감는 높이 (core/Lift.js, core/World.js)
     bigUnit: { y: 1.52, w: 0.85 },

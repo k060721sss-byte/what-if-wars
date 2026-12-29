@@ -7,7 +7,7 @@ import { glow } from '../fx/wraith.js';
 import * as SFX from '../audio/Sfx.js';
 
 // 냉기 (얼음마녀 units/IceWitch.js)
-//  - u.chill 0~1: 쌓인 만큼 움직임·공격이 모두 느려짐 (최대 SLOW = 60%). 완전히 멈추지는 않음. 잠시 뒤 저절로 풀림
+//  - u.chill 0~1: 쌓인 만큼 움직임·공격이 모두 느려짐 (최대 SLOW = 60%, def.slowMul·chillK로 추위에 강한 유닛은 덜). 완전히 멈추지는 않음. 잠시 뒤 저절로 풀림
 //  - 다 쌓인 적이 얼음 창을 또 맞으면 얼음이 깨지며 둘레의 적까지 다침 (shatter)
 //  - 얼음 창에 쓰러진 유닛은 얼음상이 됐다가 부서짐 (u.iced)
 const SLOW = 0.6, HOLD = 2.4, THAW = 0.2;         // 최대로 느려지는 정도 / 풀리기 시작할 때까지(초) / 초당 풀리는 양
@@ -16,7 +16,7 @@ const STATUE = 0.42;                                 // 얼음상으로 서 있�
 const STATUES = { soldier: 1, grenadier: 1, viking: 1, tanker: 1, dog: 1, chicken: 1, ape: 1, rhino: 1, icewitch: 1 };   // 죽을 때 따로 할 일이 있는 유닛(골렘·석궁병 등)은 빼 둠
 const NEAR = [];
 
-export const slowK = (u) => (u.chill > 0 ? 1 - SLOW * u.chill : 1);
+export const slowK = (u) => (u.chill > 0 ? 1 - SLOW * u.chill * (u.def.slowMul ?? 1) : 1);
 export function chill(o, v) {
   if (!o.alive) return;
   o.chill = Math.min(1, (o.chill || 0) + v * ((o.def.mass ?? 1) >= BIG ? BIG_K : 1) * (o.def.chillK ?? 1));
