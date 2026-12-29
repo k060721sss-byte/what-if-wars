@@ -156,7 +156,7 @@ export class IceWitch extends Unit {
     if (this.state !== 'dying') { this.setState('hit'); if (k > 120 && this.hp > 0) FX.stars(this.world.particles, this, this.H * 1.2); }
   }
   onLightHit(dx) { this.sLean.impulse(-dx * this.facing * 2.5); }
-  // 쓰러지면 제 몸이 얼음이 되어 부서지고 머리 장식만 남음
+  // 쓰러지면 제 몸이 얼음이 되어 부서지고 모자만 남음
   onDie() { this.airborneDead = this.airborne; if (!this.airborne) freezeDead(this); }
   updateDying(dt) {   // 하늘에서 떨어져 죽었을 때: 땅에 닿으면 얼어 부서짐
     if (!this.airborne) freezeDead(this);
@@ -165,7 +165,7 @@ export class IceWitch extends Unit {
   onShatter() {
     const H = this.H;
     this.world.particles.spawn({ kind: 'custom', drawFn: drawHatProp, x: this.x, y: this.y + 1, z: 0.85 * H, vx: this.view.f * -25, vy: 4, vz: 120, gravity: 800, bounce: 0.25, rot: 0, rotVel: -this.view.f * 2,
-      maxLife: 1e9, size: H, dir: this.view.f, colors: this.def.colors, look: this.def.look, layer: 'ground' });
+      maxLife: 1e9, size: H, dir: this.view.f, colors: this.def.colors, layer: 'ground' });
   }
 
   computePose(dt) {
@@ -193,18 +193,17 @@ export class IceWitch extends Unit {
     ctx.beginPath(); ctx.ellipse(this.x + ox, this.y + oy, 0.25 * H, 0.075 * H, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
   }
   draw(ctx, a) {
-    const { ox, oy } = this.interp(a), H = this.H, P = this.P, c = charColors(this, this.def.colors), W = this.flash > 0, L = this.def.look, g = this.glowK;
+    const { ox, oy } = this.interp(a), H = this.H, P = this.P, c = charColors(this, this.def.colors), W = this.flash > 0, g = this.glowK;
     ctx.save(); ctx.globalAlpha = this.alpha; ctx.translate(this.x + ox, this.y + oy); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     glow(ctx, 0, -0.01 * H, 0.38 * H, 0.45, FROST, 0.1 * H);
-    const tip = L.staff ? P.top : P.L;
-    glow(ctx, tip.x, tip.y - 0.05 * H, (0.18 + 0.13 * g) * H, 0.75, FROST);
+    glow(ctx, P.top.x, P.top.y - 0.05 * H, (0.18 + 0.13 * g) * H, 0.75, FROST);
     const up = -Math.PI / 2, turn = wrap(this.aimA - up) * this.aimK;
     if (this.alive) for (let i = 0; i < 3; i++) {
       const k = this.shards[i]; if (k < 0.1) continue;
       const s = this.shardAt(i, SD);
       drawShard(ctx, s.x, -s.z, 0.24 * H * k, 0.08 * H * k, up + turn, W, 2.4);
     }
-    drawIceWitch(ctx, H, this.view, P, (k) => (W ? '#fff' : c[k]), { white: W, time: this.time, look: L, mode: !this.alive ? 'dead' : this.state === 'hit' && this.stunDur > 0 ? 'dizzy' : '' });
+    drawIceWitch(ctx, H, this.view, P, (k) => (W ? '#fff' : c[k]), { white: W, time: this.time, mode: !this.alive ? 'dead' : this.state === 'hit' && this.stunDur > 0 ? 'dizzy' : '' });
     ctx.restore();
   }
   drawDebug(ctx) { ctx.fillStyle = '#333'; ctx.font = '10px system-ui'; ctx.fillText(`${Math.ceil(this.hp)} ${this.state} ${this.act}`, this.x - 16, this.y + 14); }

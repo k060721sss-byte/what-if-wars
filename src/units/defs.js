@@ -680,8 +680,7 @@ export const DEFS = {
     shatter: { damage: 52, splash: 46, r: 86, knock: 130, chill: 0.35, left: 0.35 },   // 다 언 적이 또 맞으면 깨짐. left = 깨진 뒤 남는 냉기
     nova: { from: 0.75, windup: 0.26, strike: 0.14, recover: 0.2, cooldown: 6.5, r: 1.75, damage: 24, knock: 620, chill: 0.6, dash: 0.55 },   // from·r ×H
     spring: { f: 2.6, z: 0.6 },
-    look: { staff: true, hat: true, belt: true },
-    colors: { robe: '#4d6480', robeFar: '#3c4f66', sleeve: '#5a7391', belt: '#2f3d50', band: '#a3c9d6', fur: '#d9d8d0', hair: '#c3d3d6', skin: '#e6c6ac', hat: '#435872', staff: '#6d5238' },
+    colors: { robe: '#4d6480', robeFar: '#3c4f66', sleeve: '#5a7391', belt: '#2f3d50', band: '#a3c9d6', hair: '#c3d3d6', skin: '#e6c6ac', hat: '#435872', staff: '#6d5238' },
   },
   dummy: {
     soul: 0,

@@ -21,7 +21,7 @@ export function drawShard(ctx, x, y, len, w, a, white = false, line = OW) {
 
 // 기존 사람 유닛과 같은 그림체: 뭉툭한 덩어리, 차분한 색, 점 눈. 장식은 유닛마다 하나만
 // 옷: 허리가 들어가지 않은 통짜 겉옷. 폭은 옆모습에서 등 쪽이 조금 더 불룩함
-function drawRobe(ctx, H, v, P, col, look) {
+function drawRobe(ctx, H, v, P, col) {
   const c = v.c, lean = P.lean, sw = (y) => (y > -0.35 ? (1 + y / 0.35) * 1.4 : 0), b = -0.02 * c;
   const X = (u, y) => (u + lean * -y * 0.95 * c + P.hemX * sw(y)) * H, Y = (y) => (y + lean * -y * 0.95 * v.n * K + P.hemY * sw(y)) * H - P.lift;
   const L = b - 0.2, R = b + 0.2, W = R - L;
@@ -31,16 +31,8 @@ function drawRobe(ctx, H, v, P, col, look) {
     ctx.bezierCurveTo(X(b + 0.155, -0.25), Y(-0.25), X(0.15, -0.5), Y(-0.5), X(0.115, -0.6), Y(-0.6)); ctx.quadraticCurveTo(X(0, -0.65), Y(-0.65), X(-0.115, -0.6), Y(-0.6)); ctx.closePath();
   };
   path(); fillOut(ctx, col('robe'));
-  if (look.belt) {
-    ctx.save(); path(); ctx.clip(); ctx.beginPath(); ctx.moveTo(X(-0.3, -0.33), Y(-0.33)); ctx.lineTo(X(0.3, -0.33), Y(-0.33));
-    ctx.lineWidth = 0.05 * H; ctx.strokeStyle = col('belt'); ctx.stroke(); ctx.restore();
-  }
-  if (look.fur) {   // 털 깃: 한 덩어리
-    const F = 0.17 * H; ctx.save(); ctx.translate(X(0, -0.57), Y(-0.57)); ctx.rotate(lean * c); ctx.beginPath(); ctx.moveTo(-F, 0.03 * H);
-    ctx.quadraticCurveTo(-F, -0.1 * H, 0, -0.1 * H); ctx.quadraticCurveTo(F, -0.1 * H, F, 0.03 * H);
-    for (const x of [0.33, -0.33, -1]) ctx.quadraticCurveTo((x + 0.33) * F, 0.11 * H, x * F, 0.035 * H);
-    ctx.closePath(); fillOut(ctx, col('fur')); ctx.restore();
-  }
+  ctx.save(); path(); ctx.clip(); ctx.beginPath(); ctx.moveTo(X(-0.3, -0.33), Y(-0.33)); ctx.lineTo(X(0.3, -0.33), Y(-0.33));
+  ctx.lineWidth = 0.05 * H; ctx.strokeStyle = col('belt'); ctx.stroke(); ctx.restore();
 }
 // 팔: 솔져처럼 굵은 선 + 동그란 손
 function drawArm(ctx, H, s, h, color, skin) {
@@ -86,48 +78,27 @@ function drawHat(ctx, H, v, P, col) {
   ctx.beginPath(); ctx.ellipse(0, 0, 0.225 * H, (0.032 + 0.014 * Math.abs(v.n)) * H, 0, 0, TAU); fillOut(ctx, col('hat'));
   ctx.restore();
 }
-// 얼음 왕관: 굵은 가시 셋이 붙은 한 덩어리
-function drawCrown(ctx, H, v, P, W) {
-  const c = v.c, h = P.head; ctx.save(); ctx.translate(h.x, h.y - 0.055 * H); ctx.rotate((P.headA * 0.8 - 0.05) * c); ctx.lineJoin = 'round';
-  ctx.beginPath(); for (const [x, y] of [[-0.135, 0.01], [-0.165, -0.14], [-0.075, -0.09], [0, -0.23], [0.075, -0.09], [0.165, -0.14], [0.135, 0.01]]) ctx.lineTo(x * H, y * H); ctx.quadraticCurveTo(0, 0.035 * H, -0.135 * H, 0.01 * H); ctx.closePath();
-  fillOut(ctx, W ? '#fff' : ICE.mid); if (!W) { ctx.fillStyle = ICE.light; ctx.beginPath(); ctx.moveTo(0, -0.23 * H); ctx.lineTo(-0.075 * H, -0.09 * H); ctx.lineTo(0, 0.02 * H); ctx.closePath(); ctx.fill(); }
-  ctx.restore();
-}
-// 털두건: 두건 한 덩어리 + 얼굴 둘레의 털 고리
-function drawHood(ctx, H, v, P, col, mode, time, W) {
-  const h = P.head, c = v.c, r = 0.165 * H, back = v.n < -0.35;
-  ctx.beginPath(); ctx.arc(h.x - 0.025 * c * H, h.y - 0.01 * H, r, 0, TAU); fillOut(ctx, col('hat'));
-  if (back) return;
-  const q = v.p(0.05 * H, 0, 0), x = h.x + q.x, w = (0.105 + 0.035 * (1 - Math.abs(c))) * H, y = h.y + 0.015 * H;
-  ctx.beginPath(); ctx.ellipse(x, y, w, 0.14 * H, 0, 0, TAU); fillOut(ctx, col('fur'));
-  ctx.beginPath(); ctx.ellipse(x + 0.012 * c * H, y, w * 0.7, 0.095 * H, 0, 0, TAU); ctx.fillStyle = col('skin'); ctx.fill();
-  if (!W) eyes(ctx, v, { x: x - 0.012 * c * H, y: y - 0.005 * H }, H * 0.92, mode, time);
-}
-
-// 전체. o: { white, mode('' | 'dead' | 'dizzy'), time, look }
+// 전체. o: { white, mode('' | 'dead' | 'dizzy'), time }
 export function drawIceWitch(ctx, H, v, P, col, o) {
-  const { look, time } = o, W = o.white, back = v.n < -0.35, front = v.n > 0.5, even = Math.abs(v.c) < 0.45, rNear = v.c >= 0;
-  const right = (far) => { if (look.staff) drawStaff(ctx, H, P.bot, P.top, col, W); drawArm(ctx, H, P.shR, P.R, col(far ? 'robeFar' : 'sleeve'), col('skin')); };
+  const W = o.white, back = v.n < -0.35, front = v.n > 0.5, even = Math.abs(v.c) < 0.45, rNear = v.c >= 0;
+  const right = (far) => { drawStaff(ctx, H, P.bot, P.top, col, W); drawArm(ctx, H, P.shR, P.R, col(far ? 'robeFar' : 'sleeve'), col('skin')); };
   const left = (far) => drawArm(ctx, H, P.shL, P.L, col(far ? 'robeFar' : 'sleeve'), col('skin'));
-  if (!back && !look.hood) backHair(ctx, H, v, P, col);
+  if (!back) backHair(ctx, H, v, P, col);
   if (back) { if (even) { right(true); left(true); } else if (rNear) left(true); else right(true); }
   else if (!front) { if (rNear) left(true); else right(true); }
-  drawRobe(ctx, H, v, P, col, look);
-  if (look.hood) drawHood(ctx, H, v, P, col, o.mode, time, W);
-  else {
-    drawHead(ctx, H, v, P, col, o.mode, time, W);
-    if (back) backHair(ctx, H, v, P, col);
-    if (look.hat) drawHat(ctx, H, v, P, col); else drawCrown(ctx, H, v, P, W);
-  }
+  drawRobe(ctx, H, v, P, col);
+  drawHead(ctx, H, v, P, col, o.mode, o.time, W);
+  if (back) backHair(ctx, H, v, P, col);
+  drawHat(ctx, H, v, P, col);
   if (front) { left(false); right(false); }
   else if (!back || !even) { if (rNear) right(false); else left(false); }
 }
-// 바닥에 남는 머리 장식
+// 바닥에 남는 모자
 export function drawHatProp(ctx, p, x, y) {
   const H = p.size, v = { c: p.dir, n: 0, f: p.dir };
   p.rot *= p.z > 0 ? 1 : 0.8;   // 멈추면 바로 앉음
   ctx.globalAlpha = 1; ctx.save(); ctx.translate(x, y - 0.02 * H); ctx.rotate(p.rot); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   const P = { head: { x: 0.01 * v.c * H, y: 0.07 * H }, headA: 0.08, hemX: 0 };
-  if (p.look.hat) drawHat(ctx, H, v, P, (k) => p.colors[k]); else drawCrown(ctx, H, v, P, false);
+  drawHat(ctx, H, v, P, (k) => p.colors[k]);
   ctx.restore();
 }
