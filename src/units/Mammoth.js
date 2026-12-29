@@ -30,7 +30,8 @@ const POSE = {
   run: at({ pitch: -2, hy: 0.02, head: -7, tr: 34, c1: 7, c2: 15, ear: 0.7 }),                                     // 고개를 낮추고 코를 말아 상아를 앞세움
   call: at({ pitch: 4, head: 14, tr: 92, c1: 13, c2: 11, mouth: 1, ear: 1 }),                                       // 코를 들고 울부짖음
   sweepW: at({ pitch: -6, hy: 0.04, head: -22, yaw: -34, tr: -16, c1: -5, c2: -9, ear: 0.6 }),                     // 상아를 땅에 대고 옆으로 감음
-  gore: at({ pitch: -5, hy: 0.05, head: -15, tr: 46, c1: 10, c2: 16, mouth: 0.6, ear: 1 }),                        // 돌파: 상아를 낮추고 코를 말아 올림
+  goreW: at({ pitch: 7, hy: -0.01, head: 17, tr: 60, c1: 11, c2: 15, mouth: 1, ear: 1 }),                       // 돌파 준비: 고개를 치켜듦
+  gore: at({ pitch: -9, hy: 0.06, head: -18, tr: 46, c1: 10, c2: 16, mouth: 0.6, ear: 1 }),                        // 돌파: 상아를 낮추고 코를 말아 올림
   swatW: at({ pitch: -2, head: -4, tr: -22, c1: -4, c2: -8, ear: 0.8 }),
   swatS: at({ pitch: 6, head: 18, tr: 128, c1: 5, c2: 3, mouth: 1, ear: 1 }),
   sweepS: at({ pitch: 5, hy: -0.02, head: 24, yaw: 34, tr: -10, c1: -6, c2: -12, mouth: 0.5, ear: 1 }),            // 반대쪽으로 퍼 올림
@@ -59,7 +60,7 @@ export class Mammoth extends Unit {
     this.cooldown = rnd(0.1, 0.4);
     this.stompCD = rnd(0.5, 1.5); this.grabCD = rnd(0, 1); this.chargeCD = 0; this.gored = new Set(); this.callT = 0; this.called = false;
     this.atk = null; this.side = 1; this.holding = null; this.climbV = 0;
-    this.flashAt = 0; this.steadyAt = 0; this.bumped = new Map(); this.rageA = 0; this.rageT = 0;
+    this.flashAt = 0; this.steadyAt = 0; this.bumped = new Map(); this.rageA = 0; this.rageT = 0; this.rageEnd = 0; this.rageNext = 0;
     this.deathK = 0; this.ghosted = false; this.landed = false;
     this.pose = new PoseMix(STAND); this.P = { ...STAND, feet: { FN: [0, 0], FF: [0, 0], HN: [0, 0], HF: [0, 0] }, wag: 0 };
     this.view = new View(this.facing, 1.0);
@@ -67,7 +68,7 @@ export class Mammoth extends Unit {
   }
   get attacking() { const s = this.state; return s === 'windup' || s === 'strike' || s === 'recover' || s === 'slam'; }
   get running() { return this.mo > 0.55; }   // 밀고 들어오는 걸 본 사람은 겁을 먹음 (ai/Morale.js)
-  get raging() { return this.burnT > 0; }
+  get raging() { return this.burnT > 0 && this.time < this.rageEnd; }
 
   turn(dt) {
     const v = this.view, H = this.H, f = this.facing, t = this.target && this.target.alive ? this.target : null, sp = Math.hypot(this.vx, this.vy);
@@ -85,6 +86,7 @@ export class Mammoth extends Unit {
     if (this.state === 'dying') { this.updateDying(dt); return; }
     const d = this.def, H = this.H, vs = this.variance.speed;
     this.cooldown -= dt; this.stompCD -= dt; this.grabCD -= dt; this.chargeCD -= dt; this.retarget -= dt; this.callT -= dt;
+    if (this.burnT > 0 && this.time >= this.rageNext) { this.rageEnd = this.time + d.rage.time; this.rageNext = this.rageEnd + d.rage.calm; }   // 불에 놀라 한동안 날뛰다가, 정신 차리고 탄 채로 다시 싸움
     if (this.raging && this.attacking && this.state !== 'recover') this.stop();   // 불붙으면 하던 공격을 놓음
     if (!this.attacking && (this.retarget <= 0 || (this.target && !this.target.alive))) this.think();
     const t = this.target && this.target.alive ? this.target : null;
@@ -110,7 +112,7 @@ export class Mammoth extends Unit {
       acc = d.decel;
       const st = this.state;
       if (this.atk === 'charge' && st !== 'recover') {   // 똑바로 밀고 나감
-        const sp = d.charge.speed * vs * (this.rammed ? 0.15 : 1); dvx = this.cx * sp; dvy = this.cy * sp; acc = d.accel * (this.rammed ? 12 : 7); go = 1;
+        const sp = d.charge.speed * vs * (st === 'windup' ? 0.6 : this.rammed ? 0.4 : 1); dvx = this.cx * sp; dvy = this.cy * sp; acc = d.accel * (this.rammed ? 12 : 7); go = 1;
       } else if (t && st === 'windup' && this.atk !== 'stomp' && this.atk !== 'swat') {   // 준비하면서도 계속 밀고 들어감
         this.face(t.x - this.x);
         dvx = this.facing * clamp(((t.x - this.x) * this.facing - (this.atk === 'grab' ? 1.45 * H : Math.max(1.15 * H, this.gap(t)))) * 3, -24, d.speed * 1.7) * vs; dvy = clamp((t.y - this.y) * 2.5, -55, 55);
@@ -160,6 +162,7 @@ export class Mammoth extends Unit {
       let s = Math.hypot(dx, dy);
       if (o.airborne) s += 1e4; else if ((o.alt || 0) > 14) s += 6 * H;
       if (o === this.target) s -= 0.5 * H;
+      if (s < 9 * H) s -= Math.min(6, w.near(o.x, o.y, 1.1 * H, NEAR).reduce((n, q) => n + (q.alive && isFoe(this, q) ? 1 : 0), -1)) * 0.25 * H;   // 뭉친 쪽으로
       if (dx * this.facing < 0) s += 0.9 * H;          // 돌아서기 싫어함
       if (s < bs) { bs = s; best = o; }
     }
@@ -174,7 +177,7 @@ export class Mammoth extends Unit {
   gap(t) { return t.type === this.type ? (this.radius + t.radius) * 0.86 * this.def.selfStretch : Math.max(1.05 * this.H, effR(this, t) + this.radius); }
   // 상아가 쓸고 가는 앞쪽
   inSweep(o, more = 0) {
-    const H = this.H, r = o.type === this.type ? 0.85 * H : o.def.stretchX > 1 ? effR(this, o) * 0.7 : o.radius, ax = (o.x - this.x) * this.facing;
+    const H = this.H, r = Math.max(o.def.stretchX > 1 ? effR(this, o) * 0.7 : o.radius, (o.def.mass ?? 1) >= 6 ? this.gap(o) * 1.1 - 1.62 * H : 0), ax = (o.x - this.x) * this.facing;
     return ax > 0.25 * H - r && ax < (1.62 + more) * H + r && Math.abs(o.y - this.y) * 1.6 < (0.85 + more) * H + r && !((o.alt || 0) > 14 && !(o.airborne && o.low));
   }
   // 코끝이 닿는 앞쪽
@@ -183,14 +186,14 @@ export class Mammoth extends Unit {
   // 지금 할 공격. 시작했으면 true
   choose(t) {
     const d = this.def, H = this.H, w = this.world, S = d.stomp, C = d.charge;
-    if (this.chargeCD <= 0 && this.mo >= C.from && !t.airborne && (t.x - this.x) * this.facing > 0.4 * H && Math.hypot(t.x - this.x, (t.y - this.y) * 1.3) < C.reach * H) { this.start('charge'); return true; }
+    if (this.chargeCD <= 0 && this.mo >= (this.gored0 ? C.from : C.first) && !t.airborne && (t.x - this.x) * this.facing > 0.4 * H && Math.hypot(t.x - this.x, (t.y - this.y) * 1.3) < C.reach * H) { this.start('charge'); return true; }
     if (this.stompCD <= 0) {
       const cx = this.x + this.facing * 0.45 * H; let n = 0;
       for (const o of w.near(cx, this.y, S.r * H, NEAR)) if (o.alive && isFoe(this, o) && !((o.alt || 0) > 14) && Math.hypot(o.x - cx, (o.y - this.y) * 1.5) < S.r * 0.85 * H + o.radius) n += this.weight(o);
       if (n >= S.count) { this.start('stomp'); return true; }
     }
     let n = 0, best = null, bl = Infinity;
-    for (const o of w.near(this.x, this.y, 2.4 * H, NEAR)) {
+    for (const o of w.near(this.x, this.y, 3.3 * H, NEAR)) {
       if (!o.alive || o.airborne || !isFoe(this, o) || !this.inSweep(o)) continue;   // 하늘의 독수리는 휘두를 때쯤이면 떠나고 없음
       n += this.weight(o); const l = Math.hypot(o.x - this.x, (o.y - this.y) * 1.6); if (l < bl) { bl = l; best = o; }
     }
@@ -206,6 +209,7 @@ export class Mammoth extends Unit {
     this.atk = a; this.sky = null; this.setState('windup');
     if (a === 'stomp') { this.stompCD = d.stomp.cooldown * this.variance.cooldown; SFX.mammothCall(this.x); }
     if (a === 'charge') {
+      this.gored0 = true;
       const t = this.target, dx = t.x - this.x, dy = clamp(t.y - this.y, -0.6 * Math.abs(dx), 0.6 * Math.abs(dx)), l = Math.hypot(dx, dy) || 1;
       this.cx = dx / l; this.cy = dy / l; this.chargeCD = d.charge.cooldown * this.variance.cooldown; this.gored.clear(); this.nGore = 0; this.rammed = false; this.lastGore = 0; this.goreLen = l;
       SFX.mammothCall(this.x);
@@ -216,7 +220,7 @@ export class Mammoth extends Unit {
   stop() { this.drop(); this.atk0 = this.atk; this.endAt = this.time; this.atk = null; this.setState('idle'); }
   finish() {
     const d = this.def; let n = 0;
-    for (const o of this.world.near(this.x, this.y, 2.4 * this.H, NEAR)) if (o.alive && isFoe(this, o) && this.inSweep(o, 0.1)) n++;
+    for (const o of this.world.near(this.x, this.y, 3.3 * this.H, NEAR)) if (o.alive && isFoe(this, o) && this.inSweep(o, 0.1)) n++;
     this.cooldown = (n ? d.again : d.cooldown) * this.variance.cooldown; this.retarget = 0; this.stop();
   }
 
@@ -234,7 +238,7 @@ export class Mammoth extends Unit {
       if (ts >= A.strike) this.setState('recover');
     } else if (s === 'strike' && this.atk === 'charge') {   // 목표를 지나 조금 더 가면, 또는 큰 적에게 막히면 끝
       const b = this.world.bounds, m = 0.9 * this.H, wall = (this.cx > 0 ? this.x > b.x1 - m : this.x < b.x0 + m);
-      if (ts >= A.strike || wall || (this.rammed && ts - this.lastGore > 0.12) || ts * A.speed > this.goreLen + 1.3 * this.H) this.setState('recover');
+      if (ts >= A.strike || wall || (this.rammed && ts - this.lastGore > 0.2) || ts * A.speed > this.goreLen + 1.3 * this.H) this.setState('recover');
     } else if (s === 'strike' && ts >= A.strike) {
       if (this.atk === 'grab') { this.grab(); return; }
       this.setState('recover');
@@ -246,7 +250,7 @@ export class Mammoth extends Unit {
   // 상아로 퍼 올림: 가벼운 적은 공중으로 날아가 떨어지며 다침, 무거운 적은 밀려남
   sweepHit() {
     const d = this.def, H = this.H, w = this.world, S = d.sweep, f = this.facing, P = w.particles; let n = 0, big = 0, up = 0;
-    const L = []; for (const o of w.near(this.x, this.y, 2.6 * H, NEAR)) if (o !== this && o.alive && isFoe(this, o) && this.inSweep(o, 0.12)) L.push(o);
+    const L = []; for (const o of w.near(this.x, this.y, 3.3 * H, NEAR)) if (o !== this && o.alive && isFoe(this, o) && this.inSweep(o, 0.12)) L.push(o);
     const far = (o) => Math.abs((o.x - this.x) * f - 1.15 * H) + Math.abs(o.y - this.y) * 1.6;   // 상아 끝에 가까운 순서로 걸림
     L.sort((p, q) => far(p) - far(q) || p.id - q.id);
     for (const o of L) {
@@ -266,8 +270,9 @@ export class Mammoth extends Unit {
   // 돌파: 앞에 걸리는 적을 상아로 좌우로 튕겨 내며 지나감
   goreThrough() {
     if (this.state !== 'strike') return;
+    if ((this.dustT = (this.dustT || 0) - 1) <= 0) { this.dustT = 4; FX.dust(this.world.particles, this.x - this.cx * 0.7 * this.H, this.y - this.cy * 0.7 * this.H + rnd(-6, 10), 3, 1.3); }   // 뒤로 길게 끌리는 먼지
     const d = this.def.charge, H = this.H, w = this.world, f = this.facing;
-    for (const o of w.near(this.x, this.y, 2.4 * H, NEAR)) {
+    for (const o of w.near(this.x, this.y, 3.3 * H, NEAR)) {
       if (o === this || !o.alive || this.gored.has(o) || o.airborne || (o.alt || 0) > 14 || !isFoe(this, o)) continue;
       const big = (o.def.mass ?? 1) >= 2.6, r = big ? this.gap(o) * 1.08 : 1.3 * H + o.radius;
       const dx = o.x - this.x, dy = o.y - this.y, ax = dx * this.cx + dy * this.cy, lat = (dy * this.cx - dx * this.cy) * 1.5;
@@ -319,10 +324,10 @@ export class Mammoth extends Unit {
     const w = this.world, H = this.H; let o = this.target;
     if (!(o && o.alive && this.inGrab(o, 0.2))) {   // 피했으면 손 닿는 다른 적
       o = null; let bl = Infinity;
-      for (const q of w.near(this.x, this.y, 2.4 * H, NEAR)) { if (!q.alive || !isFoe(this, q) || !this.inGrab(q)) continue; const l = Math.hypot(q.x - this.x - this.facing * 1.4 * H, q.y - this.y); if (l < bl) { bl = l; o = q; } }
+      for (const q of w.near(this.x, this.y, 3.3 * H, NEAR)) { if (!q.alive || !isFoe(this, q) || !this.inGrab(q)) continue; const l = Math.hypot(q.x - this.x - this.facing * 1.4 * H, q.y - this.y); if (l < bl) { bl = l; o = q; } }
     }
     if (!o) { this.setState('recover'); return; }
-    this.gx = o.x; this.gy = o.y; hold(this, o); this.holding = o; this.nSlam = 0; this.hitDone = false; this.setState('slam'); SFX.eagleGrab(this.x, true);
+    hold(this, o); this.gx = o.x; this.gy = o.y; this.holding = o; this.nSlam = 0; this.hitDone = false; this.setState('slam'); SFX.eagleGrab(this.x, true);
   }
   // 한 번: 들어 올림(up) → 내리침(down) → 잠깐 누름(rest). 마지막엔 던짐
   slamStep() {
@@ -384,7 +389,7 @@ export class Mammoth extends Unit {
   // ---- 맞았을 때 ----
   takeHit(dmg, dirx, diry, force, light = false, ax, ay) {
     // 상아가 못 막는 뒤쪽·옆구리로 파고든 공격은 더 아픔
-    const bx = ax ?? dirx, by = ay ?? diry, back = !light && -(bx * this.facing) / (Math.hypot(bx, by) || 1) < 0.1;
+    const bx = ax ?? dirx, by = ay ?? diry, back = !light && -(bx * this.view.c + by / K * this.view.n) / (Math.hypot(bx, by / K) || 1) < 0.1;
     super.takeHit(dmg * (light ? this.def.lightArmor : this.def.armor * (back ? this.def.flank : 1)), dirx, diry, force, light, ax, ay);
     if (back && this.alive) { this.sBob.impulse(0.32); this.sFur.impulse(dirx * 5); this.sHead.impulse(14); }   // 약한 곳을 맞으면 크게 움찔
     if (this.time < this.flashAt) this.flash = 0; else this.flashAt = this.time + 0.35;   // 여럿에게 맞을 때 큰 몸이 계속 번쩍이지 않게
@@ -446,7 +451,7 @@ export class Mammoth extends Unit {
       chord = [lerp(from[0], to[0], k), lerp(from[1], to[1], k)];
     } else if (a === 'sweep') { q = st === 'windup' ? POSE.sweepW : st === 'strike' || ts < 0.1 ? POSE.sweepS : POSE.walk; rate = st === 'windup' ? (this.combo ? 17 : 11) : st === 'strike' || ts < 0.1 ? 22 : 7; }
     else if (a === 'stomp') { q = st === 'windup' ? POSE.rear : st === 'strike' || ts < 0.16 ? POSE.stomp : POSE.stand; rate = st === 'windup' ? 8.5 : st === 'strike' || ts < 0.16 ? 26 : 6; }
-    else if (a === 'charge') { q = st === 'recover' ? POSE.sweepS : POSE.gore; rate = st === 'recover' ? 12 : 14; }
+    else if (a === 'charge') { q = st === 'recover' ? POSE.sweepS : st === 'windup' && ts < 0.2 ? POSE.goreW : POSE.gore; rate = st === 'recover' ? 12 : 17; }
     else if (a === 'swat') { q = st === 'windup' ? POSE.swatW : ts < 0.14 || st === 'strike' ? POSE.swatS : POSE.walk; rate = st === 'windup' ? 14 : st === 'strike' ? 26 : 7; }
     else if (a === 'grab') { q = POSE.reach; rate = 12; if (st !== 'recover') chord = this.reachTo(clamp(st === 'windup' ? ts / d.grab.windup : 1, 0, 1)); }
     else if (this.raging) { q = POSE.panic; rate = 9; }
