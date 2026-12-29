@@ -89,6 +89,7 @@ function legJoints(P, R, id) {
 // 체형·무늬: bulk 앞몸 굵기, leg 다리 굵기, fang 송곳니 길이, ruff 목 갈기, mark 'spot' | 'stripe' | '' , tail 꼬리 길이
 export const SHAPE = { bulk: 1.05, leg: 1, fang: 1, ruff: 0, mark: 'spot', tail: 1 };
 const SPOTS = [[0.0, 48, 1], [0.14, 14, 0.9], [0.2, 66, 1.05], [0.34, 28, 1.1], [0.42, 74, 1], [0.53, 12, 0.9], [0.6, 48, 1.15], [0.7, 88, 0.85], [0.8, 20, 1], [0.92, 56, 0.9]];
+const ARCS = [[0.2, 1.5], [2.3, 1.2], [4.1, 1.7]];   // 끊긴 고리의 세 토막 (시작, 길이 rad)
 const STRIPES = [[0.0, 78], [0.16, 86], [0.32, 78], [0.48, 88], [0.64, 74], [0.82, 60]];
 
 // P: 자세, v: 보는 방향(View), c: 색, L: 체형. opt: { white 흰 깜빡임, dead, mad }
@@ -131,7 +132,7 @@ export function drawSaber(ctx, P, v, H, c, L = SHAPE, opt = {}) {
       ctx.stroke();
     } else if (L.mark === 'spot' && near) {   // 허벅지·어깨는 고리 무늬, 아래는 가로 띠
       ctx.fillStyle = ctx.strokeStyle = c.mark;
-      const m = mid(g.r, g.k, S0(id) ? 0.12 : 0.2), m2 = mid(g.r, g.k, 0.78); rosette(m, 0.6, 1); rosette(m2, 0.3, 0.72);
+      const m = mid(g.r, g.k, S0(id) ? 0.12 : 0.2), m2 = mid(g.r, g.k, 0.78); rosette(m, 0.6, 1); rosette(m2, 0.3, 0.72); drawRos();
       ctx.lineWidth = 0.036 * H; ctx.beginPath();
       for (const [q, w] of [[0.42, 0.075], [0.72, 0.065]]) { const n0 = mid(g.k, g.w, q), dx = g.w[0] - g.k[0], dy = g.w[1] - g.k[1], l = Math.hypot(dx, dy) || 1, u = w * H / l; ctx.moveTo(n0[0] - dy * u, n0[1] + dx * u); ctx.lineTo(n0[0] + dy * u * 0.15, n0[1] - dx * u * 0.15); }
       ctx.stroke();
@@ -157,12 +158,15 @@ export function drawSaber(ctx, P, v, H, c, L = SHAPE, opt = {}) {
 
   // ---- 몸통 무늬 ----
   // 표범식 고리 무늬: 끊긴 고리 + 안쪽은 바탕보다 조금 짙게
-  const rosette = (p, a, z, k = 1) => {
-    const rx = 0.078 * z * H * k, ry = 0.056 * z * H;
-    ctx.beginPath(); ctx.ellipse(p[0], p[1], rx, ry, a, 0, 7); ctx.globalAlpha *= 0.32; ctx.fill(); ctx.globalAlpha /= 0.32;
-    ctx.lineWidth = 0.032 * H; ctx.lineCap = 'butt';
-    for (const [u, w] of [[0.2, 1.5], [2.3, 1.2], [4.1, 1.7]]) { ctx.beginPath(); ctx.ellipse(p[0], p[1], rx, ry, a, u, u + w); ctx.stroke(); }
-    ctx.lineCap = 'round';
+  const ros = [];   // 모아서 한 번에 그림 (하나씩 그리면 느림)
+  const rosette = (p, a, z, k = 1) => { ros.push([p[0], p[1], 0.078 * z * H * k, 0.056 * z * H, a]); };
+  const drawRos = () => {
+    ctx.fillStyle = ctx.strokeStyle = c.mark;
+    ctx.beginPath(); for (const [x, y, rx, ry, a] of ros) { ctx.moveTo(x + rx * Math.cos(a), y + rx * Math.sin(a)); ctx.ellipse(x, y, rx, ry, a, 0, 6.284); }
+    ctx.globalAlpha *= 0.32; ctx.fill(); ctx.globalAlpha /= 0.32;
+    ctx.lineWidth = 0.032 * H; ctx.lineCap = 'butt'; ctx.beginPath();
+    for (const [x, y, rx, ry, a] of ros) for (const [u, w] of ARCS) { const e = rx * Math.cos(u), f = ry * Math.sin(u), C = Math.cos(a), S = Math.sin(a); ctx.moveTo(x + e * C - f * S, y + e * S + f * C); ctx.ellipse(x, y, rx, ry, a, u, u + w); }
+    ctx.stroke(); ctx.lineCap = 'round'; ros.length = 0;
   };
   const clipTorso = () => {   // 겹친 도형 안쪽 전체
     ctx.beginPath();
@@ -197,6 +201,7 @@ rosette(p, r + 0.35 * v.f, z, Math.max(0.6, Math.abs(v.c)));
         ctx.beginPath(); ctx.moveTo(...p[0]); ctx.lineTo(...p[1]); ctx.quadraticCurveTo(...p[2], ...p[3]); ctx.quadraticCurveTo(...p[4], ...p[0]); ctx.fill();
       }
     }
+    if (ros.length) drawRos();
     ctx.restore();
   };
 
@@ -204,6 +209,7 @@ rosette(p, r + 0.35 * v.f, z, Math.max(0.6, Math.abs(v.c)));
   const hw = 0.17;   // 머리 반폭
   const neckOf = () => { const h = R.hd; return tube([B(R.off(0.93, 0, 0.0)), B(mid(R.off(1, 0, 0.02), R.hb, 0.35)), D(mid(R.nb, R.hb, 0.72)), D(h(0.03, -0.03))], [0.24 * bk, 0.24 * bk, 0.225, 0.19].map((x) => x * H)); };
   const neckT = neckOf(), ruffOn = !!L.ruff;
+  const hb = n < -0.72;   // 살짝 뒤에서 볼 땐 얼굴 옆면이 보임
   const drawHead = () => {
     const h = R.hd;
     const skull = [[-0.2, 0.1], [-0.185, -0.12], [-0.08, -0.265], [0.07, -0.3], [0.19, -0.265], [0.25, -0.19], [0.33, -0.185], [0.4, -0.15], [0.405, -0.04], [0.385, 0.075], [0.27, 0.115], [0.12, 0.15], [0.0, 0.2], [-0.13, 0.25]].map(([x, y]) => D(h(x, y)));
@@ -213,7 +219,7 @@ rosette(p, r + 0.35 * v.f, z, Math.max(0.6, Math.abs(v.c)));
       const e = P.ear, o = D(h(sd === v.f ? -0.065 : 0.0, -0.195), 0.145 * sd * lat), wx = v.f * Math.max(0.8, Math.abs(v.c)) * H, tl = R.ha * v.c * v.f;
       return [[-0.085, 0.03], [-0.1 - 0.05 * e, -0.075 + 0.06 * e], [-0.02 - 0.09 * e, -0.125 + 0.08 * e], [0.065 - 0.06 * e, -0.08 + 0.05 * e], [0.09, 0.015]].map(([x, y]) => { const q = rot(x, y, tl); return [o[0] + q[0] * wx, o[1] + q[1] * H]; });
     };
-    const drawEar = (sd) => { const t = ear(sd); merged(ctx, [{ t, c: col(sd === v.f ? 'body' : 'far') }], LW * 0.85); if (!opt.white && !back) { const m = t.reduce((a, b) => [a[0] + b[0] / 5, a[1] + b[1] / 5], [0, 0]); smooth(ctx, t.map((p) => mid(p, m, 0.42))); ctx.fillStyle = c.earIn; ctx.fill(); } };
+    const drawEar = (sd) => { const t = ear(sd); merged(ctx, [{ t, c: col(sd === v.f ? 'body' : 'far') }], LW * 0.85); if (!opt.white && !hb) { const m = t.reduce((a, b) => [a[0] + b[0] / 5, a[1] + b[1] / 5], [0, 0]); smooth(ctx, t.map((p) => mid(p, m, 0.42))); ctx.fillStyle = c.earIn; ctx.fill(); } };
     // 송곳니: 위턱에서 활처럼 휘어 내려옴
     const fang = (sd) => {
       const s = 0.085 * sd * lerp(0.45, 1, lat), z = L.fang, p = [[0.29, 0.0], [0.318, 0.12 * z + 0.02], [0.316, 0.22 * z + 0.02], [0.284, 0.33 * z + 0.02], [0.222, 0.425 * z + 0.02]].map(([x, y]) => D(h(x, y), s));
@@ -238,7 +244,7 @@ rosette(p, r + 0.35 * v.f, z, Math.max(0.6, Math.abs(v.c)));
       for (let i = 0; i <= N * 2; i++) { const a = (128 - i / (N * 2) * 250) * RAD, rr = i % 2 ? 0.375 : 0.29, p = [C[0] - 0.03 + Math.cos(a) * rr * 0.62, C[1] + 0.03 - Math.sin(a) * rr]; q.push(D(p, 0)); }
       ctx.beginPath(); q.forEach((p, i) => { if (!i) ctx.moveTo(...p); else { const o = q[i - 1], m = mid(o, p); ctx.quadraticCurveTo(m[0] + (p[1] - o[1]) * 0.12 * v.f, m[1] - (p[0] - o[0]) * 0.12 * v.f, ...p); } }); ctx.closePath(); ctx.lineWidth = LW; ctx.strokeStyle = OUT; ctx.stroke(); ctx.fillStyle = col('ruff'); ctx.fill();
     };
-    if (back) {
+    if (hb) {
       if (P.jaw > 6) jaw(); drawFang(-v.f); drawFang(v.f); if (P.jaw <= 6) jaw();
       drawEar(-v.f); merged(ctx, headP); crown(h, D, headP); drawEar(v.f); ruff(); return;
     }
@@ -301,7 +307,7 @@ rosette(p, r + 0.35 * v.f, z, Math.max(0.6, Math.abs(v.c)));
   };
   const sideLegs = lat < 0.5;
   if (back) {
-    drawHead(); drawLeg('FF', !sideLegs); drawLeg('FN', !sideLegs); trunk(); drawLeg('HF', !sideLegs); drawLeg('HN', true); tail();
+    if (hb) drawHead(); drawLeg('FF', !sideLegs); drawLeg('FN', !sideLegs); trunk(); drawLeg('HF', !sideLegs); drawLeg('HN', true); tail(); if (!hb) drawHead();
   } else {
     tail(); drawLeg('HF', false); if (front) { drawLeg('HN', true); } if (sideLegs) drawLeg('FF', false);
     trunk(); if (!front) drawLeg('HN', true); if (!sideLegs) drawLeg('FF', true); drawLeg('FN', true); drawHead();

@@ -39,7 +39,8 @@ export const POSE = {
     FNx: 0.34, FNl: 0.24, FNa: -20, FFx: 0.44, FFl: 0.3, FFa: -20, HNx: -0.12, HNl: 0.26, HNa: 20, HFx: 0.0, HFl: 0.32, HFa: 20 }),   // 떨어지며 몸을 말아 뒤집음
   hop: at({ hy: -0.02, pitch: 4, arch: 0.2, neck: 24, head: -6, jaw: 34, ear: 1, tail: 26, FNx: 0.5, FNl: 0.2, FNa: -14, FFx: 0.62, FFl: 0.28, FFa: -10, HNx: -0.3, HNl: 0.12, HNa: 10, HFx: -0.18, HFl: 0.2, HFa: 10 }),
   hit: at({ hy: 0.1, pitch: -5, neck: 6, head: -16, jaw: 22, ear: 1, tail: -10, ...feet(0.5, 0.62, -0.6, -0.46) }),
-  dead: at({ hy: 0.46, pitch: 0, arch: -0.04, neck: 0, reach: 0.04, head: -4, jaw: 14, ear: 0.6, tail: -14, FNx: 0.72, FNl: 0.05, FNa: -6, FFx: 0.86, FFl: 0.02, HNx: -0.2, HNl: 0.05, HFx: -0.06, HFl: 0.02 }),
+  dead: at({ hy: 0.5, pitch: -1, arch: -0.1, neck: -6, reach: 0.05, head: 14, jaw: 24, ear: 0.7, tail: -30,
+    FNx: 0.9, FNl: -0.16, FNa: 24, FFx: 1.0, FFl: 0.02, FFa: 20, HNx: 0.02, HNl: -0.16, HNa: 34, HFx: 0.12, HFl: 0.02, HFa: 30 }),   // 옆으로 쓰러져 네 다리를 뻗음
 };
 
 // 속도감: io = 천천히 시작해 천천히 멈춤, in = 점점 빨라져 끝에서 꽂힘, out = 튀어나가 천천히 멈춤
