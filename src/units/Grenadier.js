@@ -115,6 +115,7 @@ export class Grenadier extends Soldier {
         if (p.alive && isFoe(this, p) && Math.hypot(p.x - o.x, (p.y - o.y) * 1.4) < B) v += Math.min(1, p.hp / 40) + 0.25;
       });
       v *= 1.25 - 0.5 * dist / R;
+      v /= 1 + Math.max(0, Math.hypot(o.vx, o.vy) - this.def.leadMax) / 150;   // 빨리 달리는 적은 맞히기 어려우니 뒤로 미룸
       v /= 1 + w.grenades.incoming(this, o.x, o.y, B);
       if (v > bs) { bs = v; best = o; }
     }
@@ -136,8 +137,11 @@ export class Grenadier extends Soldier {
     if (!o) return;   // 던질 곳이 없어짐
     const h = P.armN.f, hx = this.x + h.x, hz = Math.max(0, h.d * K - h.y);   // 손의 바닥 위치와 높이로 나눔
     const T = flightTime(Math.hypot(o.x - hx, o.y - this.y)) + d.fuse;
-    const lead = Math.min(T, 0.8) * 0.85;
-    spot.x = o.x + o.vx * lead; spot.y = o.y + o.vy * lead;
+    // 걷는 적은 잘 맞히지만, 빠르게 달리는 적은 속도를 다 못 따라가 뒤에 떨어지고 (leadMax) 빠를수록 크게 빗나감 (missK)
+    const sp = Math.hypot(o.vx, o.vy), fast = Math.max(0, sp - d.leadMax);
+    const lead = Math.min(T, 0.8) * 0.85 * (fast > 0 ? d.leadMax / sp : 1);
+    const ma = Math.random() * TAU, mr = Math.random() * fast * d.missK;
+    spot.x = o.x + o.vx * lead + Math.cos(ma) * mr; spot.y = o.y + o.vy * lead + Math.sin(ma) * mr * 0.7;
     // 사거리 밖으로는 못 던짐
     const dx = spot.x - this.x, dy = spot.y - this.y, l = Math.hypot(dx, dy), M = d.range * H * 1.25;
     if (l > M) { spot.x = this.x + dx / l * M; spot.y = this.y + dy / l * M; }
