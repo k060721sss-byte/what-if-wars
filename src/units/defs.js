@@ -476,7 +476,7 @@ export const DEFS = {
     loosen: 50,          // 한 번에 이만큼 아프게 맞으면 물고 있던 적을 놓침
     cooldown: 0.28,
     bite: { windup: 0.36, strike: 0.1, recover: 0.42, damage: 90, gnaw: 0.5, knock: 420, stun: 0.45, chicks: 4, shieldTear: 1,
-      shake: 0.62, shakeDamage: 12, toss: 0.34 },   // gnaw: 물어 올릴 때 바로 주는 피해 비율, shake: 물고 흔드는 시간
+      shake: 0.5, shakeDamage: 12, coil: 0.24, toss: 0.46, throwSpeed: 800 },   // gnaw: 물어 올릴 때 바로 주는 피해 비율, shake: 물고 흔드는 시간, coil: 던지기 전에 고개를 감는 시간
     tail: { windup: 0.28, strike: 0.16, recover: 0.36, r: 1.7, damage: 40, knock: 620, stun: 0.75, cooldown: 2.2 },   // r ×H, 엉덩이 둘레
     trample: { damage: 24, knock: 460, stun: 0.6, mass: 2.6 },   // 달리다 부딪힌 적 (이보다 무거우면 안 튕김)
     roar: { windup: 0.3, strike: 0.85, recover: 0.2, from: 5, r: 5, fear: 32, cooldown: 14 },   // from: 이만큼 가까워지면 포효
