@@ -42,7 +42,7 @@ export function scan(u) {
   B.list.length = B.v.length = B.m.length = 0; B.cells.clear();
   const cs = 2.2 * u.H;
   for (const o of u.world.units) {
-    if (o === u || !o.alive || o.mount === u || !isFoe(u, o)) continue;
+    if (o === u || !o.alive || o.rideOn === u || !isFoe(u, o)) continue;
     const v = worth(u, o);
     // 날아가서 칠 가치(m): 내게 달려드는 근접 적은 가만있어도 오니 낮게 → 멀리서 쏘는 적·달아난 다친 적이 먼저
     const m = !shooter(o) && o.target === u && !o.fleeing && gap(u, o) < 9 * u.H ? v * 0.28 : v;

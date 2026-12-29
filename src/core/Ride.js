@@ -3,7 +3,7 @@ import { clamp, lerp } from '../anim/Ease.js';
 import * as FX from '../fx/effects.js';
 
 // 큰 유닛의 등에 올라타기 (검치호 units/Saber.js)
-//  - host.riders = 매달린 유닛 목록, rider.mount = 붙잡은 큰 유닛, rider.slot = 몇 번째 자리
+//  - host.riders = 매달린 유닛 목록, rider.rideOn = 붙잡은 큰 유닛, rider.slot = 몇 번째 자리
 //  - 매달린 유닛은 이 파일이 정한 자리에 붙어 다니고, 큰 유닛은 가끔 몸부림쳐(rock) 떨어뜨리려 함
 //  - 몸부림은 그림만 기울임: World.drawUnit이 큰 유닛과 매달린 유닛을 함께 기울여 그림
 //
@@ -45,11 +45,11 @@ export function seatOf(h, slot = 0) {
 export function mount(u, h) {
   h.riders ||= [];
   u.slot = 0; while (h.riders.some((o) => o.slot === u.slot)) u.slot++;
-  h.riders.push(u); u.mount = h; u.grip = 1;
+  h.riders.push(u); u.rideOn = h; u.grip = 1;
   if (h.shakeAt == null || h.shakeAt < h.world.clock) h.shakeAt = h.world.clock + 0.75;
 }
 export function dismount(u) {
-  const h = u.mount; u.mount = null;
+  const h = u.rideOn; u.rideOn = null;
   if (h && h.riders) { const i = h.riders.indexOf(u); if (i >= 0) h.riders.splice(i, 1); }
 }
 
@@ -60,7 +60,7 @@ export function rideStep(h, dt) {
 }
 function shakeStep(h, dt) {
   const w = h.world, L = h.riders;
-  for (let i = L.length - 1; i >= 0; i--) { const u = L[i]; if (!u.alive || u.remove || u.mount !== h) { L.splice(i, 1); if (u.mount === h) u.mount = null; } }
+  for (let i = L.length - 1; i >= 0; i--) { const u = L[i]; if (!u.alive || u.remove || u.rideOn !== h) { L.splice(i, 1); if (u.rideOn === h) u.rideOn = null; } }
   h.rockPrev = h.rock || 0;
   if (!(h.shakeT > 0)) {
     h.rock = Math.abs(h.rock || 0) < 0.004 ? 0 : h.rock * Math.exp(-12 * dt);
@@ -69,7 +69,7 @@ function shakeStep(h, dt) {
       const S = SEAT[h.type];
       for (const u of L) u.onShake?.(S.shake * (0.85 + 0.3 * Math.random()));
       // 매달린 적밖에 없으면 더 자주 몸부림침
-      const alone = !h.target || h.target.mount === h;
+      const alone = !h.target || h.target.rideOn === h;
       h.shakeAt = w.clock + (alone ? 0.75 : SHAKE_EVERY) * (0.9 + 0.2 * Math.random());
       h.kx += h.shakeD * 70; h.ky += (Math.random() - 0.5) * 60;
       FX.dust(w.particles, h.x, h.y, 5, 1); w.camera.shake(1.6);
@@ -84,7 +84,7 @@ function shakeStep(h, dt) {
 
 // 몸부림치는 유닛을 발밑을 축으로 기울여 그림
 export function rocked(ctx, u, a, fn) {
-  const h = u.mount || u, r = lerp(h.rockPrev || 0, h.rock || 0, a);
+  const h = u.rideOn || u, r = lerp(h.rockPrev || 0, h.rock || 0, a);
   if (!r) { fn(); return; }
   const x = lerp(h.prevX, h.x, a), y = lerp(h.prevY, h.y, a);
   ctx.save(); ctx.translate(x, y); ctx.rotate(r); ctx.translate(-x, -y - Math.abs(r) * 0.22 * h.H);

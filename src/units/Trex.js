@@ -166,7 +166,7 @@ export class Trex extends Unit {
     const H = this.H; let best = null, bs = Infinity, ridden = false;
     for (const o of this.world.units) {
       if (o === this || !o.alive || !isFoe(this, o)) continue;
-      if (o.mount === this) { ridden = true; continue; }   // 등에 매달린 적은 못 물음 (몸부림쳐 떨어뜨림)
+      if (o.rideOn === this) { ridden = true; continue; }   // 등에 매달린 적은 못 물음 (몸부림쳐 떨어뜨림)
       const dx = o.x - this.x, dy = (o.y - this.y) * 1.4;
       let s = Math.hypot(dx, dy);
       if (o.airborne) s += 1e4; else if ((o.alt || 0) > 14) s += 6 * H;   // 하늘에 있는 적은 맨 나중

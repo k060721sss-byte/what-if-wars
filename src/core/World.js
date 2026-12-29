@@ -23,7 +23,7 @@ import { Bolts } from './Bolts.js';
 import { Grenades } from './Grenades.js';
 import { Souls } from './Souls.js';
 import { liftStep, drawLifted, clearLift } from './Lift.js';
-import { rideStep, rocked, dismount } from './Ride.js';
+import { rideStep, rocked } from './Ride.js';
 import { prepareWraiths, drawWraith } from '../fx/wraith.js';
 import { DEFS } from '../units/defs.js';
 import { burnTick, fireRush } from '../ai/Burn.js';
@@ -130,7 +130,7 @@ export class World {
     this.phase = on && !this.autoStart ? 'prep' : 'fight';
     // 방향이 바뀌는 유닛은 새로 만들어 자세를 새 방향에 맞춤 (배치 중엔 update가 없어 자세가 안 갱신됨)
     this.souls.clear();
-    for (const u of this.units) { if (u.heldBy || u.lifted > 0 || u.holding) clearLift(u); if (u.mount || u.jump) { dismount(u); u.settle?.(); } }
+    for (const u of this.units) { if (u.heldBy || u.lifted > 0 || u.holding) clearLift(u); u.putDown?.(); }
     this.units = this.units.filter((u) => !u.wraith).map((u) => {
       const team = on ? (u.x < this.midX ? 0 : 1) : null;
       if (team == null || !u.alive || u.facing === (team === 0 ? 1 : -1)) { u.team = team; this.faceTeam(u); return u; }
@@ -251,7 +251,7 @@ export class World {
   }
   // 발밑 팀 링: 얇은 선 + 옅은 채움
   drawTeamRing(ctx, u, a) {
-    if (u.team == null || !u.alive || u.heldBy || u.mount) return;
+    if (u.team == null || !u.alive || u.heldBy || u.rideOn) return;
     const { ox, oy } = u.interp(a);
     const r = u.def.ring ? u.def.ring * u.H : Math.max(u.radius * 1.25, 12), c = TEAMS[u.team].color;
     ctx.save();
@@ -287,7 +287,7 @@ export class World {
   }
 
   drawUnit(ctx, u, a) {
-    const h = u.mount || u;
+    const h = u.rideOn || u;
     if (h.rock || h.rockPrev) rocked(ctx, u, a, () => this.drawBody(ctx, u, a)); else this.drawBody(ctx, u, a);
   }
   drawBody(ctx, u, a) {

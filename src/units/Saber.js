@@ -37,7 +37,7 @@ export class Saber extends Unit {
     this.cooldown = rnd(0.1, 0.35);
     this.springCD = rnd(0, 0.3); this.pounceCD = 0; this.hopCD = 0; this.evadeAt = 0; this.combo = 0; this.hurtAt = -9;
     this.orbit = Math.random() < 0.5 ? -1 : 1;
-    this.atk = null; this.at = 0; this.mount = null; this.grip = 1; this.sky = null; this.jump = null;
+    this.atk = null; this.at = 0; this.rideOn = null; this.grip = 1; this.sky = null; this.jump = null;
     this.alt = this.altPrev = 0; this.tilt = this.tiltPrev = 0; this.steadyAt = 0;
     this.deathK = 0; this.ghosted = false; this.landed = false;
     this.pose = new PoseMix(POSE.stand); this.raw = { ...POSE.stand }; this.from = { ...this.raw }; this.P = { ...this.raw };
@@ -56,13 +56,13 @@ export class Saber extends Unit {
     this.time += dt; this.stateTime += dt;
     if (this.state === 'dying') { this.updateDying(dt); return; }
     this.cooldown -= dt; this.springCD -= dt; this.pounceCD -= dt; this.hopCD -= dt; this.retarget -= dt;
-    if (this.mount) { this.cling(dt); return; }
+    if (this.rideOn) { this.cling(dt); return; }
     if (!this.atk && (this.retarget <= 0 || (this.target && !this.target.alive))) this.think();
     const d = this.def, t = this.target && this.target.alive && !this.target.remove ? this.target : null; let acc = d.accel;
     GO.x = 0; GO.y = 0;
     if (this.atk) {
       this.at += dt; acc = d.decel * 1.6; this.advance(dt, t);
-      if (this.mount) return;
+      if (this.rideOn) return;
       if (this.flying) { this.fly(dt); this.turn(dt); this.computePose(dt); return; }
     } else if (this.state === 'hit') {
       acc = d.decel; if (this.stateTime >= Math.max(0.18, this.stunDur || 0)) { this.stunDur = 0; this.setState('idle'); }
@@ -105,7 +105,7 @@ export class Saber extends Unit {
   // 앞발·이빨이 닿는 곳
   inReach(o, more = 0) {
     const H = this.H, r = o.def.stretchX > 1 ? effR(this, o) * 0.8 : o.radius, ax = (o.x - this.x) * this.facing;
-    return ax > -0.2 * H - r * 0.5 && ax < (1.02 + more) * H + r && Math.abs(o.y - this.y) * 1.5 < (0.5 + more) * H + r && !((o.alt || 0) > 14 && !o.mount);
+    return ax > -0.2 * H - r * 0.5 && ax < (1.02 + more) * H + r && Math.abs(o.y - this.y) * 1.5 < (0.5 + more) * H + r && !((o.alt || 0) > 14 && !o.rideOn);
   }
   // 큰 적의 정면에 있는지
   ahead(t) { return rideable(t) && this.springCD > 0.25 && (this.x - t.x) * t.facing > 0.3 * t.radius && Math.abs(this.y - t.y) * 1.3 < 0.8 * t.H; }
@@ -182,7 +182,7 @@ export class Saber extends Unit {
     if (a === 'spring') { this.springCD = d.spring.cooldown * cd; SFX.saberGrowl(this.x); }
     if (a === 'pounce') this.pounceCD = d.pounce.cooldown * cd;
     if (a === 'hop') this.hopCD = d.hop.cooldown;
-    if (t && a !== 'fall' && a !== 'hop' && !this.mount) this.face(t.x - this.x, 0.05);
+    if (t && a !== 'fall' && a !== 'hop' && !this.rideOn) this.face(t.x - this.x, 0.05);
   }
   finish() {
     Object.assign(this.pose.v, this.raw);
@@ -296,12 +296,12 @@ export class Saber extends Unit {
   }
   // 큰 유닛이 움직인 뒤 World가 부름: 자리에 붙음
   sit() {
-    const h = this.mount; if (!h) return;
+    const h = this.rideOn; if (!h) return;
     const S = this.seat(h, this.slot); this.x = S.x; this.y = S.y + this.slot * 0.2; this.alt = S.z; this.tilt += (S.tilt - this.tilt) * 0.35;
     this.vx = h.vx; this.vy = h.vy; this.kx = this.ky = 0;
   }
   cling(dt) {
-    const h = this.mount, F = this.def.fang; this.at += dt;
+    const h = this.rideOn, F = this.def.fang; this.at += dt;
     if (!h.alive || h.remove) { this.getOff(false); this.computePose(dt); return; }
     if ((h.alt || 0) > 14 || h.airborne || this.burnT > 0 && this.at > 0.3) { this.getOff(true); this.computePose(dt); return; }   // 드래곤이 날아오름, 몸에 불붙음
     this.facing = h.view ? h.view.f : h.facing; this.view.to(dt, h.view ? h.view.a : h.facing > 0 ? 0 : Math.PI, 15); this.target = h;
@@ -328,13 +328,13 @@ export class Saber extends Unit {
     this.loosen(v);
   }
   loosen(v) {
-    if (!this.mount) return;
+    if (!this.rideOn) return;
     this.grip -= v; if (this.grip <= 0) { this.getOff(true); return; }
     if (!(this.atk === 'fang' && this.at > this.def.fang.hit - 0.08)) this.start('slip');
   }
   // 등에서 내려옴. thrown = 내던져짐 (몸을 뒤집어 발로 착지)
   getOff(thrown) {
-    const h = this.mount, H = this.H, b = this.world.bounds; if (!h) return; dismount(this);
+    const h = this.rideOn, H = this.H, b = this.world.bounds; if (!h) return; dismount(this);
     let d = thrown ? (h.shakeT > 0 ? h.shakeD : Math.random() < 0.5 ? -1 : 1) : -this.facing; const far = effR(this, h) + (thrown ? rnd(1.7, 2.4) : 1.2) * H;
     if (h.x + d * far < b.x0 || h.x + d * far > b.x1) d = -d;
     const x = h.x + d * far, y = h.y + rnd(-0.8, 0.8) * H + 4, T = thrown ? 0.5 : 0.42;
@@ -346,12 +346,12 @@ export class Saber extends Unit {
 
   // ---- 맞았을 때 ----
   takeHit(dmg, dirx, diry, force, light = false, ax, ay) {
-    if (this.mount && this.world.acting === this.mount) return;   // 등에 붙어 있어 큰 적 자신의 공격은 안 닿음
+    if (this.rideOn && this.world.acting === this.rideOn) return;   // 등에 붙어 있어 큰 적 자신의 공격은 안 닿음
     if (this.jump && !light && this.alt > 20) return;   // 뛰어오른 몸엔 땅의 무기가 안 닿음
-    const m = this.mount; if (m) dmg *= this.def.exposed;
+    const m = this.rideOn; if (m) dmg *= this.def.exposed;
     this.hurtAt = this.time;
     super.takeHit(dmg, dirx, diry, m ? 0 : force, light, ax, ay);
-    if (this.alive && this.mount && !light && dmg > 18) this.loosen(0.34);
+    if (this.alive && this.rideOn && !light && dmg > 18) this.loosen(0.34);
   }
   onHit(dx, dy, k) {
     this.sBob.impulse(Math.min(0.5, k * 0.004)); this.sHead.impulse(-dx * this.facing * Math.min(26, k * 0.15));
@@ -359,7 +359,7 @@ export class Saber extends Unit {
   }
   onLightHit(dx) { this.sHead.impulse(-dx * this.facing * 4); }
   stun(sec) {
-    if (this.mount) { this.loosen(0.2); return; }
+    if (this.rideOn) { this.loosen(0.2); return; }
     if (this.flying || this.time < this.steadyAt) return;
     if (this.atk) { Object.assign(this.pose.v, this.raw); this.atk = null; }
     super.stun(Math.min(sec, this.def.stunMax)); this.steadyAt = this.time + 1.1;
@@ -369,8 +369,8 @@ export class Saber extends Unit {
     if (this.atk || this.state === 'hit') return false;
     this.target = e; this.start('claw'); this.at = clamp(this.def.claw.hit - eta + 0.06, 0, 0.15); this.sky = e; return true;
   }
-  settle() { this.atk = null; this.jump = null; this.prey = null; this.alt = this.altPrev = 0; this.tilt = this.tiltPrev = 0; if (this.alive) this.setState('idle'); }   // 팀 전환: 땅에 내려놓음
-  die(dx, k) { if (this.mount) dismount(this); super.die(dx, k); }   // 악령은 onDie가 안 불림
+  putDown() { if (this.rideOn) dismount(this); this.atk = null; this.jump = null; this.prey = null; this.alt = this.altPrev = 0; this.tilt = this.tiltPrev = 0; if (this.alive) this.setState('idle'); }   // 팀 전환: 땅에 내려놓음
+  die(dx, k) { if (this.rideOn) dismount(this); super.die(dx, k); }   // 악령은 onDie가 안 불림
   onDie() {
     if (this.atk) Object.assign(this.pose.v, this.raw);
     this.atk = null; this.jump = null; this.prey = null; this.flash = 3; this.target = null; this.dropV = 0;
@@ -442,7 +442,7 @@ export class Saber extends Unit {
     return { ox: this.drawX - this.x, oy: this.drawY - this.y };
   }
   drawShadow(ctx, a) {
-    if (this.mount) return;
+    if (this.rideOn) return;
     const { ox, oy } = this.interp(a), H = this.H, v = this.view, m = Math.abs(v.n), k = 1 / (1 + this.alt / (3 * H));
     ctx.globalAlpha = 0.16 * this.alpha * k; ctx.fillStyle = '#000';
     ctx.beginPath(); ctx.ellipse(this.x + ox, this.y + oy, (0.86 - 0.25 * m) * H * (0.7 + 0.3 * k), (0.15 + 0.13 * m) * H * k, v.c * v.n * 0.55, 0, Math.PI * 2); ctx.fill();
