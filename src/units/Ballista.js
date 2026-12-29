@@ -6,7 +6,7 @@ import { solve2 } from '../anim/IK.js';
 import { Gait } from '../anim/Gait.js';
 import { clamp, lerp } from '../anim/Ease.js';
 import { dodge } from '../ai/Dodge.js';
-import { findTarget, separation, isFoe, touchR } from '../ai/Steering.js';
+import { findTarget, taunter, separation, isFoe, touchR } from '../ai/Steering.js';
 import { initMorale, updateMorale, addFear, scareAllies, MORALE } from '../ai/Morale.js';
 import { shelter } from '../ai/Guard.js';
 import { drawBolt } from '../core/Bolts.js';
@@ -264,6 +264,7 @@ export class Ballista extends Unit {
       F.push({ o, dx, dy, l });
     }
     if (!F.length) return null;
+    const tb = taunter(this); if (tb) return tb;
     F.sort((p, q) => p.l - q.l || p.o.id - q.o.id);
     if (F[0].l > R) return F[0].o;
     const wall = (e) => e.o.shieldOn && e.o.facing * e.dx < 0;

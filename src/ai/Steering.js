@@ -13,9 +13,14 @@ export function touchR(a, b) {
 }
 // 상대 반경 대신 쓰는 값 (touchR에서 내 반경을 뺀 것)
 export const effR = (a, b) => touchR(a, b) - a.radius;
+// 골렘이 가슴을 두드려 도발함: 잠깐 동안 그 골렘만 노림
+export function taunter(u) {
+  const g = u.tauntBy; if (!g) return null;
+  if (g.alive && u.tauntUntil > u.world.clock && isFoe(u, g)) return g;
+  return (u.tauntBy = null);
+}
 export function findTarget(u, units) {
-  const tb = u.tauntBy;   // 골렘이 가슴을 두드려 도발함: 잠깐 동안 그 골렘만 노림
-  if (tb) { if (tb.alive && u.tauntUntil > u.world.clock && isFoe(u, tb)) return tb; u.tauntBy = null; }
+  const tb = taunter(u); if (tb) return tb;
   const low = !u.def.ranged || u.type === 'grenadier';   // 하늘에 뜬 독수리(와 끌려간 유닛)를 못 때림 → 땅에 있는 적 먼저
   let best = null, bd = Infinity;
   for (const o of units) {

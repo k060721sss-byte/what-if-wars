@@ -105,7 +105,7 @@ export class Golem extends Unit {
   // --- 판단 ---
   act(t, go) {
     const d = this.def, H = this.H, vs = this.variance.speed, dx = t.x - this.x, dy = t.y - this.y;
-    this.lookAt(dx, dy);
+    if (!t.airborne || Math.abs(dx) > 0.7 * H) this.lookAt(dx, dy);      // 머리 위를 맴도는 독수리를 따라 고개를 휙휙 돌리지 않음
     if (skyWait(this, t, SW)) { const k = d.speed * vs * (SW.run ? 1.8 : 1); go.x = SW.x * k; go.y = SW.y * k; return; }
     if (this.think <= 0 && this.cooldown <= 0) { this.think = 0.12; if (this.choose(t)) return; }
     const M = d.slam || d.punch, near = gap(this, t) < (M.reach + M.r * 0.55) * H, high = t.alt > 14;
@@ -139,7 +139,8 @@ export class Golem extends Unit {
     for (const o of L) { let s = o === t ? 0.5 : 0; for (const q of L) if (dist(o, q) < M.r * H + q.radius) s++; if (s > bs) { bs = s; best = o; } }
     return best;
   }
-  canTaunt(o) { return o.target && o.target !== this && isFoe(o, o.target) && !o.airborne && !(o.alt > 5) && !o.fleeing && !(o.tauntUntil > this.world.clock) && o.state !== 'charge' && o.state !== 'aim' && o.target.def.side !== 'golem'; }
+  // 드래곤은 스스로 판단하는 유닛이라 도발에 안 넘어감
+  canTaunt(o) { return o.type !== 'dragon' && o.target && o.target !== this && isFoe(o, o.target) && !o.airborne && !(o.alt > 5) && !o.fleeing && !(o.tauntUntil > this.world.clock) && o.state !== 'charge' && o.state !== 'aim' && o.target.def.side !== 'golem'; }
   hasFriend() {
     for (const o of this.world.units) if (o !== this && o.alive && !isFoe(this, o) && o.def.side !== 'golem' && o.type !== 'golem' && Math.hypot(o.x - this.x, o.y - this.y) < 9 * this.H) return true;
     return false;
