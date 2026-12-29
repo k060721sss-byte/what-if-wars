@@ -94,7 +94,11 @@ export function liftStep(o, dt) {
     return true;
   }
   if (!(o.lifted > 0)) {
-    if (o.liftRot) { o.liftRotPrev = o.liftRot; o.liftRot = Math.abs(o.liftRot) < 0.02 ? 0 : o.liftRot * Math.exp(-14 * dt); }
+    if (o.pinD) {   // 덮쳐져 등이 땅에 깔림 (검치호)
+      const on = o.pinT > o.world.clock && o.alive; o.pinKPrev = o.pinK; o.pinK = clamp(o.pinK + (on ? 11 : -7) * dt, 0, 1);
+      o.liftRotPrev = o.liftRot; o.liftRot = o.pinD * LIE * o.pinK * (2 - o.pinK);
+      if (!o.pinK) { o.pinD = 0; o.liftRot = 0; }
+    } else if (o.liftRot) { o.liftRotPrev = o.liftRot; o.liftRot = Math.abs(o.liftRot) < 0.02 ? 0 : o.liftRot * Math.exp(-14 * dt); }
     return false;
   }
   // 떨어지는 중
@@ -151,12 +155,24 @@ function land(o) {
 }
 const NEAR = [];
 
+// 덮쳐 넘어뜨림 (검치호): sec초 동안 d(좌우) 쪽으로 머리를 두고 누워 있게. 매 프레임 다시 불러도 됨
+export function pinDown(o, d, sec) {
+  if (!o.pinD) { o.pinK = o.pinKPrev = 0; o.liftRot = o.pinD = d; o.liftRot *= 0.01; o.facing = -d; }
+  o.pinT = o.world.clock + sec;
+}
+// 누운 채 죽음: 다시 서서 넘어지지 않게 쓰러진 자세로 이어 줌
+export function pinDead(o) {
+  if (!o.pinD || o.deathA === undefined) return;
+  const H = o.H || o.def.height, sx = o.facing * 0.42 * H; o.deathA = 1.4; o.deathV = 1; o.landed = true; o.x += sx; o.prevX = o.x; moveFeet(o, sx, 0);
+  o.pinD = o.pinK = 0; o.liftRot = o.liftRotPrev = 0;
+}
+
 // 그릴 때: 뜬 높이·기울기만큼 옮겨서 fn을 부름
 export function drawLifted(ctx, o, a, fn) {
-  const up = lerp(o.liftPrev || 0, o.lifted || 0, a), rot = lerp(o.liftRotPrev || 0, o.liftRot || 0, a);
+  const up = lerp(o.liftPrev || 0, o.lifted || 0, a) - (o.pinD ? 0.24 * (o.H || o.def.height) * lerp(o.pinKPrev, o.pinK, a) : 0), rot = lerp(o.liftRotPrev || 0, o.liftRot || 0, a);
   if (!up && !rot) { fn(); return; }
   const x = lerp(o.prevX, o.x, a), y = lerp(o.prevY, o.y, a), py = y - (o.heldBy ? gripH(o) : 0.42 * (o.H || o.def.height));   // 매달렸을 땐 잡힌 곳, 떨어질 땐 몸 가운데를 축으로
   ctx.save(); ctx.translate(0, -up); ctx.translate(x, py); ctx.rotate(rot); ctx.translate(-x, -py);
   fn(); ctx.restore();
 }
-export function clearLift(o) { o.fling = null; if (o.heldBy || o.lifted > 0) o.alt = 0; o.heldBy = null; o.lifted = o.liftPrev = 0; o.liftRot = o.liftRotPrev = 0; if (o.holding) o.holding = null; }
+export function clearLift(o) { o.fling = null; if (o.heldBy || o.lifted > 0) o.alt = 0; o.heldBy = null; o.lifted = o.liftPrev = 0; o.liftRot = o.liftRotPrev = 0; o.pinD = o.pinK = 0; if (o.holding) o.holding = null; }

@@ -488,6 +488,37 @@ export const DEFS = {
     iconScale: 0.46,
     colors: { body: '#b5653a', far: '#874a2c', plate: 'rgba(66,20,10,.36)', belly: '#ecd3a4', jaw: '#d9b080', brow: '#8a4a2c', spike: '#4a2620', claw: '#ece0bf', tooth: '#fbf6e8', mouth: '#7d2430', tongue: '#d9707a', eye: '#ffd83d' },
   },
+  saber: {
+    fireResist: 0.8,
+    name: '검치호',
+    height: 46,          // 기준 길이 H = 어깨 높이. 머리까지 약 1.15H, 몸길이 약 1.6H
+    hp: 180,
+    ring: 0.62,
+    mass: 1.8,           // 독수리·티라노가 못 듦
+    radius: 0.42,        // ×H
+    speed: 92,           // px/s 걷기
+    runSpeed: 215,       // 전력 질주
+    prowlSpeed: 118,     // 큰 적 둘레를 돌 때
+    accel: 900,
+    decel: 1000,
+    lunge: 190,          // px/s, 할퀴기 전에 파고드는 속도
+    cooldown: 0.06,
+    rest: 0.34,          // 물거나 덮친 뒤 쉬는 시간
+    knock: 240,          // 내리꽂는 독수리를 쳐 낼 때
+    stunMax: 0.5,
+    exposed: 1.35,       // 매달려 있는 동안 받는 피해 배수
+    fallDamage: 7,       // 내던져질 때
+    stalk: { from: 6.5, speed: 150 },   // ×H, 이만큼 가까워지면 배를 깔고 다가감
+    // 시각은 units/saberPose.js의 CLIP과 맞춤. hit = 맞는 순간, end = 끝 (초)
+    spring: { max: 3.4, leapAt: 0.3, land: 0.76, end: 0.9, cooldown: 2.6 },   // 큰 적의 등에 뛰어오름 (max ×H 거리부터)
+    fang: { hit: 0.42, end: 0.86, damage: 11, pct: 0.055 },                   // 매달려 송곳니: damage + 상대 최대 체력의 pct
+    pounce: { leapAt: 0.2, hit: 0.5, stab: 0.77, end: 1.08, min: 1.3, max: 3.3, mass: 1.6, damage: 28, stun: 0.7, fang: 46, cooldown: 3 },
+    claw: { hit: 0.2, end: 0.34, damage: 22, knock: 90, stun: 0.18, targets: 2 },
+    bite: { hit: 0.32, end: 0.6, damage: 38, knock: 160, stun: 0.4 },
+    hop: { chance: 0.45, dist: 1.7, time: 0.3, end: 0.44, cooldown: 1.6 },    // 큰 적의 공격을 보고 펄쩍 피함
+    iconScale: 0.62,
+    colors: { tooth: '#fbf4e2', toothD: '#cdbf9f', claw: '#efe6cf', mouth: '#7d2430', tongue: '#d9707a', nose: '#5a2f2c', body: '#9c6637', far: '#643f23', back: '#6f4425', belly: '#d3b483', muzzle: '#dcc398', mark: '#3a2114', earIn: '#4a2c1b', eye: '#ffcf33', line: '#4f311b' },
+  },
   soulmage: {
     soul: 0,
     fireResist: 0.4,

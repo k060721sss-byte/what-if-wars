@@ -13,9 +13,9 @@ const YK = 1.4;                      // 위아래 거리 보정
 const MAX_SLOPE = 0.85;              // 불을 비스듬히 뿜을 수 있는 최대 기울기
 
 // 처리할 가치: 드래곤에게 주는 피해와 잡기 쉬운 정도를 함께 본 값 (솔져 2 기준)
-const WORTH = { soldier: 2, grenadier: 2.6, ballista: 8, soulmage: 4, ape: 5, rhino: 5, viking: 3, dog: 1.2, tanker: 0.8, chicken: 0.25, eagle: 2, dragon: 8, trex: 7 };
+const WORTH = { soldier: 2, grenadier: 2.6, ballista: 8, soulmage: 4, ape: 5, rhino: 5, viking: 3, dog: 1.2, tanker: 0.8, chicken: 0.25, eagle: 2, dragon: 8, trex: 7, saber: 4 };
 // 코앞에 있을 때의 위험 (근접 피해). 둘러싸였는지·어디에 내려앉을지 볼 때 씀
-const DANGER = { ape: 5, rhino: 4.5, viking: 3, dog: 1.5, dragon: 5, tanker: 0.7, chicken: 0.2, eagle: 0.8, trex: 5 };
+const DANGER = { ape: 5, rhino: 4.5, viking: 3, dog: 1.5, dragon: 5, tanker: 0.7, chicken: 0.2, eagle: 0.8, trex: 5, saber: 5 };
 export const danger = (o) => (o.airborne || o.burnT > 0 && o.fleeing ? 0 : DANGER[o.type] ?? 0.3);
 
 // 붙은 불만으로도 곧 쓰러질 적 → 더 건드릴 필요 없음
@@ -42,7 +42,7 @@ export function scan(u) {
   B.list.length = B.v.length = B.m.length = 0; B.cells.clear();
   const cs = 2.2 * u.H;
   for (const o of u.world.units) {
-    if (o === u || !o.alive || !isFoe(u, o)) continue;
+    if (o === u || !o.alive || o.mount === u || !isFoe(u, o)) continue;
     const v = worth(u, o);
     // 날아가서 칠 가치(m): 내게 달려드는 근접 적은 가만있어도 오니 낮게 → 멀리서 쏘는 적·달아난 다친 적이 먼저
     const m = !shooter(o) && o.target === u && !o.fleeing && gap(u, o) < 9 * u.H ? v * 0.28 : v;
