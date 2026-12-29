@@ -38,3 +38,4 @@ export const MG = {
     // 눈으로 덮고 → (마녀가 사라지는 순간) 사라졌다
     const v = sm((t - 12.05) / .3); if (t > 9.2 && v < 1) { c.save(); c.translate(0, -700 * v); two(c, t - 9.3, '눈으로 덮고', '사라졌다', '#fff', { s1: 118, s2: 190, y: 330, g: 165, d: 1.72 }); c.restore(); } },
 };
+export const G = { txt, frost, pop, YEL, ICE, RED };

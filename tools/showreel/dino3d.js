@@ -40,9 +40,9 @@ const bits = []; for (let i = 0; i < 70; i++) { const m = new THREE.Mesh(new THR
 const A = new THREE.Vector3(13, 33.2, -72), B = new THREE.Vector3(0, -1.12, -12), V = B.clone().sub(A).normalize(), at = new THREE.Vector3();
 body.lookAt(V); body.scale.setScalar(R); u.dir.value.copy(V);
 export const place = (k) => { at.lerpVectors(A, B, k); const p = at.clone().project(cam); return { x: (p.x + 1) / 2 * W, y: (1 - p.y) / 2 * H, r: R / -at.z / Math.tan(25 * Math.PI / 180) * H / 2 }; };
-export const draw = (ctx, k, t) => {
+export const draw = (ctx, k, t, glow = 1) => {
   cam.updateMatrixWorld(); const p = place(k); body.position.copy(at); u.t.value = t; spin.rotation.set(t * 1.5, t * 1.05, t * .5);
   for (const m of bits) { const d = m.userData, q = (d.p + t * d.s) % 1, r = d.r * (1 + q * .8); m.position.set(Math.cos(d.a + q) * r, Math.sin(d.a + q) * r, 1 - q * 20); m.rotation.set(t * 7 + d.a, t * 5, 0); m.scale.setScalar(1 - q); }
   gl.render(scene, cam);
-  const g = ctx.createRadialGradient(p.x, p.y, p.r * .6, p.x, p.y, p.r * 5 + 60); g.addColorStop(0, 'rgba(255,196,96,.8)'); g.addColorStop(.35, 'rgba(255,140,50,.35)'); g.addColorStop(1, 'rgba(255,110,30,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.drawImage(cv, 0, 0);
+  const g = ctx.createRadialGradient(p.x, p.y, p.r * .6, p.x, p.y, p.r * 5 + 60); g.addColorStop(0, 'rgba(255,196,96,.8)'); g.addColorStop(.35, 'rgba(255,140,50,.35)'); g.addColorStop(1, 'rgba(255,110,30,0)'); ctx.fillStyle = g; ctx.globalAlpha *= glow; ctx.fillRect(0, 0, W, H); ctx.globalAlpha /= glow; ctx.drawImage(cv, 0, 0);
 };

@@ -4,7 +4,7 @@ import { STAND } from '../../src/units/trexArt.js';
 import * as FX from '../../src/fx/effects.js';
 import { mist, chips, frostRing } from '../../src/fx/frost.js';
 import { log } from './sfxrec.js';
-import { MG } from './dino-mg.js';
+import { MG, G } from './dino-mg.js';
 import * as M3 from './dino3d.js';
 const cl = (k) => Math.max(0, Math.min(1, k)), lerp = (a, b, k) => a + (b - a) * cl(k), sm = (k) => { k = cl(k); return k * k * (3 - 2 * k); }, out = (k) => 1 - (1 - cl(k)) ** 3;
 const TAU = Math.PI * 2, at = (o) => ({ ...STAND, ...o }), say = (name, gain = 1) => log.push({ t: globalThis.__vt || 0, name, gain, x: 1500 });
@@ -147,3 +147,21 @@ export const SCENES = [
       tint(ctx, W, H, .62 * (1 - sm((t - 3.1) / 1.3)), '#d9905f'); tint(ctx, W, H, .5 * sm((t - 3.6) / 2.5) -   .3 * sm((t - SNOW - .6) / 1.2), '#b9d8ea'); blizzard(ctx, W, H, t, sm((t - 4) / 2.6) + 4.6 * sm((t - SNOW) / .8) * (1 - sm((t - 11) / 1)) - .55 * sm((t - 11.3) / 1)); white(ctx, W, H, .34 * sm((t - SNOW - .2) / 1) * (1 - sm((t - 11) / .9)), '#f4fbff'); if (t > SNOW) white(ctx, W, H, .5 * Math.exp(-(t - SNOW) * 9), '#e6f8ff');
       white(ctx, W, H, 1 - t / .35); } },
 ].map((s) => ({ ...s, reel: 'dino', over(ctx, t, W, H, x) { s.over?.(ctx, t, W, H, x); ctx.setTransform(1, 0, 0, 1, 0, 0); MG[s.id]?.(ctx, t, W, H, x); s.top?.(ctx, t, W, H, x); } }));
+
+// ── 릴스 커버 (글자는 프로필 격자 3:4 안쪽 y 240~1680에만) ──
+const cover = (id, setup, cam, over) => ({ id, dur: 1, reel: 'dino', setup, cam: () => cam, over(ctx, t, W, H, x) { over(ctx, W, H, x); ctx.setTransform(1, 0, 0, 1, 0, 0); } });
+SCENES.push(
+  // A: 하늘을 보고 겁먹은 티라노 + 3D 운석
+  cover('coverA', (w) => ({ u: rex(w, 1448, 1545, 1, [[0, 'up', 60, { a: .12, ...FEAR }]]) }), { x: 1543, y: 1386, z: 6.5 }, (ctx, W, H, { o, c }) => {
+    tint(ctx, W, H, .55, '#d0602f'); const g = ctx.createRadialGradient(900, 720, 60, 900, 720, 1100); g.addColorStop(0, 'rgba(255,190,90,.35)'); g.addColorStop(1, 'rgba(255,120,40,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    sweat(ctx, o.u, c, W, H, .55); ctx.save(); const p = M3.place(.84); ctx.translate(925, 775); ctx.scale(1.75, 1.75); ctx.translate(-p.x, -p.y); M3.draw(ctx, .84, 1.3, .3); ctx.restore();
+    G.txt(ctx, '범인은', 540, 385, 150, '#fff', { r: -.03 }); G.txt(ctx, '운석이 아니다', 540, 560, 172, G.YEL, { r: -.03 }); }),
+  // B: 꽁꽁 언 티라노 얼굴
+  cover('coverB', (w) => { const u = rex(w, 1440, 1562, 1, [[0, 'gape', 60, { a: .12, ...FEAR }]]); u.update(1 / 60); Object.assign(u, { hp: 0, chill: 1, iced: 99, ghosted: true }); spikes(w, 1405, 1560, 1.25, 'ground', 4); spikes(w, 1590, 1572, 1.05, 'ground', 9); spikes(w, 1500, 1602, .62, 'top', 6); spikes(w, 1412, 1608, .5, 'top', 13); spikes(w, 1590, 1606, .5, 'top', 17); return { u }; }, { x: 1528, y: 1444, z: 6.9 }, (ctx, W, H) => {
+    tint(ctx, W, H, .75, '#a9d6f0'); blizzard(ctx, W, H, 1.7, .5); G.frost(ctx, W, H, .62);
+    G.txt(ctx, '공룡이 멸종한', 540, 385, 136, '#fff'); G.txt(ctx, '진짜 이유', 540, 555, 210, G.YEL, { r: -.03 }); }),
+  // C: 눈밭에 꼬리만 남은 티라노와 카메라를 보는 매머드
+  cover('coverC', (w) => { const m = w.spawn('mammoth', 1462, 1590, 0); Object.assign(m, { choose: () => false, called: true, think() { m.target = null; m.retarget = 9; } }); const mu = m.update.bind(m); m.update = (dt) => { m.vx = m.vy = 0; mu(dt); m.x = m.prevX = 1462; m.y = m.prevY = 1590; m.view.set(1.12); m.P.yaw = 12; m.P.head = 3; };
+    w.particles.spawn({ kind: 'custom', x: 0, y: 0, z: 0, size: 1, maxLife: 1e9, layer: 'ground', drawFn: (g) => { g.fillStyle = '#eef7fb'; g.fillRect(0, 0, 3000, 3000); for (const [x, y, a, b] of [[1400, 1420, 90, 20], [1610, 1400, 100, 22], [1590, 1508, 80, 22], [1390, 1690, 80, 20]]) mound(g, x, y, a, b); g.save(); g.translate(1578, 1492); g.scale(1.35, 1.35); tailTip(g, 0, 0, .3, 1); g.restore(); } }); return { m }; }, { x: 1510, y: 1500, z: 5 }, (ctx, W, H) => {
+    tint(ctx, W, H, .25, '#b9d8ea'); blizzard(ctx, W, H, 2.3, .4); G.txt(ctx, '공룡', 540, 385, 170, '#fff'); G.txt(ctx, '어디 갔어?', 540, 565, 200, G.YEL, { r: -.03 }); }),
+);
