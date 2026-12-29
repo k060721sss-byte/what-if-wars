@@ -5,6 +5,7 @@ export const DIR = [['오른쪽', 0], ['아래 45', 45], ['아래 90', 90], ['�
 const at = (deg, r) => [Math.cos(deg * Math.PI / 180) * r, Math.sin(deg * Math.PI / 180) * r];
 const noFire = (u) => { u.fireCD = 99; u.flyCD = 99; };
 const dirs = (pre, r, when, o = {}) => DIR.map(([n, a]) => ({ n: `${pre} ${n}`, at: at(a, r), when, ...o }));
+const souls = (u) => { u.cooldown = 99; for (const t of ['soldier', 'viking', 'dog', 'soldier', 'tanker', 'chicken']) u.takeSoul(t); };
 const kill = (dir) => (u) => { if (u.alive) u.takeHit(9999, dir, 0, 200); };
 // 골렘: 정해 둔 공격 중 어느 순간
 const gm = (atk, state, t) => (u) => u.atk === atk && u.state === state && u.stateTime >= t;
@@ -101,11 +102,12 @@ export const SHEETS = {
     ...dirs('걷기', 330, (u) => u.state === 'move' && u.stateTime > .6, { init: noFire }),
     { n: '쓰러짐', cx: .5, fx: 1, init: kill(1), when: (u) => u.stateTime > 1.6 },
   ] },
-  soulmage: { w: 120, h: 125, cols: 7, cells: [
+  soulmage: { w: 130, h: 165, cols: 7, cells: [
     { n: '대기', when: after(60), fx: 1 }, { n: '이동', at: [1500, 0], when: after(90) }, { n: '물러남', at: [200, 0], when: after(50) },
-    { n: '영혼 흡수', at: [350, 0], init: (u) => { u.cooldown = 99; }, tick: (u) => { u.absorbT = 0.3; }, when: after(60) }, { n: '모으기', at: [350, 0], init: (u) => { u.cooldown = 99; u.bank.push('dog'); }, when: (u) => u.act === 'raise' && u.state === 'windup' && u.stateTime > .45 }, { n: '되살리기', at: [350, 0], init: (u) => { u.cooldown = 99; u.bank.push('dog'); }, when: (u) => u.act === 'raise' && u.state === 'recover' && u.stateTime > .05 },
+    { n: '영혼 흡수', at: [350, 0], init: (u) => { u.cooldown = 99; }, tick: (u) => { u.absorbT = 0.3; }, when: after(60) }, { n: '영혼 모음', at: [350, 0], init: souls, when: after(40), fx: 1 },
+    ...[['의식 웅크림', .22], ['의식 떠오름', .9], ['영혼 내리꽂기', 1.22]].map(([n, t]) => ({ n, at: [350, 0], init: souls, when: (u) => u.act === 'raise' && u.state === 'windup' && u.stateTime > t, fx: 1 })), { n: '땅 찍기', at: [350, 0], init: souls, when: (u) => u.act === 'raise' && u.state === 'recover' && u.stateTime > .02, fx: 1 },
     { n: '기절', at: [300, 0], init: (u) => u.stun(3), when: after(40), fx: 1 },
-    ...dirs('대기', 400, after(70), { init: (u) => { u.cooldown = 99; } }), ...dirs('되살리기', 350, (u) => u.act === 'raise' && u.state === 'recover' && u.stateTime > .05, { init: (u) => { u.cooldown = 99; u.bank.push('dog'); } }), ...dirs('이동', 1500, after(90)),
+    ...dirs('대기', 400, after(70), { init: (u) => { u.cooldown = 99; } }), ...dirs('떠오름', 350, (u) => u.act === 'raise' && u.state === 'windup' && u.stateTime > .9, { init: souls }), ...dirs('땅 찍기', 350, (u) => u.act === 'raise' && u.state === 'recover' && u.stateTime > .02, { init: souls }), ...dirs('이동', 1500, after(90)),
     { n: '혼불 준비', at: [350, 0], when: st('windup', .35) }, { n: '혼불 쏨', at: [350, 0], when: st('strike', .08) },
     { n: '도망', at: [40, 0], foe: 'ape', init: (u) => { u.brave = false; u.neverFlee = false; u.fear = 100; }, when: after(35) },
     { n: '쓰러지는 중', fx: 1, init: kill(1), when: (u) => u.stateTime > .28 }, { n: '쓰러짐', fx: 1, init: kill(1), when: (u) => u.stateTime > 1.6 },

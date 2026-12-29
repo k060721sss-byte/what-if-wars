@@ -194,3 +194,14 @@ export function spiritBurst(P, x, y, H, n = 6, power = 1) {
 export function soulSpark(P, x, y, z, s) {
   for (let i = 0; i < 4; i++) P.spawn({ kind: 'custom', drawFn: drawMote, x, y: y + 0.02, z, vx: R(-60, 60), vy: R(-10, 10), vz: R(-30, 70), drag: 3, size: R(0.3, 0.6) * s, maxLife: R(0.25, 0.5) });
 }
+// 의식의 충격파: 바닥을 훑고 지나가는 빛 고리
+function drawWave(ctx, p, x, y, t) {
+  const e = 1 - (1 - t) ** 3, r = p.size * (0.15 + 0.85 * e), k = (1 - t) ** 1.3;
+  ctx.globalAlpha = 1; glow(ctx, x, y, r * 1.15, 0.55 * k, SOUL, r * 0.46);
+  for (const [w, a] of [[0.2, 0.22], [0.1, 0.4], [0.035, 0.9]]) {
+    ctx.globalAlpha = a * k; ctx.strokeStyle = `rgb(${SOUL})`; ctx.lineWidth = w * p.size * (1 - 0.5 * t);
+    ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.4, 0, 0, TAU); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+export function soulWave(P, x, y, r) { P.spawn({ kind: 'custom', drawFn: drawWave, x, y, size: r, maxLife: 0.6, layer: 'ground' }); }

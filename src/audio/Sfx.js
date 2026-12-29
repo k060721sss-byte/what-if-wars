@@ -380,6 +380,10 @@ export function soulRaise(x) {
   tone(d, { f0: 185, f1: 247, dur: 0.75, gain: 0.12, a: 0.34 });
   noise(d, { f0: 200, f1: 700, ftype: 'bandpass', q: 1.5, dur: 0.75, gain: 0.35, a: 0.35 });
 }
+export function soulSlam(x) {   // 의식 끝에 지팡이로 땅을 찍음 (고릴라 발 딛는 녹음을 같이 씀)
+  if (!gate('soulslam', 2, 0.2)) return;
+  sample('ape_step', x, 1.3);
+}
 export function soulBolt(x) {
   if (!gate('soulbolt', 2, 0.1)) return;
   if (sample('soul_bolt', x)) return;
