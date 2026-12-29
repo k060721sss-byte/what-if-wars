@@ -511,7 +511,7 @@ export const DEFS = {
     stalk: { from: 6.5, speed: 150 },   // ×H, 이만큼 가까워지면 배를 깔고 다가감
     // 시각은 units/saberPose.js의 CLIP과 맞춤. hit = 맞는 순간, end = 끝 (초)
     spring: { max: 3.4, leapAt: 0.3, land: 0.76, end: 0.9, cooldown: 2.6 },   // 큰 적의 등에 뛰어오름 (max ×H 거리부터)
-    fang: { hit: 0.42, end: 0.86, damage: 11, pct: 0.055 },                   // 매달려 송곳니: damage + 상대 최대 체력의 pct
+    fang: { hit: 0.42, end: 0.86, damage: 13, pct: 0.043 },                   // 매달려 송곳니: damage + 상대 최대 체력의 pct
     pounce: { leapAt: 0.2, hit: 0.5, stab: 0.77, end: 1.08, min: 1.3, max: 3.3, mass: 1.6, damage: 28, stun: 0.7, fang: 46, cooldown: 3 },
     claw: { hit: 0.2, end: 0.34, damage: 22, knock: 90, stun: 0.18, targets: 2 },
     bite: { hit: 0.32, end: 0.6, damage: 38, knock: 160, stun: 0.4 },

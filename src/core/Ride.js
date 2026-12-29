@@ -12,8 +12,8 @@ import * as FX from '../fx/effects.js';
 const SEAT = {
   ape: { x: -0.1, z: 0.6, a: 28, max: 1, shake: 0.42 },
   rhino: { x: 0.0, z: 1.0, a: 6, max: 1, shake: 0.28 },
-  trex: { x: 0.24, z: 1.0, a: 16, gap: 0.62, max: 2, shake: 0.27, deg: true },
-  mammoth: { x: 0.02, z: 1.12, a: 8, gap: 0.55, max: 2, shake: 0.25, deg: true },
+  trex: { x: 0.24, z: 1.0, a: 16, gap: 0.62, max: 2, shake: 0.33, deg: true },
+  mammoth: { x: 0.02, z: 1.12, a: 8, gap: 0.55, max: 2, shake: 0.3, deg: true },
   dragon: { x: 0.1, z: 0.98, a: 8, gap: 0.8, max: 2, shake: 0.3 },
   golem: { x: -0.2, z: 0.62, a: 48, gap: -0.1, max: 2, shake: 0.4 },
 };

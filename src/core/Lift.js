@@ -24,7 +24,7 @@ export function canLift(o) {
 
 export function hold(by, o) {
   if (o.manned) o.leave();
-  o.fling = null;
+  o.fling = null; o.pinD = o.pinK = 0;
   o.heldBy = by; o.lifted = o.liftPrev = 0; o.liftRot = o.liftRotPrev = 0; o.liftT = 0; o.liftV = 0;
   o.setState('hit'); o.stunDur = 0; o.target = null; o.fleeing = false; o.engaged = false; o.fly = null; o.freeze = 0;
   o.kx = o.ky = 0;

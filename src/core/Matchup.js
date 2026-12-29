@@ -6,6 +6,7 @@ export const MATCHUP = {
   grenadier: { ape: 0.7, rhino: 0.7, dragon: 0.9, trex: 0.8 },   // 수류탄 → 덩치 큰 유닛에겐 덜 아픔 (뭉친 무리를 잡는 유닛)
   eagle: { rhino: 0.85, dragon: 1.2 },   // 독수리 발톱 → 코뿔소 가죽엔 얕게, 방패병은 방패를 낚아챔 (나머지 유닛은 낚아챔: core/Lift.js)
   trex: { dragon: 0.6 },   // 티라노 이빨 → 드래곤 비늘은 잘 안 뚫림 (코스트가 두 배인 드래곤을 혼자 이기지 못하게)
+  saber: { rhino: 1.15 },   // 검치호 송곳니 → 코뿔소 (같은 코스트에서 반반)
   rhino: { ape: 1.6 },   // 코뿔소 → 고릴라 (고릴라 2마리와 5:5)
 };
 export const matchup = (atk, tgt) => (MATCHUP[atk] && MATCHUP[atk][tgt]) || 1;

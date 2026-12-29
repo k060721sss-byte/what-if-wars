@@ -134,7 +134,7 @@ export class World {
     this.units = this.units.filter((u) => !u.wraith).map((u) => {
       const team = on ? (u.x < this.midX ? 0 : 1) : null;
       if (team == null || !u.alive || u.facing === (team === 0 ? 1 : -1)) { u.team = team; this.faceTeam(u); return u; }
-      Unit.nextFacing = team === 0 ? 1 : -1;
+      Unit.nextFacing = team === 0 ? 1 : -1; u.remove = true;   // 새로 만든 유닛으로 바뀜 (옛 유닛을 노리던 검치호가 올라타지 않게)
       const n = new TYPES[u.type](this, u.x, u.y);
       Unit.nextFacing = 0;
       n.team = team; this.faceTeam(n);

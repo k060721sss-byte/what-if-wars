@@ -58,7 +58,7 @@ export class Saber extends Unit {
     this.cooldown -= dt; this.springCD -= dt; this.pounceCD -= dt; this.hopCD -= dt; this.retarget -= dt;
     if (this.mount) { this.cling(dt); return; }
     if (!this.atk && (this.retarget <= 0 || (this.target && !this.target.alive))) this.think();
-    const d = this.def, t = this.target && this.target.alive ? this.target : null; let acc = d.accel;
+    const d = this.def, t = this.target && this.target.alive && !this.target.remove ? this.target : null; let acc = d.accel;
     GO.x = 0; GO.y = 0;
     if (this.atk) {
       this.at += dt; acc = d.decel * 1.6; this.advance(dt, t);
@@ -370,8 +370,8 @@ export class Saber extends Unit {
     this.target = e; this.start('claw'); this.at = clamp(this.def.claw.hit - eta + 0.06, 0, 0.15); this.sky = e; return true;
   }
   settle() { this.atk = null; this.jump = null; this.prey = null; this.alt = this.altPrev = 0; this.tilt = this.tiltPrev = 0; if (this.alive) this.setState('idle'); }   // 팀 전환: 땅에 내려놓음
+  die(dx, k) { if (this.mount) dismount(this); super.die(dx, k); }   // 악령은 onDie가 안 불림
   onDie() {
-    if (this.mount) dismount(this);
     if (this.atk) Object.assign(this.pose.v, this.raw);
     this.atk = null; this.jump = null; this.prey = null; this.flash = 3; this.target = null; this.dropV = 0;
   }
