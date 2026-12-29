@@ -117,7 +117,7 @@ export function aimTrunk(P, ang, len) {
   P.tl = clamp(len / (Math.hypot(x, y) * 0.098), 0.55, 1.35);
 }
 // 화면에 그려지는 코 (고개 돌림 yaw 반영). 점 = [화면 x, 화면 y]
-const HD = { headDepth: 0.42, headBack: 0.85, squash: 0.1 }, yawK = (P) => Math.sin(P.yaw * RAD) * 0.62;
+const HD = { headDepth: 0.42, headBack: 0.6, squash: 0.1, squashBack: 0.34 }, yawK = (P) => Math.sin(P.yaw * RAD) * 0.62;
 const onScreen = (P, v, H, R) => { const f = quadProj(v, H, R.tb, (x, y) => [x, y], NECK, HD).head, yk = yawK(P); return ([x, y, s]) => { const d = x / H - NECK[0]; return f(x - Math.abs(yk) * 0.22 * d * H, y, s + d * yk); }; };
 // 붙잡은 유닛이 매달릴 곳: 몸 기준 앞 x·옆 s (px)와 화면 세로 위치 py
 export function trunkTip(P, v, H) {
@@ -223,7 +223,6 @@ export function drawMammoth(ctx, P, v, H, c, L, opt = {}) {
     const both = lat > 0.35;
     if (back) {
       drawTusk(-v.f); drawTusk(v.f); merged(ctx, [trunk], lw); trunkRings(); mouth();
-      if (both) merged(ctx, [ear(-v.f)], lw * 0.8);
       merged(ctx, [beard, ...head], lw); crown(); merged(ctx, [ear(v.f)], lw * 0.8);
       return;
     }
