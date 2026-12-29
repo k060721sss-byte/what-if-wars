@@ -15,6 +15,7 @@ import { Dog } from '../units/Dog.js';
 import { Chicken, CHICK_MANY, drawChickShadows, drawChickRings } from '../units/Chicken.js';
 import { Soulmage } from '../units/Soulmage.js';
 import { Eagle } from '../units/Eagle.js';
+import { Mammoth } from '../units/Mammoth.js';
 import { Unit } from '../units/Unit.js';
 import { Bullets } from './Bullets.js';
 import { Bolts } from './Bolts.js';
@@ -34,7 +35,7 @@ export const TEAMS = [
 
 const NONE = [];
 const byId = (a, b) => a.id - b.id;
-const TYPES = { ape: Ape, dummy: Dummy, soldier: Soldier, tanker: Tanker, viking: Viking, rhino: Rhino, dog: Dog, chicken: Chicken, dragon: Dragon, ballista: Ballista, grenadier: Grenadier, soulmage: Soulmage, eagle: Eagle };
+const TYPES = { ape: Ape, dummy: Dummy, soldier: Soldier, tanker: Tanker, viking: Viking, rhino: Rhino, dog: Dog, chicken: Chicken, dragon: Dragon, ballista: Ballista, grenadier: Grenadier, soulmage: Soulmage, eagle: Eagle, mammoth: Mammoth };
 
 // 겹친 두 유닛을 질량에 따라 밀어냄 (World.resolveOverlap)
 function pushApart(u, o) {
@@ -277,6 +278,12 @@ export class World {
     ctx.restore();
   }
 
+  drawUnit(ctx, u, a) {
+    if (u.lifted > 0 || u.liftRot) drawLifted(ctx, u, a, () => (u.wraith ? drawWraith(ctx, u) : u.draw(ctx, a)));
+    else if (u.wraith) { const up = u.drawAlt ? u.drawAlt(a) : 0; if (up) { ctx.save(); ctx.translate(0, -up); } drawWraith(ctx, u); if (up) ctx.restore(); }
+    else u.draw(ctx, a);
+  }
+
   render(ctx, a, debug) {
     ctx.save();
     ctx.translate(this.camera.ox, this.camera.oy);
@@ -292,11 +299,7 @@ export class World {
     const s = this.sorted; s.length = 0;
     for (const u of this.units) { s.push(u); if (u.looseCart) s.push(u.looseCart); }   // 두고 내린 석궁은 제 위치 순서로 그림
     s.sort((p, q) => p.y - q.y);
-    for (const u of s) {
-      if (u.lifted > 0 || u.liftRot) drawLifted(ctx, u, a, () => (u.wraith ? drawWraith(ctx, u) : u.draw(ctx, a)));
-      else if (u.wraith) { const up = u.drawAlt ? u.drawAlt(a) : 0; if (up) { ctx.save(); ctx.translate(0, -up); } drawWraith(ctx, u); if (up) ctx.restore(); }
-      else u.draw(ctx, a);
-    }
+    for (const u of s) if (!(u.heldBy && u.heldBy.def.jaws)) this.drawUnit(ctx, u, a);   // 매머드가 감은 유닛은 매머드가 코에 그림
     if (debug) for (const u of this.units) u.drawDebug(ctx);
     this.bullets.draw(ctx);
     this.bolts.draw(ctx);

@@ -90,6 +90,7 @@ createPalette(document.getElementById('palette'), [
   { label: tr('사람'), items: [{ id: 'soldier', label: tr('솔져'), icon: unitIcon('soldier', 40) }, { id: 'tanker', label: tr('방패병'), icon: unitIcon('tanker', 40) }, { id: 'grenadier', label: tr('수류탄병'), icon: unitIcon('grenadier', 40) }, { id: 'viking', label: tr('바이킹'), icon: unitIcon('viking', 40) }, { id: 'ballista', label: tr('대형 석궁병'), icon: unitIcon('ballista', 40) }] },
   { label: tr('동물'), items: [{ id: 'ape', label: tr('고릴라'), icon: unitIcon('ape', 40) }, { id: 'rhino', label: tr('코뿔소'), icon: unitIcon('rhino', 40) }, { id: 'dog', label: tr('들개'), icon: unitIcon('dog', 40) }, { id: 'chicken', label: tr('닭'), icon: unitIcon('chicken', 40) }, { id: 'eagle', label: tr('독수리'), icon: unitIcon('eagle', 40) }] },
   { label: tr('신화'), items: [{ id: 'dragon', label: tr('드래곤'), icon: unitIcon('dragon', 40) }, { id: 'soulmage', label: tr('영혼 주술사'), icon: unitIcon('soulmage', 40) }] },
+  { label: tr('고대'), items: [{ id: 'mammoth', label: tr('매머드'), icon: unitIcon('mammoth', 40) }] },
   ...(DEV ? [{ label: tr('도구'), items: [{ id: 'dummy', label: tr('허수아비') }, { id: 'hit', label: tr('때리기') }] }] : []),
 ], (id) => { tool = id; prevTool = id; setErase(false); });
 
@@ -134,7 +135,7 @@ dbg.innerHTML = `
   <label>스프링 f <span id="v-f"></span><input type="range" id="o-f" min="0.5" max="6" step="0.1"></label>
   <label>스프링 z <span id="v-z"></span><input type="range" id="o-z" min="0.1" max="1.5" step="0.05"></label>
   <label>팔꿈치 한계 <span id="v-e"></span><input type="range" id="o-e" min="5" max="120" step="5"></label>
-  <div class="row"><button id="b-1">1:3 테스트</button><button id="b-s">고릴라 vs 솔져</button><button id="b-20">20 vs 20</button><button id="b-100">100마리</button><button id="b-t">탱커 vs 솔져</button><button id="b-ta">탱커 vs 고릴라</button><button id="b-v">바이킹 vs 솔져</button><button id="b-vt">바이킹 vs 탱커</button><button id="b-va">바이킹 vs 고릴라</button><button id="b-r">코뿔소 vs 솔져</button><button id="b-rt">코뿔소 vs 탱커</button><button id="b-ra">코뿔소 vs 고릴라</button><button id="b-d">드래곤 vs 솔져</button><button id="b-da">드래곤 vs 고릴라</button><button id="b-clr">지우기</button></div>`;
+  <div class="row"><button id="b-1">1:3 테스트</button><button id="b-s">고릴라 vs 솔져</button><button id="b-20">20 vs 20</button><button id="b-100">100마리</button><button id="b-t">탱커 vs 솔져</button><button id="b-ta">탱커 vs 고릴라</button><button id="b-v">바이킹 vs 솔져</button><button id="b-vt">바이킹 vs 탱커</button><button id="b-va">바이킹 vs 고릴라</button><button id="b-r">코뿔소 vs 솔져</button><button id="b-rt">코뿔소 vs 탱커</button><button id="b-ra">코뿔소 vs 고릴라</button><button id="b-d">드래곤 vs 솔져</button><button id="b-da">드래곤 vs 고릴라</button><button id="b-m">매머드 vs 솔져</button><button id="b-ma">매머드 vs 고릴라</button><button id="b-clr">지우기</button></div>`;
 const $ = (id) => document.getElementById(id);
 const sp = DEFS.ape.spring;
 $('o-f').value = sp.f; $('o-z').value = sp.z;
@@ -160,6 +161,8 @@ $('b-rt').onclick = () => sceneVs('rhino', 2, 'tanker', 4);
 $('b-ra').onclick = () => sceneVs('rhino', 1, 'ape', 2);
 $('b-d').onclick = () => sceneVs('dragon', 1, 'soldier', 14);
 $('b-da').onclick = () => sceneVs('dragon', 1, 'ape', 2);
+$('b-m').onclick = () => sceneVs('mammoth', 1, 'soldier', 16);
+$('b-ma').onclick = () => sceneVs('mammoth', 1, 'ape', 3);
 $('b-clr').onclick = () => world.clear();
 
 // 일시정지 / 속도 (스페이스바 = 일시정지 토글)

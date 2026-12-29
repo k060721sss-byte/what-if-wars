@@ -3,7 +3,7 @@ import { clamp, lerp } from '../anim/Ease.js';
 import * as FX from '../fx/effects.js';
 import * as SFX from '../audio/Sfx.js';
 
-// 낚아채여 하늘로 끌려간 유닛 (독수리, units/Eagle.js): 매달림 → 떨어짐 → 땅에 부딪힘.
+// 낚아채여 하늘로 끌려간 유닛 (독수리 units/Eagle.js, 매머드 코에 감긴 유닛 units/Mammoth.js): 매달림 → 떨어짐 → 땅에 부딪힘.
 //  u.heldBy = 붙잡은 유닛, u.lifted = 발이 땅에서 뜬 높이(px, u.alt도 같이 맞춰 총알이 제 높이로 날아옴), u.liftRot = 기울기
 const G = 950;                 // 떨어지는 가속도
 const FALL = 80;               // 제 높이(FULL)에서 떨어졌을 때 피해
@@ -13,7 +13,7 @@ const LIE = 1.42;              // 떨어지며 눕는 각도 (사람 유닛의 �
 const MAX_MASS = 1.5;          // 이보다 무거우면 못 듦
 
 // 발톱이 잡는 높이 (어깨·등)
-export const gripH = (o) => (o.type === 'chicken' ? 0.9 : o.type === 'dog' ? 0.95 : 0.8) * (o.H || o.def.height);
+export const gripH = (o) => (o.heldBy && o.heldBy.def.jaws ? o.heldBy.def.gripAt ?? 0.34 : o.type === 'chicken' ? 0.9 : o.type === 'dog' ? 0.95 : 0.8) * (o.H || o.def.height);
 export function canLift(o) {
   if (!o.alive || o.remove || o.heldBy || o.lifted > 0 || o.riseT > 0 || (o.alt || 0) > 14 || o.type === 'eagle') return false;
   if (o.manned) return !o.wraith;   // 대형 석궁병은 병사만 뽑아 감
@@ -23,7 +23,7 @@ export function canLift(o) {
 
 export function hold(by, o) {
   if (o.manned) o.leave();
-  o.heldBy = by; o.lifted = o.liftPrev = 0; o.liftRot = o.liftRotPrev = 0; o.liftT = 0; o.liftV = 0;
+  o.heldBy = by; o.lifted = o.liftPrev = 0; o.liftRot = o.liftRotPrev = 0; o.liftT = 0; o.liftV = 0; o.spin = 0;
   o.setState('hit'); o.stunDur = 0; o.target = null; o.fleeing = false; o.engaged = false; o.fly = null; o.freeze = 0;
   o.kx = o.ky = 0;
 }
@@ -42,6 +42,16 @@ function release(o) {
   o.vx *= 0.55; o.vy *= 0.55; o.dropBy = h;
   if (!(o.lifted > 0)) o.alt = 0;  // 발이 뜨기도 전에 놓침
   if (!o.alive) o.landed = true;   // 공중에서 죽었으면 쓰러지는 소리는 땅에 닿을 때
+}
+
+// 퍼 올려 날림 (매머드): 바닥 속도 (vx, vy), 위로 up. 포물선으로 날아가 땅에 부딪힘
+export function launch(o, by, vx, vy, up) {
+  if (!o.alive && !(o.hp <= 0)) return;
+  if (o.manned) o.leave();
+  if (o.alive) { o.setState('hit'); o.stunDur = 0; o.target = null; o.fleeing = false; o.engaged = false; o.fly = null; }
+  o.heldBy = null; o.dropBy = by; o.kx = o.ky = 0; o.vx = vx; o.vy = vy; o.liftT ??= 0;
+  o.lifted = Math.max(o.lifted || 0, 1); o.liftPrev = o.lifted; o.spin = Math.random() * 2 - 1; o.liftRot ||= o.spin * 0.45; o.liftRotPrev = o.liftRot; o.liftV = -up;   // spin: 여럿이 함께 떠도 제각각 돎
+  o.peak = o.lifted + up * up / (2 * G); o.alt = Math.max(15, o.lifted);
 }
 
 // 버둥거림: 발을 번갈아 차고 몸을 흔듦
@@ -65,8 +75,8 @@ export function liftStep(o, dt) {
   if (h && (!o.alive || !h.alive || h.remove || h.holding !== o)) release(o);
   if (o.heldBy) {
     o.liftRotPrev = o.liftRot;
-    const want = clamp(-o.vx * 0.0016, -0.4, 0.4) + Math.sin(o.liftT * 9) * 0.07;   // 끌려가는 반대쪽으로 쏠림
-    o.liftRot += (want - o.liftRot) * (1 - Math.exp(-9 * dt));
+    const want = h.gripRot ? h.gripRot() : clamp(-o.vx * 0.0016, -0.4, 0.4) + Math.sin(o.liftT * 9) * 0.07;   // 끌려가는 반대쪽으로 쏠림
+    o.liftRot += (want - o.liftRot) * (1 - Math.exp(-(h.gripRate || 9) * dt));
     if (o.looseCart) { o.cart.px = o.cart.x; o.cart.py = o.cart.y; }
     flail(o, dt);
     return true;
@@ -78,7 +88,7 @@ export function liftStep(o, dt) {
   // 떨어지는 중
   o.liftV += G * dt; o.liftPrev = o.lifted; o.lifted -= o.liftV * dt; o.liftRotPrev = o.liftRot;
   if (o.alive) {
-    o.liftRot += (-o.facing * LIE - o.liftRot) * (1 - Math.exp(-5.5 * dt));   // 뒤로 누우며 떨어짐
+    o.liftRot += (-o.facing * LIE - o.liftRot) * (1 - Math.exp(-5.5 * (1 + 0.6 * (o.spin || 0)) * dt));   // 뒤로 누우며 떨어짐
     o.prevX = o.x; o.prevY = o.y;
     const b = o.world.bounds, x = clamp(o.x + o.vx * dt, b.x0, b.x1), y = clamp(o.y + o.vy * dt, b.y0, b.y1);
     moveFeet(o, x - o.x, y - o.y); o.x = x; o.y = y;

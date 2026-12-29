@@ -196,7 +196,7 @@ function metal(dst, { base, dur, gain = 0.3, t = 0, ratios = [1, 2.41, 3.83, 5.2
 }
 
 // ---------- 소리 목록 ----------
-const PLACE_PITCH = { chicken: 900, ape: 330, soldier: 620, tanker: 440, viking: 400, dummy: 520, dragon: 230, ballista: 360, grenadier: 560, soulmage: 300, eagle: 480 };
+const PLACE_PITCH = { chicken: 900, ape: 330, soldier: 620, tanker: 440, viking: 400, dummy: 520, dragon: 230, ballista: 360, grenadier: 560, soulmage: 300, eagle: 480, mammoth: 170 };
 export function place(type, x) {
   if (!gate('place', 2, 0.04)) return;
   if (sample('place_' + type, x) || (type === 'viking' && sample('place_tanker', x)) || sample('place', x)) return;
@@ -273,6 +273,29 @@ export function dragonFire(x) {
   const d = out(x, 0.55);
   noise(d, { f0: 300, f1: 900, ftype: 'lowpass', q: 0.7, dur: 1.0, gain: 0.5, a: 0.15 });
   noise(d, { f0: 150, f1: 400, ftype: 'lowpass', q: 0.7, dur: 0.9, gain: 0.4, a: 0.1 });
+}
+
+// 매머드: 나팔 같은 울음 / 앞발 구르기 / 발 디딤
+export function mammothCall(x) {
+  if (!gate('mcall', 2, 0.6)) return;
+  if (sample('mammoth_call', x)) return;
+  const d = out(x, 0.7), f = ac.createBiquadFilter();
+  f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 0.9; f.connect(d);
+  tone(f, { f0: 300, f1: 560, dur: 0.3, type: 'sawtooth', gain: 0.4, a: 0.03 });
+  tone(f, { f0: 545, f1: 400, dur: 0.6, type: 'sawtooth', gain: 0.42, a: 0.05, t: 0.22 });
+  tone(f, { f0: 275, f1: 205, dur: 0.6, type: 'square', gain: 0.14, a: 0.05, t: 0.22 });
+  noise(d, { f0: 1200, f1: 700, ftype: 'bandpass', q: 1.2, dur: 0.7, gain: 0.16, a: 0.05 });
+}
+export function mammothStomp(x) {
+  if (!gate('mstomp', 2, 0.15)) return;
+  if (sample('mammoth_stomp', x)) return;
+  if (sample('fall_heavy', x)) { sample('ape_slam', x); return; }
+  apeSlam(x, true);
+}
+export function mammothStep(x, k) {
+  if (!gate('mstep', 3, 0.09)) return;
+  if (sample('mammoth_step', x) || sample('rhino_step', x, 0.55 + 0.45 * k)) return;
+  apeStep(x);
 }
 
 // 솔져 소총

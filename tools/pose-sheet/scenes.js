@@ -98,4 +98,12 @@ export const SHEETS = {
     { n: '내려앉음', at: [900, 0], tick: (u) => { if (u.state === 'fly') u.stamina = 0; }, when: (u) => u.state === 'land' && u.alt < 40 }, { n: '쓰러짐', fx: 1, init: kill(1), when: (u) => u.stateTime > 1.2 },
     ...dirs('날기', 1800, (u) => u.state === 'fly' && u.stateTime > .6 && Math.sin(u.flapPh) < -.5), ...dirs('들고 날기', 260, st('carry', .5)),
   ] },
+  mammoth: { w: 430, h: 300, cols: 4, cy: .82, cells: [
+    { n: '대기', when: after(60) }, { n: '밀고 가기', at: [1500, 0], when: (u) => u.mo > .95 && u.callT < -0.8 }, { n: '울부짖기', at: [1500, 0], when: (u) => u.callT > 0 && u.callT < .4 },
+    { n: '상아 감기', at: [190, 0], foe: 'ape', when: (u) => u.atk === 'sweep' && u.state === 'windup' && u.stateTime > .3 }, { n: '상아 퍼올리기', at: [190, 0], foe: 'ape', when: (u) => u.atk === 'sweep' && u.state === 'strike' && u.stateTime > .1 },
+    { n: '코로 들기', at: [190, 0], init: (u) => { u.grabCD = 0; }, when: (u) => u.state === 'slam' && u.stateTime > .28 }, { n: '코로 내리치기', at: [190, 0], init: (u) => { u.grabCD = 0; }, when: (u) => u.hitDone && u.stateTime > .44 },
+    { n: '일어서기', init: (u) => { u.start('stomp'); }, when: st('windup', .5) }, { n: '앞발 구르기', init: (u) => { u.start('stomp'); }, fx: 1, when: st('recover', .05) },
+    { n: '불붙어 날뜀', at: [900, 0], init: (u) => { u.burnT = 4; u.charT = 0; }, fx: 1, when: after(50) }, { n: '쓰러지는 중', fx: 1, init: kill(1), when: (u) => u.stateTime > .7 }, { n: '쓰러짐', fx: 1, init: kill(1), when: (u) => u.stateTime > 1.6 },
+    ...dirs('걷기', 1500, (u) => u.callT < -0.8 && u.mo > .9),
+  ] },
 };
