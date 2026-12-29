@@ -25,18 +25,18 @@ tick = norm(sweep(420, 210, .07, 60)); whoosh = lambda d: norm(band(noise(d), 25
 
 # 음악: 센 구간 → 하늘이 붉어지면 끊김 → 마녀가 날아오를 때 다시 터짐 → 매머드에서 사라짐
 b = load(BGM); cut = lambda a, z, fi=.004, fo=.05: fade(b[int(a * SR):int(z * SR)], fi, fo)
-Kg, F, Wt = T['king'], T['fear'], T['witch']; red = Kg + 1.95; add(cut(14.13, 14.13 + red + .3, .004, .4), 0, .5, mus); drop = Wt + 3.75; add(cut(18.31, 18.31 + 4.9, .004, .9), drop, .6, mus)
+Kg, F, Wt = T['king'], T['fear'], T['witch']; red = Kg + 1.65; add(cut(14.13, 14.13 + red + .3, .004, .4), 0, .5, mus); drop = Wt + 3.75; add(cut(18.31, 18.31 + 4.9, .004, .9), drop, .6, mus)
 # 1 사냥: 물기·패대기는 아래 기록된 효과음이 맡음
 add(hit, 0, .8); add(norm(load(f'{ROAR}/roar_2.mp3', .95)), 0, .55)
 # 2 한 마리의 포효 → 붉은 하늘, 낮은 울림, 심장
-add(roar2, Kg + .4, 1.1); add(roar, Kg + .48, .5); add(boom, Kg + .4, .35); add(whoosh(.25), Kg + .3, .3); add(hit, Kg + .55, .6); add(whoosh(.2), Kg + 1.72, .25)
+add(roar2, Kg, 1.1); add(roar, Kg + .06, .5); add(boom, Kg, .4); add(hit, Kg, .7); add(whoosh(.2), Kg + 1.38, .25)
 s, e = red, Wt; d = e - s; t = tt(d); add(band(noise(d), 30, 170) / .12 * (t / d) ** 1.8 * .22 + np.sin(2 * np.pi * (38 + 22 * (t / d) ** 2) * t) * .25 * (t / d), s, 1)
-for i in range(3): add(tick, Kg + 2.62 + i * .05, .5)
-add(norm(load(f'{ROAR}/roar_2.mp3', 1.18))[:int(.5 * SR)] * np.linspace(1, 0, int(.5 * SR)), Kg + 2.6, .3); add(hit, Kg + 3.2, .5); add(hit, Kg + 3.3, .6)
+for i in range(3): add(tick, Kg + 2.3 + i * .05, .5)
+add(norm(load(f'{ROAR}/roar_2.mp3', 1.18))[:int(.5 * SR)] * np.linspace(1, 0, int(.5 * SR)), Kg + 2.3, .3); add(hit, Kg + 2.85, .5); add(hit, Kg + 2.95, .6)
 k = s + .7
 while k < e - .15: add(sweep(85, 42, .16, 20), k, .75); add(sweep(75, 40, .14, 22), k + .16, .5); k += .62 - .22 * (k - s) / d
-for i in range(7): add(tick, F + .14 + i * .33, .5 + .06 * i)
-x = noise(2.4); add(band(x, 200, 1500) / .25 * (tt(2.4) / 2.4) ** 3 * .5, F, 1)
+for i in range(8): add(tick, F + .14 + i * .33, .5 + .06 * i)
+x = noise(3); u = tt(3) / 3; add(band(x, 200, 1500) / .25 * u ** 3 * .5 + band(noise(3), 40, 220) / .12 * u ** 2.5 * .4 * (1 + .35 * np.sin(2 * np.pi * 17 * tt(3))), F, 1)   # 운석이 다가오는 굉음
 # 3 쾅 → 정적 속에 이빨 부딪히는 소리 → 눈 뜨고 마녀
 s = Wt; mix[int((s - .02) * SR):] = 0; add(boom, s, 1.3); add(sweep(120, 28, 1.3, 2.6), s, .9)
 k = 1.25
@@ -68,7 +68,7 @@ for p in plan:
 s = Wt + 7.9; d = D - s + .3; t = tt(d); add(band(noise(d), 180, 700) / .16 * (.6 + .4 * np.sin(t * 1.9)) * np.minimum(1, t / .6) * .075, s, 1)
 for i in range(5): add(step, Wt + 8.35 + i * .4, .5)
 add(hit, Wt + 10.3, .45)
-i = int((Kg + .4) * SR); m = int(1.1 * SR); mus[i:i + m] *= .4 + .6 * np.linspace(0, 1, m) ** 2
+i = int(Kg * SR); m = int(1.1 * SR); mus[i:i + m] *= .4 + .6 * np.linspace(0, 1, m) ** 2
 i = int(.9 * SR); mus[:i] *= .5 + .5 * np.linspace(0, 1, i) ** 2
 o = np.tanh((mus + np.tanh(mix * .9) * .85) * .95)[:int(D * SR)]; o[-2400:] *= np.linspace(1, 0, 2400); o = np.repeat(o[:, None], 2, 1).astype('f4'); o.tofile('/tmp/dino.f32')
 lst = '/tmp/dino.txt'; open(lst, 'w').write(''.join(f"file '{SRC}/{p['id']}/{i:05d}.jpg'\nduration {1 / 60:.8f}\n" for p in plan for i in range(p['n'])))

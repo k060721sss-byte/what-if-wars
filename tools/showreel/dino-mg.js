@@ -26,11 +26,11 @@ const bubble = (c, q, [X, Y]) => { const k = pop(q), by = 480, bw = 700, bh = 23
     const tx = X - 560, ty = Math.max(150, Y - by - 40); c.beginPath(); c.roundRect(-bw / 2, -bh / 2, bw, bh, 90); c.stroke(); c.beginPath(); c.moveTo(tx * .5 - 40, bh / 2 - 8); c.lineTo(tx, ty); c.lineTo(tx * .5 + 45, bh / 2 - 8); c.stroke(); c.fill(); c.beginPath(); c.roundRect(-bw / 2, -bh / 2, bw, bh, 90); c.fill(); c.fillStyle = INK; c.font = F(128); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('오 시원하다', 0, 8); c.restore(); };
 export const MG = {
   hunt(c, t) { const b = .07 * Math.exp(-t * 9); txt(c, '공룡이 멸종한', 540, 330, 124, '#fff', { k: 1 + b }); txt(c, '진짜 이유', 540, 500, 196, YEL, { k: 1 + b * 1.6, r: -.03 }); },
-  king(c, t, W, H, x) { const u = x.o.u, e = sm((t - 1.75) / .22); if (e < 1) { c.save(); c.translate(-1250 * e, 0); plate(c, t - .25); c.restore(); }
-    const q = t - 2.62; if (q > 0) { const [X, Y] = at(x, u.x + u.mouth.x * u.H * .72, u.y - u.mouth.h * u.H); for (const [i, d] of [[-1, 0], [0, .05], [1, .1]]) txt(c, '!', X - 40 + i * 78, Y - 300 + Math.abs(i) * 24, 180, YEL, { k: pop(q - d) * (1 - sm((t - 3.1) / .12)), r: i * .22 }); }
-    two(c, t - 3.2, '그런데 그날,', '하늘에서…', '#fff', { s2: 150 }); },
+  king(c, t, W, H, x) { const u = x.o.u, e = sm((t - 1.4) / .22); if (e < 1) { c.save(); c.translate(-1250 * e, 0); plate(c, t + 1); c.restore(); }
+    const q = t - 2.32; if (q > 0) { const [X, Y] = at(x, u.x + u.mouth.x * u.H * .72, u.y - u.mouth.h * u.H); for (const [i, d] of [[-1, 0], [0, .05], [1, .1]]) txt(c, '!', X - 40 + i * 78, Y - 300 + Math.abs(i) * 24, 180, YEL, { k: pop(q - d) * (1 - sm((t - 2.75) / .12)), r: i * .22 }); }
+    two(c, t - 2.85, '그런데 그날,', '하늘에서…', '#fff', { s2: 150 }); },
   // 경고 띠 + 충돌 카운트다운
-  fear(c, t) { tape(c, 205, t, 1, -.05, t / .25); tape(c, 1735, t, -1, .04, (t - .08) / .25); const left = Math.max(0, 2.3 - t) * 1.3, s = left.toFixed(2).padStart(5, '0'), n = Math.floor(t / .33), q = t - n * .33; txt(c, '충돌까지', 540, 318, 66, '#fff', { k: pop(t - .1) }); txt(c, s, 540, 440, 178, t > 1 ? RED : '#fff', { k: pop(t - .14) * (1 + .07 * Math.exp(-q * 14)) }); },
+  fear(c, t) { tape(c, 205, t, 1, -.05, t / .25); tape(c, 1735, t, -1, .04, (t - .08) / .25); const left = Math.max(0, 2.95 - t), s = left.toFixed(2).padStart(5, '0'), n = Math.floor(t / .33), q = t - n * .33; txt(c, '충돌까지', 350, 318, 66, '#fff', { k: pop(t - .1) }); txt(c, s, 350, 440, 178, t > 1.5 ? RED : '#fff', { k: pop(t - .14) * (1 + .07 * Math.exp(-q * 14)) }); },
   witch(c, t, W, H, x) {
     // 운석에 취소선 → 마녀
     const a = t - 2.75, e = 1 - sm((t - 4.3) / .2); if (a > 0 && e > 0) { c.save(); c.translate(0, -300 * (1 - e)); txt(c, '운석', 540, 270, 140, '#fff', { k: pop(a), a: e }); const s = out((a - .3) / .16); if (s > 0) { c.save(); c.globalAlpha = e; c.lineCap = 'round'; for (const [w, k] of [[34, INK], [20, RED]]) { c.lineWidth = w; c.strokeStyle = k; c.beginPath(); c.moveTo(375, 288); c.lineTo(lerp(375, 710, s), lerp(288, 252, s)); c.stroke(); } c.restore(); } txt(c, '마녀?', 540, 440, 190, YEL, { k: pop(a - .55), a: e }); c.restore(); }
