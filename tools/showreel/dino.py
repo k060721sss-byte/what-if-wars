@@ -25,29 +25,29 @@ tick = norm(sweep(420, 210, .07, 60)); whoosh = lambda d: norm(band(noise(d), 25
 
 # 음악: 센 구간 → 하늘이 붉어지면 끊김 → 마녀가 날아오를 때 다시 터짐 → 매머드에서 사라짐
 b = load(BGM); cut = lambda a, z, fi=.004, fo=.05: fade(b[int(a * SR):int(z * SR)], fi, fo)
-Kg, F, Wt = T['king'], T['fear'], T['witch']; red = Kg + 1.65; add(cut(14.13, 14.13 + red + .3, .004, .4), 0, .5, mus); drop = Wt + 3.75; add(cut(18.31, 18.31 + 4.9, .004, .9), drop, .6, mus)
+Kg, F, Wt = T['king'], T['fear'], T['witch']; Hit = F + 2.5; red = Kg + 1.65; add(cut(14.13, 14.13 + red + .3, .004, .4), 0, .5, mus); drop = Wt + 3.1; add(cut(18.31, 18.31 + 8.1, .004, 1.0), drop, .6, mus)
 # 1 사냥: 물기·패대기는 아래 기록된 효과음이 맡음
 add(hit, 0, .8); add(norm(load(f'{ROAR}/roar_2.mp3', .95)), 0, .55)
 # 2 한 마리의 포효 → 붉은 하늘, 낮은 울림, 심장
 add(roar2, Kg, 1.1); add(roar, Kg + .06, .5); add(boom, Kg, .4); add(hit, Kg, .7); add(whoosh(.2), Kg + 1.38, .25)
-s, e = red, Wt; d = e - s; t = tt(d); add(band(noise(d), 30, 170) / .12 * (t / d) ** 1.8 * .22 + np.sin(2 * np.pi * (38 + 22 * (t / d) ** 2) * t) * .25 * (t / d), s, 1)
+s, e = red, Hit; d = e - s; t = tt(d); add(band(noise(d), 30, 170) / .12 * (t / d) ** 1.8 * .22 + np.sin(2 * np.pi * (38 + 22 * (t / d) ** 2) * t) * .25 * (t / d), s, 1)
 for i in range(3): add(tick, Kg + 2.3 + i * .05, .5)
 add(norm(load(f'{ROAR}/roar_2.mp3', 1.18))[:int(.5 * SR)] * np.linspace(1, 0, int(.5 * SR)), Kg + 2.3, .3); add(hit, Kg + 2.85, .5); add(hit, Kg + 2.95, .6)
 k = s + .7
 while k < e - .15: add(sweep(85, 42, .16, 20), k, .75); add(sweep(75, 40, .14, 22), k + .16, .5); k += .62 - .22 * (k - s) / d
-for i in range(8): add(tick, F + .14 + i * .33, .5 + .06 * i)
-x = noise(3); u = tt(3) / 3; add(band(x, 200, 1500) / .25 * u ** 3 * .5 + band(noise(3), 40, 220) / .12 * u ** 2.5 * .4 * (1 + .35 * np.sin(2 * np.pi * 17 * tt(3))), F, 1)   # 운석이 다가오는 굉음
+for i in range(7): add(tick, F + .14 + i * .33, .5 + .06 * i)
+x = noise(2.5); u = tt(2.5) / 2.5; add(band(x, 200, 1500) / .25 * u ** 3 * .5 + band(noise(2.5), 40, 220) / .12 * u ** 2.5 * .4 * (1 + .35 * np.sin(2 * np.pi * 17 * tt(2.5))), F, 1)   # 운석이 다가오는 굉음
 # 3 쾅 → 정적 속에 이빨 부딪히는 소리 → 눈 뜨고 마녀
-s = Wt; mix[int((s - .02) * SR):] = 0; add(boom, s, 1.3); add(sweep(120, 28, 1.3, 2.6), s, .9)
-k = 1.25
-while k < 2.5: add(tick, s + k, .16 + .05 * rng.random()); k += .075 + .02 * rng.random()
-add(whoosh(.18), s + 3.0, .4); add(hit, s + 2.75, .5); add(hit, s + 3.3, .85)
+s = Wt; mix[int((Hit - .02) * SR):] = 0; add(boom, Hit, 1.3); add(slam, Hit - .1, .8); add(sweep(120, 28, 1.3, 2.6), Hit, .95)
+k = .75
+while k < 1.9: add(tick, s + k, .16 + .05 * rng.random()); k += .075 + .02 * rng.random()
+add(whoosh(.18), s + 2.25, .4); add(hit, s + 2, .5); add(hit, s + 2.55, .85); x = noise(3.4); add(band(x, 60, 500) / .2 * np.clip(tt(3.4) / .4, 0, 1) * np.clip((3.4 - tt(3.4)) / .5, 0, 1) * .09 * (1 + .5 * np.sin(2 * np.pi * 3.1 * tt(3.4))), s + .3, 1)   # 불타는 땅
 # 4 날아다니는 마녀, 얼음
 add(whoosh(.5), drop - .1, .6); add(boom, drop + .05, .3)
-for q, d in ((4.3, .6), (5.05, .55), (5.75, .6), (6.6, .7), (7.5, .7), (8.0, .7)): add(whoosh(d), s + q, .32)
-add(hit, s + 6.9, .6); add(hit, s + 7.02, .9)
+for q, d in ((3.4, .5), (4.05, .5), (4.6, .5), (5.2, .5), (5.75, .6), (7.7, .8), (8.5, .7)): add(whoosh(d), s + q, .32)
+add(hit, s + 6.5, .6); add(hit, s + 6.62, .9)
 last = {}
-GAP = {'ice_shot': .09, 'ice_hit': .11, 'ice_burst': .16}
+GAP = {'BREAK': .12, 'ice_shot': .09, 'ice_hit': .11, 'ice_burst': .16}
 icebank = [ice(.35, 12) for _ in range(4)]; bigice = [ice(.8, 48) for _ in range(3)]; n = 0
 for p in plan:
     for ev in json.load(open(f"{SRC}/{p['id']}/meta.json"))['sfx']:
@@ -56,6 +56,7 @@ for p in plan:
         last[a] = q
         if a == 'SLAM': add(slam, q - .1, .9); add(ram, q, .55)
         elif a == 'FREEZE': add(bigice[n % 3], q, .6); add(hit, q, .4)
+        elif a == 'WAVE': add(boom, q, 1.0); add(bigice[1], q, 1.0); add(bigice[2], q + .18, .8); add(bigice[0], q + .4, .6); add(sweep(130, 30, 1, 3.5), q, .8)
         elif a == 'BREAK': add(bigice[0], q, .8); add(sweep(150, 50, .3, 12), q, .5)
         elif a == 'rhino_ram': add(slam, q - .1, 1.0); add(ram, q, .6)
         elif a == 'trex_bite': add(bite, q, .8); add(sweep(150, 60, .14, 22), q, .5)
@@ -65,9 +66,9 @@ for p in plan:
         elif a == 'ice_burst': add(icebank[n % 4], q, .38); add(sweep(180, 60, .2, 16), q, .3)
         elif a == 'mammoth_call_1': add(call, q, .75)
 # 5 바람과 매머드
-s = Wt + 7.9; d = D - s + .3; t = tt(d); add(band(noise(d), 180, 700) / .16 * (.6 + .4 * np.sin(t * 1.9)) * np.minimum(1, t / .6) * .075, s, 1)
-for i in range(5): add(step, Wt + 8.35 + i * .4, .5)
-add(hit, Wt + 10.3, .45)
+s = Wt + 6.6; d = D - s + .3; t = tt(d); add(band(noise(d), 180, 700) / .16 * (.6 + .4 * np.sin(t * 1.9)) * np.minimum(1, t / .6) * .075, s, 1)
+for i in range(9): add(step, Wt + 7.75 + i * .2, .6)
+add(hit, Wt + 9.8, .45)
 i = int(Kg * SR); m = int(1.1 * SR); mus[i:i + m] *= .4 + .6 * np.linspace(0, 1, m) ** 2
 i = int(.9 * SR); mus[:i] *= .5 + .5 * np.linspace(0, 1, i) ** 2
 o = np.tanh((mus + np.tanh(mix * .9) * .85) * .95)[:int(D * SR)]; o[-2400:] *= np.linspace(1, 0, 2400); o = np.repeat(o[:, None], 2, 1).astype('f4'); o.tofile('/tmp/dino.f32')

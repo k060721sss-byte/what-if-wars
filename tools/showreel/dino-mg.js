@@ -30,15 +30,15 @@ export const MG = {
     const q = t - 2.32; if (q > 0) { const [X, Y] = at(x, u.x + u.mouth.x * u.H * .72, u.y - u.mouth.h * u.H); for (const [i, d] of [[-1, 0], [0, .05], [1, .1]]) txt(c, '!', X - 40 + i * 78, Y - 300 + Math.abs(i) * 24, 180, YEL, { k: pop(q - d) * (1 - sm((t - 2.75) / .12)), r: i * .22 }); }
     two(c, t - 2.85, '그런데 그날,', '하늘에서…', '#fff', { s2: 150 }); },
   // 경고 띠 + 충돌 카운트다운
-  fear(c, t) { tape(c, 205, t, 1, -.05, t / .25); tape(c, 1735, t, -1, .04, (t - .08) / .25); const left = Math.max(0, 2.95 - t), s = left.toFixed(2).padStart(5, '0'), n = Math.floor(t / .33), q = t - n * .33; txt(c, '충돌까지', 350, 318, 66, '#fff', { k: pop(t - .1) }); txt(c, s, 350, 440, 178, t > 1.5 ? RED : '#fff', { k: pop(t - .14) * (1 + .07 * Math.exp(-q * 14)) }); },
+  fear(c, t) { tape(c, 205, t, 1, -.05, t / .25); tape(c, 1735, t, -1, .04, (t - .08) / .25); const left = Math.max(0, 2.5 - t), s = left.toFixed(2).padStart(5, '0'), n = Math.floor(t / .33), q = t - n * .33; txt(c, '충돌까지', 350, 318, 66, '#fff', { k: pop(t - .1) }); txt(c, s, 350, 440, 178, t > 1.2 ? RED : '#fff', { k: pop(t - .14) * (1 + .07 * Math.exp(-q * 14)) }); },
   witch(c, t, W, H, x) {
     // 운석에 취소선 → 마녀
-    const a = t - 2.75, e = 1 - sm((t - 4.3) / .2); if (a > 0 && e > 0) { c.save(); c.translate(0, -300 * (1 - e)); txt(c, '운석', 540, 270, 140, '#fff', { k: pop(a), a: e }); const s = out((a - .3) / .16); if (s > 0) { c.save(); c.globalAlpha = e; c.lineCap = 'round'; for (const [w, k] of [[34, INK], [20, RED]]) { c.lineWidth = w; c.strokeStyle = k; c.beginPath(); c.moveTo(375, 288); c.lineTo(lerp(375, 710, s), lerp(288, 252, s)); c.stroke(); } c.restore(); } txt(c, '마녀?', 540, 440, 190, YEL, { k: pop(a - .55), a: e }); c.restore(); }
+    const a = t - 2, e = 1 - sm((t - 3.45) / .2); if (a > 0 && e > 0) { c.save(); c.translate(0, -300 * (1 - e)); txt(c, '운석', 540, 270, 140, '#fff', { k: pop(a), a: e }); const s = out((a - .3) / .16); if (s > 0) { c.save(); c.globalAlpha = e; c.lineCap = 'round'; for (const [w, k] of [[34, INK], [20, RED]]) { c.lineWidth = w; c.strokeStyle = k; c.beginPath(); c.moveTo(375, 288); c.lineTo(lerp(375, 710, s), lerp(288, 252, s)); c.stroke(); } c.restore(); } txt(c, '마녀?', 540, 440, 190, YEL, { k: pop(a - .55), a: e }); c.restore(); }
     // 온도계·성에
-    const q = t - 4.7, z = 1 - sm((t - 8.3) / .25); frost(c, W, H, sm(q / 3) * .95 - .25 * sm((t - 8.3) / 1));
+    const q = t - 3.75, z = 1 - sm((t - 7.9) / .25); frost(c, W, H, sm(q / 2.8) * .6);
     if (q > 0 && z > 0) { const k = sm(q / 2.7), T = Math.round(lerp(30, -60, k)), X = 125, y0 = 1105, y1 = 1440, f = lerp(.95, .06, k), i = pop(q) * z; c.save(); c.translate(X, 1300); c.scale(i, i); c.translate(-X, -1300); c.lineWidth = 12; c.strokeStyle = INK; const col = T > 5 ? '#ff5a36' : '#3fb4ee';
       rr(c, X - 38, y0 - 40, 76, y1 - y0 + 60, 38); c.fillStyle = '#fff'; c.fill(); c.stroke(); c.beginPath(); c.arc(X, y1 + 50, 68, 0, 7); c.fillStyle = col; c.fill(); c.stroke(); c.fillStyle = col; rr(c, X - 21, lerp(y1, y0, f), 42, y1 - lerp(y1, y0, f) + 40, 18); c.fill(); for (let j = 0; j < 5; j++) { c.lineWidth = 6; c.beginPath(); c.moveTo(X + 14, y0 + 20 + j * 67); c.lineTo(X + 34, y0 + 20 + j * 67); c.stroke(); } c.restore(); txt(c, `${T}°C`.replace('-', '−'), 200, 1000, 104, T > 5 ? '#fff' : ICE, { k: i }); }
-    if (t < 8.6) { c.save(); c.translate(40, 0); c.globalAlpha = 1; const o = sm((t - 8.3) / .25); c.translate(0, 700 * o); two(c, t - 6.9, '빙하기가', '날아왔다', ICE, { s1: 112, s2: 172, y: 1330, g: 150, d: .12 }); c.restore(); }
+    if (t < 8.3) { c.save(); c.globalAlpha = 1; const o = sm((t - 7.95) / .25); c.translate(0, -700 * o); two(c, t - 6.5, '빙하기가', '날아왔다', ICE, { s1: 112, s2: 172, y: 330, g: 155, d: .12 }); c.restore(); }
     // 말풍선
-    const m = t - 10.3; if (m > 0) bubble(c, m, at(x, x.o.m.x + 120, x.o.m.y - 175)); },
+    const m = t - 9.8; if (m > 0) bubble(c, m, at(x, x.o.m.x + 120, x.o.m.y - 150)); },
 };

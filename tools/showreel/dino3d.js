@@ -32,12 +32,12 @@ const shell = (r, L, col, cut, seed, order) => {
   m.renderOrder = order; body.add(m); return m;
 };
 const outer = shell(1.62, 24, [.86, .25, .09], .72, 0, 1), mid = shell(1.42, 18, [1, .50, .13], .66, 11, 2), inn = shell(1.26, 12, [1, .80, .30], .58, 23, 3);
-rock.renderOrder = edge.renderOrder = 0;
+rock.material.transparent = edge.material.transparent = true; edge.renderOrder = 10; rock.renderOrder = 11;   // 불꽃이 바위 위로 비치지 않게
 // 앞쪽 껍질은 바위가 보이게 반쯤 걷어냄
 for (const m of [outer, mid, inn]) { m.material.fragmentShader = m.material.fragmentShader.replace('if(a<.42)discard;', 'float front=smoothstep(.0,.0,k);if(a<.42)discard;if(gl_FrontFacing&&k<.30&&a<1.5)discard;'); }
 // 튀는 불씨와 돌 조각
 const bits = []; for (let i = 0; i < 70; i++) { const m = new THREE.Mesh(new THREE.TetrahedronGeometry(i % 4 ? .07 : .15, 0), new THREE.MeshBasicMaterial({ color: i % 4 ? [0xffd257, 0xff8a2b, 0xff5a1f][i % 3] : 0x4a332a })); const f = (n) => { const x = Math.sin(i * 127.1 + n * 311.7) * 43758.5; return x - Math.floor(x); }; m.userData = { a: f(1) * 6.283, r: .9 + f(2) * 1.3, s: .5 + f(3) * .9, p: f(4) }; body.add(m); bits.push(m); }
-const A = new THREE.Vector3(13, 33.2, -72), B = new THREE.Vector3(-2, -3.3, -6), V = B.clone().sub(A).normalize(), at = new THREE.Vector3();
+const A = new THREE.Vector3(13, 33.2, -72), B = new THREE.Vector3(0, -1.12, -12), V = B.clone().sub(A).normalize(), at = new THREE.Vector3();
 body.lookAt(V); body.scale.setScalar(R); u.dir.value.copy(V);
 export const place = (k) => { at.lerpVectors(A, B, k); const p = at.clone().project(cam); return { x: (p.x + 1) / 2 * W, y: (1 - p.y) / 2 * H, r: R / -at.z / Math.tan(25 * Math.PI / 180) * H / 2 }; };
 export const draw = (ctx, k, t) => {
