@@ -6,7 +6,7 @@ import { clamp, lerp } from '../anim/Ease.js';
 import { separation, isFoe, effR } from '../ai/Steering.js';
 import { skyWait } from '../ai/Sky.js';
 import { addFear } from '../ai/Morale.js';
-import { charColors } from '../ai/Burn.js';
+import { charColors, igniteK, RUSH } from '../ai/Burn.js';
 import { canLift, hold, carryTo, gripH, fling, launch } from '../core/Lift.js';
 import { matchup } from '../core/Matchup.js';
 import * as FX from '../fx/effects.js';
@@ -20,6 +20,7 @@ import * as SFX from '../audio/Sfx.js';
 //  - 발 구르기(stomp): 발밑에 둘 이상 붙으면
 //  - 꼬리(tail): 뒤에 적이 붙으면 온몸을 반 바퀴 돌리며 쓸어 냄. 끝나면 그쪽을 보고 섬
 //  - 포효(roar): 싸움이 시작될 때, 그 뒤로는 가끔. 겁을 줄 뿐 피해는 없음
+//  - 불: 불줄기에 닿으면 옆으로 비켜서고, 몸에 불이 붙으면 하던 걸 팽개치고 달아남. 잠시 뒤엔 성이 나서 되돌아옴 (구석에 몰리면 맞섬)
 //  약점: 동작이 크고 느림 → 멀리서 여럿이 쏘거나 에워싸면 버거움. 물고 있을 때 세게 맞으면 놓침
 //  동작은 CLIP에 [시각(초), 자세, 속도감]으로 적음. 자세 숫자의 뜻은 trexArt.js, 때리는 시각과 수치는 defs.trex
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -51,6 +52,7 @@ const POSE = {
   inhale: at({ pitch: -13, hy: -.13, tail: 6, curl: 1, neck: 18, reach: -.06, head: -26, jaw: 4, Nx: -.2, Fx: .34 }),
   roar: at({ pitch: 9, hy: -.05, tail: 1, curl: 2, neck: 38, reach: .16, head: 10, jaw: 52, arm: 36, Nx: -.24, Fx: .38 }),
   watch: at({ pitch: 5, hy: -.03, tail: 1, curl: 2, neck: 58, head: 12, jaw: 12, arm: 8, Fx: .2 }),                   // 하늘의 독수리를 노려봄
+  sear: at({ pitch: -4, hy: -.05, tail: 4, curl: .5, neck: 46, reach: .06, head: 10, jaw: 40, arm: 32 }),            // 불이 붙어 비명을 지르며 달아남
   hit: at({ pitch: -8, hy: -.08, neck: 22, head: -20, jaw: 12 }),
   gasp: at({ pitch: 14, hy: -.02, tail: -3, curl: 3, neck: 68, head: 8, jaw: 44, arm: 16 }),
   dead: at({ pitch: 0, hy: -.58, curl: 0, neck: -8, head: -2, jaw: 9, Nx: .36, Na: 46, Fx: .5, Fa: 46, arm: 30 }),
@@ -92,7 +94,7 @@ export class Trex extends Unit {
     this.cooldown = rnd(0.1, 0.4);
     this.roarCD = rnd(0, 0.4); this.tailCD = 0; this.stompCD = 0; this.pounceCD = 0; this.snapCD = 0;
     this.atk = null; this.at = 0; this.last = null; this.side = 1; this.pause = 0;
-    this.holding = null; this.grip = null; this.climbV = 0; this.flashAt = 0; this.steadyAt = 0; this.won = false; this.aimed = null; this.slip = { x: 0, y: 0, k: 0 }; this.bumped = new Map();
+    this.holding = null; this.grip = null; this.climbV = 0; this.flashAt = 0; this.steadyAt = 0; this.won = false; this.fleeT = 0; this.braveT = 0; this.weave = 0; this.aimed = null; this.slip = { x: 0, y: 0, k: 0 }; this.bumped = new Map();
     this.deathK = 0; this.ghosted = false; this.landed = false;
     this.pose = new PoseMix(POSE.stand); this.raw = { ...STAND, ...POSE.stand }; this.from = { ...this.raw }; this.P = { ...this.raw }; this.aim = { ...STAND }; this.aim2 = { ...STAND };
     this.base = new View(this.facing, 1.0);    // 걷는 방향 (몸이 길어 비스듬한 앞·뒷모습까지만)
@@ -105,12 +107,13 @@ export class Trex extends Unit {
   // 보는 방향. 몸이 커서 천천히 돎
   turn(dt) {
     const v = this.base, H = this.H, f = this.facing, t = this.target && this.target.alive ? this.target : null, sp = Math.hypot(this.vx, this.vy), a = this.atk;
-    if (this.state === 'hit' || a && !(this.at < this.def[a].hit && a !== 'tail' && a !== 'roar')) this.look(dt, v.t);
+    if (this.fleeT > 0 && !a && sp > 10) this.look(dt, Math.atan2(this.vy / K, f * Math.max(this.vx * f, 0.25 * sp)));   // 달아날 땐 등을 돌림
+    else if (this.state === 'hit' || a && !(this.at < this.def[a].hit && a !== 'tail' && a !== 'roar')) this.look(dt, v.t);
     else if (t && (a || sp < 10 || Math.hypot(t.x - this.x, t.y - this.y) < 3 * H)) this.look(dt, Math.atan2((t.y - this.y) / K, f * Math.max((t.x - this.x) * f, 0.9 * H)));
     else if (sp > 10) this.look(dt, Math.atan2(this.vy / K, f * Math.max(this.vx * f, 0.25 * sp)));
     else this.look(dt, v.t);
   }
-  look(dt, a) { if (this.atk !== 'tail') this.base.to(dt, a, this.base.f === this.facing ? 3.4 : 5); this.view.set(this.base.a + this.twist); }
+  look(dt, a) { if (this.atk !== 'tail') this.base.to(dt, a, this.fleeT > 0 ? 8 : this.base.f === this.facing ? 3.4 : 5); this.view.set(this.base.a + this.twist); }
 
   update(dt) {
     this.prevX = this.x; this.prevY = this.y;
@@ -124,10 +127,14 @@ export class Trex extends Unit {
     if (!this.atk && (this.retarget <= 0 || (this.target && !this.target.alive))) this.think();
     const t = this.target && this.target.alive ? this.target : null;
     let dvx = 0, dvy = 0, acc = d.accel;
+    const run = this.fireSense(dt);
 
     if (this.atk) {
       this.at += dt;
       const m = this.advance(dt, t); dvx = m.x; dvy = m.y; acc = m.acc;
+    } else if (this.state !== 'hit' && run) {
+      const k = d.runSpeed * vs * run.k; dvx = run.x * k; dvy = run.y * k; acc = 520;
+      if (this.fleeT > 0) this.face(dvx);
     } else if (this.state !== 'hit' && t) {
       if (this.cooldown <= 0 && this.choose(t)) { this.turn(dt); this.computePose(dt); this.carry(); return; }
       if (skyWait(this, t, SW)) { const k = d.speed * vs * (SW.run ? 1.6 : 1); dvx = SW.x * k; dvy = SW.y * k; this.face(t.x - this.x); }
@@ -158,6 +165,37 @@ export class Trex extends Unit {
     this.turn(dt);
     this.computePose(dt);
     this.carry();
+  }
+
+  // ---- 불 ---- 달아나거나 비켜설 방향 { x, y, k = 빠르기 }, 신경 안 써도 되면 null
+  fireSense(dt) {
+    const H = this.H, F = this.def.fire, src = this.fireSrc && this.fireSrc.alive ? this.fireSrc : null;
+    this.braveT -= dt;
+    if (this.fleeT > 0) {   // 내달리며 털어 내서 불이 빨리 꺼짐
+      this.fleeT -= dt; this.burnT -= dt * 0.8; if (this.fleeT <= 0 || !(this.burnT > 0)) { this.fleeT = 0; this.braveT = F.brave; this.retarget = 0; } }
+    else if (this.burnT > 0 && this.braveT <= 0 && this.atk !== 'tail') {   // 불이 막 붙음: 물고 있던 것도 놓고 달아남
+      if (this.atk) { this.drop(); this.finish(); }
+      this.fleeT = F.flee; this.faceAt = -9; this.sHead.impulse(26); SFX.trexRoar(this.x);
+    }
+    if (this.fleeT > 0) return this.escape(src);
+    // 아직 안 붙었을 때: 멀리서 뿜는 불줄기 속을 그대로 걸어 들어가지 않고 옆으로 벗어남. 코앞이면 그냥 덤빔
+    if (!src || this.braveT > 0 || igniteK(this) < 0.25 || Math.hypot(src.x - this.x, src.y - this.y) < F.near * H) { this.weave = 0; return null; }
+    const b = this.world.bounds;
+    if (!this.weave) this.weave = this.y < src.y ? -1 : 1;
+    if (this.weave < 0 && this.y < b.y0 + H || this.weave > 0 && this.y > b.y1 - H) this.weave = -this.weave;
+    return { x: Math.sign(src.x - this.x) * 0.45, y: this.weave * 0.9, k: 1 };
+  }
+  // 불에서 멀어지면서 불줄기 옆으로 빠지는 쪽. 벽에선 따라 미끄러지고, 구석에 몰려 갈 데가 없으면 null (맞서 싸움)
+  escape(src) {
+    const H = this.H, b = this.world.bounds, o = src || this.target; if (!o) return null;
+    const dx = this.x - o.x, dy = this.y - o.y, l = Math.hypot(dx, dy) || 1, wr = 1.6 * H, wall = (v) => (v < wr ? (wr - v) / wr : 0);
+    let x = dx / l, y = dy / l + (dy < 0 ? -0.7 : 0.7);
+    const wx = wall(this.x - b.x0) - wall(b.x1 - this.x), wy = wall(this.y - b.y0) - wall(b.y1 - this.y);
+    if (wx * x < 0) x *= 1 - Math.abs(wx);
+    if (wy * y < 0) y *= 1 - Math.abs(wy);
+    x += wx * 0.6; y += wy * 0.6;
+    const m = Math.hypot(x, y); if (m < 0.35 && l < 2.4 * H) return null;
+    return { x: x / (m || 1), y: y / (m || 1), k: 1 };
   }
 
   // ---- 판단 ----
@@ -540,7 +578,7 @@ export class Trex extends Unit {
     if (this.atk || this.time < this.steadyAt) return;
     super.stun(Math.min(sec, this.def.stunMax)); this.steadyAt = this.time + this.def.steady;
   }
-  onDie() { this.drop(); this.grip = null; if (this.atk) { this.base.set(this.view.a); this.base.t = this.base.a; this.facing = this.base.f; this.settle(); } this.twist = 0; this.flash = 3; this.target = null; this.atk = null; this.pause = 0; }
+  onDie() { this.drop(); this.fleeT = 0; this.grip = null; if (this.atk) { this.base.set(this.view.a); this.base.t = this.base.a; this.facing = this.base.f; this.settle(); } this.twist = 0; this.flash = 3; this.target = null; this.atk = null; this.pause = 0; }
 
   updateDying(dt) {
     const t = this.stateTime, H = this.H, w = this.world;
@@ -561,7 +599,7 @@ export class Trex extends Unit {
   // ---- 움직임 ----
   // 두 발 걸음: 디딘 발은 몸이 나아간 만큼 뒤로 → 땅에 붙어 보임. 보폭이 크고 느려서 한 발 한 발이 쿵쿵 울림
   walk(dt) {
-    const d = this.def, H = this.H, a = this.atk, sp = Math.hypot(this.vx + this.kx, this.vy + this.ky) + (a ? 0 : Math.min(60, Math.abs(wrap(this.base.a - (this.stepA ?? this.base.a))) / dt * 0.25 * H)),   // 제자리에서 돌 때도 발을 옮겨 디딤
+    const d = this.def, H = this.H, a = this.atk, sp = Math.hypot(this.vx + this.kx, this.vy + this.ky) + (a ? 0 : Math.min(60, Math.abs(wrap(this.base.a - (this.stepA ?? this.base.a))) / dt * 0.25 * H)) * (this.burnT > 0 ? 1 + RUSH : 1),   // 제자리에서 돌 때도 발을 옮겨 디딤
       step = !a || a === 'drive' && this.at < 0.54 || (a === 'bite' || a === 'swing') && this.at < 0.2;
     this.runK = lerp(this.runK, a ? 0 : clamp((sp - d.speed * 1.15) / (d.runSpeed * 0.92 - d.speed * 1.15), 0, 1), 1 - Math.exp(-5 * dt));
     this.mv = lerp(this.mv, step ? clamp(sp / 30, 0, 1) : 0, 1 - Math.exp(-(step ? 8 : 16) * dt));
@@ -601,6 +639,7 @@ export class Trex extends Unit {
       let q = POSE.stand, rate = 5;
       if (st === 'dying') { q = ts < 0.15 ? POSE.gasp : POSE.dead; rate = ts < 0.15 ? 14 : 6; }
       else if (st === 'hit') { q = POSE.hit; rate = 11; }
+      else if (this.fleeT > 0) { q = POSE.sear; rate = 9; }
       else if (r > 0.35) q = POSE.stride;
       else if (this.target && (this.target.airborne || (this.target.alt || 0) > 14) && mv < 0.5) q = POSE.watch;
       else if (mv > 0.3 || this.target) q = POSE.prowl;
@@ -623,6 +662,7 @@ export class Trex extends Unit {
     if (st === 'idle' && !this.target) {   // 적이 없을 땐 두리번거리며 냄새를 맡음
       const g = Math.sin(this.time * 0.5 + this.id); P.yaw += clamp(g * 2, -1, 1) * 18; P.head += Math.max(0, Math.sin(this.time * 0.8)) * 5;
     }
+    if (this.fleeT > 0 && !a && st !== 'dying') { P.yaw += Math.sin(this.time * 13) * 20; P.head += Math.cos(this.time * 9) * 7; P.jaw += Math.sin(this.time * 9) * 8; }   // 불을 털어 내려 머리를 내저음
     if (a === 'drive' && s < 0.54) { const g = Math.min(1, s / 0.1); P.yaw += Math.sin(s * 14) * 20 * g; P.head += Math.cos(s * 14) * 6 * g; }
     if (a === 'roar' && s > 0.42 && s < 1.2) { const k = (s - 0.42) / 0.78, g = Math.sin(Math.PI * clamp(k, 0, 1)) ** 0.5; P.head += Math.sin(s * 47) * 2 * g; P.jaw += Math.sin(s * 39) * 3 * g; P.yaw += lerp(-22, 22, ease(k)) * g; P.hy += Math.sin(s * 41) * 0.006 * g; }   // 고개를 천천히 돌리며 포효
     // 꼬리: 몸이 돌면 반대로 처지고, 모든 움직임을 늦게 따라감

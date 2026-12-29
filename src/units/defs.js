@@ -483,6 +483,7 @@ export const DEFS = {
     pounce: { leap: 0.38, hit: 0.58, end: 1.04, min: 1.5, max: 2.9, reach: 1.5, damage: 46, side: 18, r: 0.75, knock: 600, stun: 0.5, cooldown: 3.5 },   // min~max ×H 거리에서 한 번에 reach ×H만 뜀
     stomp: { hit: 0.46, end: 0.9, r: 0.95, damage: 36, crush: 2, wave: 10, knock: 330, stun: 0.35, cooldown: 3 },   // 발밑의 적 crush명까지 밟고, 둘레는 밀려남
     tail: { hit: 0.42, to: 0.8, end: 1.14, r: 2, damage: 40, knock: 1100, stun: 0.6, cooldown: 3 },   // hit~to 동안 반 바퀴
+    fire: { flee: 2, brave: 5, near: 2.2 },   // 불붙으면 flee초 달아나고, 그 뒤 brave초 동안은 불을 무릅쓰고 싸움. near ×H보다 멀 때만 불줄기를 비켜섬
     shove: { damage: 6, knock: 300, stun: 0.3, mass: 2.6 },   // 걷다가 부딪힌 적 (이보다 무거우면 안 밀림)
     roar: { hit: 0.42, end: 1.4, from: 4.6, r: 5, fear: 32, push: 170, cooldown: 16 },   // from: 이만큼 가까워지면 포효
     iconScale: 0.46,
