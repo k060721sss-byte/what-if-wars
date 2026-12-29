@@ -13,7 +13,7 @@ export const EN = {
   '소리 켜기': 'Sound on', '소리 끄기': 'Sound off',
   '파랑팀': 'Blue Team', '빨강팀': 'Red Team',
   '파티클': 'particles',
-  '드래곤': 'Dragon', '영혼 주술사': 'Soul Shaman', '골렘': 'Golem', '작은 골렘': 'Small Golem', '신화': 'Myth',
+  '드래곤': 'Dragon', '영혼 주술사': 'Soul Shaman', '얼음마녀': 'Ice Witch', '골렘': 'Golem', '작은 골렘': 'Small Golem', '신화': 'Myth',
   '매머드': 'Mammoth', '티라노': 'T-Rex', '검치호': 'Sabertooth', '고대': 'Prehistoric',
   // 코스트 · 공유 · 결과
   '대결 공유': 'Share battle',

@@ -135,6 +135,14 @@ export const SHEETS = {
     { n: '도망', at: [40, 0], foe: 'ape', init: (u) => { u.brave = false; u.neverFlee = false; u.fear = 100; }, when: after(35) },
     { n: '쓰러지는 중', fx: 1, init: kill(1), when: (u) => u.stateTime > .28 }, { n: '쓰러짐', fx: 1, init: kill(1), when: (u) => u.stateTime > 1.6 },
   ] },
+  icewitch: { w: 150, h: 150, cols: 7, cells: [
+    { n: '대기', when: after(60), fx: 1 }, { n: '이동', at: [1500, 0], when: after(90), fx: 1 }, { n: '물러남', at: [150, 0], when: after(50), fx: 1 },
+    { n: '겨누기', at: [350, 0], when: st('windup', .35) }, { n: '쏘기', at: [350, 0], when: st('strike', .2), fx: 1 }, { n: '쏜 뒤', at: [350, 0], when: st('recover', .1), fx: 1 }, { n: '기절', at: [300, 0], init: (u) => u.stun(3), when: after(40), fx: 1 },
+    { n: '서리 웅크림', at: [40, 0], init: (u) => { u.novaCD = 0; }, when: (u) => u.act === 'nova' && u.state === 'windup' && u.stateTime > .2 }, { n: '서리 폭발', at: [40, 0], init: (u) => { u.novaCD = 0; }, when: (u) => u.act === 'nova' && u.state === 'strike' && u.stateTime > .1, fx: 1 },
+    { n: '도망', at: [40, 0], foe: 'ape', init: (u) => { u.neverFlee = false; u.fear = 100; u.novaCD = 9; }, when: after(35) },
+    { n: '얼음상', fx: 1, init: kill(1), when: (u) => u.stateTime > .25 }, { n: '부서짐', fx: 1, init: kill(1), when: (u) => u.stateTime > .41 },
+    ...dirs('대기', 900, after(70)), ...dirs('겨누기', 350, st('windup', .35)), ...dirs('쏘기', 350, st('strike', .2)), ...dirs('이동', 1500, after(75)),
+  ] },
   eagle: { w: 200, h: 270, cols: 7, cy: .86, cells: [
     { n: '앉음', init: (u) => { u.waitT = 9; }, when: after(30) }, { n: '날아오름', at: [900, 0], when: (u) => u.state === 'takeoff' && u.alt > 25 }, { n: '내리꽂기', at: [260, 0], when: st('dive', .16) },
     { n: '낚아챔', at: [260, 0], when: st('carry', .08) }, { n: '들고 오름', at: [260, 0], when: st('carry', .7) }, { n: '떨어뜨림', at: [260, 0], when: (u) => u.state === 'climb' && u.stateTime > .15 },

@@ -655,6 +655,34 @@ export const DEFS = {
       hand: '#a08c78', handFar: '#83715f', wood: '#6d5238',
     },
   },
+  icewitch: {
+    fireResist: 0.6,
+    chillK: 0,           // 냉기에 안 느려짐
+    name: '얼음마녀',
+    ranged: true,        // 방패병 호위 대상
+    height: 64,          // 머리 꼭대기까지 약 0.9H (모자는 이보다 위로 나옴)
+    hover: 0.035,        // ×H, 떠 있는 높이
+    hp: 140,
+    mass: 1,
+    speed: 46,           // px/s (솔져 52)
+    accel: 200,
+    decel: 170,
+    radius: 0.3,         // ×H
+    range: 8.2,          // ×H, 얼음 창 사거리 (솔져 12.3보다 짧음)
+    nearR: 3.2,          // ×H, 적이 이 안이면 창이 자라는 동안 물러남
+    nearFar: 4.2,
+    nearSpeed: 1.35,
+    dash: 3.6,           // 서리 폭발 뒤 미끄러져 물러나는 속도 배수
+    tooClose: 1.2,       // ×H, 붙잡혔을 땐
+    closeMax: 0.5,       //  이만큼(초) 벗어나지 못하면 그냥 쏨
+    castMove: 0.25,      // 쏘는 동안 이동 속도 배수
+    lance: { windup: 0.42, strike: 0.44, gap: 0.16, recover: 0.3, cooldown: 0.7, grow: 0.65, damage: 26, knock: 45, speed: 520, chill: 0.5, len: 24 },   // 세 개를 gap초 간격으로
+    shatter: { damage: 52, splash: 46, r: 86, knock: 130, chill: 0.35, left: 0.35 },   // 다 언 적이 또 맞으면 깨짐. left = 깨진 뒤 남는 냉기
+    nova: { from: 0.75, windup: 0.26, strike: 0.14, recover: 0.2, cooldown: 6.5, r: 1.75, damage: 24, knock: 620, chill: 0.6, dash: 0.55 },   // from·r ×H
+    spring: { f: 2.6, z: 0.6 },
+    look: { staff: true, hat: true, belt: true },
+    colors: { robe: '#4d6480', robeFar: '#3c4f66', sleeve: '#5a7391', belt: '#2f3d50', band: '#a3c9d6', fur: '#d9d8d0', hair: '#c3d3d6', skin: '#e6c6ac', hat: '#435872', staff: '#6d5238' },
+  },
   dummy: {
     soul: 0,
     name: '허수아비',

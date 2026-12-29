@@ -14,6 +14,7 @@ import { Dragon } from '../units/Dragon.js';
 import { Dog } from '../units/Dog.js';
 import { Chicken, CHICK_MANY, drawChickShadows, drawChickRings } from '../units/Chicken.js';
 import { Soulmage } from '../units/Soulmage.js';
+import { IceWitch } from '../units/IceWitch.js';
 import { Eagle } from '../units/Eagle.js';
 import { Golem, Golemkin } from '../units/Golem.js';
 import { Mammoth } from '../units/Mammoth.js';
@@ -25,6 +26,7 @@ import { Bolts } from './Bolts.js';
 import { Grenades } from './Grenades.js';
 import { Boulders } from './Boulders.js';
 import { Souls } from './Souls.js';
+import { Frost, slowK, frostTick, icedStep, drawFrosted } from './Frost.js';
 import { liftStep, drawLifted, clearLift } from './Lift.js';
 import { rideStep, rocked } from './Ride.js';
 import { prepareWraiths, drawWraith } from '../fx/wraith.js';
@@ -40,7 +42,7 @@ export const TEAMS = [
 
 const NONE = [];
 const byId = (a, b) => a.id - b.id;
-const TYPES = { ape: Ape, dummy: Dummy, soldier: Soldier, tanker: Tanker, viking: Viking, rhino: Rhino, dog: Dog, chicken: Chicken, dragon: Dragon, ballista: Ballista, grenadier: Grenadier, soulmage: Soulmage, eagle: Eagle, golem: Golem, golemkin: Golemkin, mammoth: Mammoth, trex: Trex, saber: Saber };
+const TYPES = { ape: Ape, dummy: Dummy, soldier: Soldier, tanker: Tanker, viking: Viking, rhino: Rhino, dog: Dog, chicken: Chicken, dragon: Dragon, ballista: Ballista, grenadier: Grenadier, soulmage: Soulmage, icewitch: IceWitch, eagle: Eagle, golem: Golem, golemkin: Golemkin, mammoth: Mammoth, trex: Trex, saber: Saber };
 
 // 겹친 두 유닛을 질량에 따라 밀어냄 (World.resolveOverlap)
 function pushApart(u, o) {
@@ -84,6 +86,7 @@ export class World {
     this.grenades = new Grenades(this);
     this.boulders = new Boulders(this);   // 골렘이 던진 바위
     this.souls = new Souls(this);   // 영혼 주술사: 날아가는 영혼·악령
+    this.frost = new Frost(this);   // 얼음마녀: 얼음 창·냉기
     this.wraiths = [];
     this.midX = 400;          // 팀 경계선 (main에서 화면 가운데로 갱신)
     this.battle = false;      // 양팀 모두 살아있는 상태를 한 번이라도 거쳤는지
@@ -133,7 +136,7 @@ export class World {
     this.teamMode = on; this.battle = false; this.time = 0;
     this.phase = on && !this.autoStart ? 'prep' : 'fight';
     // 방향이 바뀌는 유닛은 새로 만들어 자세를 새 방향에 맞춤 (배치 중엔 update가 없어 자세가 안 갱신됨)
-    this.souls.clear();
+    this.souls.clear(); this.frost.clear();
     for (const u of this.units) { if (u.heldBy || u.lifted > 0 || u.holding) clearLift(u); u.putDown?.(); }
     this.units = this.units.filter((u) => !u.wraith).map((u) => {
       const team = on ? (u.x < this.midX ? 0 : 1) : null;
@@ -148,7 +151,7 @@ export class World {
   }
   start() { this.phase = 'fight'; this.time = 0; }
   get canStart() { return this.teamMode && this.phase === 'prep' && this.teamCount(0) > 0 && this.teamCount(1) > 0; }
-  clear() { this.battle = false; this.time = 0; if (this.teamMode && !this.autoStart) this.phase = 'prep'; this.units.length = 0; this.particles.clear(); this.bullets.clear(); this.bolts.clear(); this.grenades.clear(); this.boulders.clear(); this.souls.clear(); }
+  clear() { this.battle = false; this.time = 0; if (this.teamMode && !this.autoStart) this.phase = 'prep'; this.units.length = 0; this.particles.clear(); this.bullets.clear(); this.bolts.clear(); this.grenades.clear(); this.boulders.clear(); this.souls.clear(); this.frost.clear(); }
   // 마릿수엔 악령을 넣지 않음 (주인 영혼 주술사가 죽으면 함께 사라지므로 승패는 본체로 판정)
   teamCount(team, type) { let n = 0; for (const u of this.units) if (u.team === team && u.alive && !u.wraith && (!type || u.type === type)) n++; return n; }
   count(type) { let n = 0; for (const u of this.units) if (u.type === type && u.alive && !u.wraith) n++; return n; }
@@ -177,7 +180,7 @@ export class World {
     if (prep) this.resolveOverlap();   // 배치 중에도 겹친 유닛은 밀어서 벌림
     if (prep) for (const u of this.units) u.idleTick?.(dt);   // 배치 중에도 대기 동작·등장 연출은 움직임
     if (!prep) {
-      for (const u of this.units) { if ((u.heldBy || u.lifted > 0 || u.liftRot) && liftStep(u, dt)) continue; if (u.wraith && this.souls.tick(u, dt)) continue; this.acting = u; u.update(dt); if (u.burnT > 0 || u.heat > 0) burnTick(u, dt); if (u.alive && (u.burnT > 0 || u.fireScareT > this.clock)) fireRush(u); }
+      for (const u of this.units) { if (u.iced !== undefined) { icedStep(u, dt); continue; } if (u.chill > 0) frostTick(u, dt); if ((u.heldBy || u.lifted > 0 || u.liftRot) && liftStep(u, dt)) continue; if (u.wraith && this.souls.tick(u, dt)) continue; this.acting = u; u.update(dt * slowK(u)); if (u.burnT > 0 || u.heat > 0) burnTick(u, dt); if (u.alive && (u.burnT > 0 || u.fireScareT > this.clock)) fireRush(u); }
       this.acting = null;   // 지금 움직이는 유닛 (등에 매달린 검치호는 큰 유닛 자신의 공격에 안 맞음)
       this.resolveOverlap();
       for (const u of this.units) if (u.riders && (u.riders.length || u.rock || u.shakeT > 0)) rideStep(u, dt);   // 등에 매달린 유닛 (core/Ride.js)
@@ -185,6 +188,7 @@ export class World {
       this.bolts.update(dt);
       this.grenades.update(dt);
       this.boulders.update(dt);
+      this.frost.update(dt);
       for (const u of this.units) if (!u.alive && !u.soulOut) { u.soulOut = true; this.souls.onDeath(u); }
       this.souls.update(dt);
     }
@@ -296,6 +300,9 @@ export class World {
     if (h.rock || h.rockPrev) rocked(ctx, u, a, () => this.drawBody(ctx, u, a)); else this.drawBody(ctx, u, a);
   }
   drawBody(ctx, u, a) {
+    if (u.chill > 0.1 || u.iced > 0) drawFrosted(ctx, u, (c) => this.drawPlain(c, u, a)); else this.drawPlain(ctx, u, a);
+  }
+  drawPlain(ctx, u, a) {
     if (u.lifted > 0 || u.liftRot) drawLifted(ctx, u, a, () => (u.wraith ? drawWraith(ctx, u) : u.draw(ctx, a)));
     else if (u.wraith) { const up = u.drawAlt ? u.drawAlt(a) : 0; if (up) { ctx.save(); ctx.translate(0, -up); } drawWraith(ctx, u); if (up) ctx.restore(); }
     else u.draw(ctx, a);
@@ -324,6 +331,7 @@ export class World {
     this.bolts.draw(ctx);
     this.grenades.draw(ctx);
     this.souls.draw(ctx, a);
+    this.frost.draw(ctx, a);
     for (const p of pool) if (p.on && p.layer !== 'ground') drawParticle(ctx, p);
     for (const u of this.units) if (u.def.bigUnit && u.hpShowAt != null) this.drawHpBar(ctx, u, a);
     ctx.restore();

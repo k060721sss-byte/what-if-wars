@@ -24,7 +24,7 @@ function shade(v) {   // 밝기만 남겨 어두운 보라 계열로
   if (CMAP.size < 4000) CMAP.set(v, o);
   return o;
 }
-class GhostCtx {
+export class GhostCtx {
   constructor(c) { this.c = c; this.ghost = true; this.eyes = []; this.eye = false; this.pupil = 0; this.px = this.py = this.pr = 0; }
   get fillStyle() { return this.c.fillStyle; }
   set fillStyle(v) {

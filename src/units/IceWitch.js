@@ -1,0 +1,212 @@
+import { Unit } from './Unit.js';
+import { charColors } from '../ai/Burn.js';
+import { Spring } from '../anim/Spring.js';
+import { View, PoseMix } from '../anim/View.js';
+import { clamp, lerp } from '../anim/Ease.js';
+import { findTarget, separation } from '../ai/Steering.js';
+import { dodge } from '../ai/Dodge.js';
+import { shelter } from '../ai/Guard.js';
+import { backOff } from '../ai/BackOff.js';
+import { initMorale, updateMorale, addFear, MORALE } from '../ai/Morale.js';
+import { chill, iceHit, freezeDead } from '../core/Frost.js';
+import { POSE, layPose } from './icePose.js';
+import { drawIceWitch, drawShard, drawHatProp } from './iceArt.js';
+import { FROST, frostRing, icePatch, mist, snow } from '../fx/frost.js';
+import { glow } from '../fx/wraith.js';
+import { matchup } from '../core/Matchup.js';
+import * as FX from '../fx/effects.js';
+import * as SFX from '../audio/Sfx.js';
+
+const rnd = (a, b) => a + Math.random() * (b - a);
+const sep = { x: 0, y: 0 }, fdir = { x: 0, y: 0 }, dgo = { x: 0, y: 0, k: 1 };
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+// 얼음마녀: 몸 둘레에 얼음 창을 띄워 두고 연달아 쏘는 원거리 딜러. 맞은 적은 점점 느려지고, 다 언 적은 얼음이 깨지며 터짐 (core/Frost.js)
+//  본체는 약함. 적이 붙으면 서리를 터뜨려 밀어내고 미끄러지듯 물러남
+export class IceWitch extends Unit {
+  constructor(world, x, y) {
+    super(world, 'icewitch', x, y);
+    this.H = this.def.height * this.variance.scale;
+    const s = this.def.spring;
+    this.view = new View(this.facing);
+    this.pose = new PoseMix(POSE.idle);
+    this.sLean = new Spring(s.f, s.z); this.sHead = new Spring(s.f * 1.4, 0.45); this.sKick = new Spring(s.f * 2, 0.4);
+    this.sHemX = new Spring(1.7, 0.45); this.sHemY = new Spring(1.7, 0.45);   // 옷자락·머리카락은 움직임을 늦게 따라옴
+    this.rangeVar = rnd(0.93, 1.07);
+    this.cooldown = rnd(0.1, 0.7);
+    this.novaCD = rnd(0, 1); this.dashT = 0;
+    this.shards = [1, 1, 1];   // 띄워 둔 얼음 창 (0 = 쏨, 1 = 다 자람)
+    this.aimK = 0; this.aimA = 0;   // 창끝이 위에서 적 쪽으로 돌아간 정도와 그 각도
+    this.act = ''; this.shot = 0;
+    this.engaged = false; this.backing = false; this.closeT = 0; this.trail = 0;
+    this.glowK = 0;
+    initMorale(this);
+    this.P = {};
+    this.computePose(1 / 60);
+  }
+  get attacking() { return this.state === 'windup' || this.state === 'strike' || this.state === 'recover'; }
+
+  update(dt) {
+    this.prevX = this.x; this.prevY = this.y;
+    if (this.freeze > 0) { this.freeze--; return; }
+    if (this.flash > 0) this.flash--;
+    this.time += dt; this.stateTime += dt;
+    if (this.state === 'dying') { this.updateDying(dt); return; }
+    const d = this.def, H = this.H, maxS = d.speed * this.variance.speed, w = this.world;
+    this.retarget -= dt;
+    if (this.retarget <= 0 || (this.target && !this.target.alive)) { this.retarget = 0.4; this.target = findTarget(this, w.units); }
+    this.cooldown -= dt; this.novaCD -= dt; this.dashT -= dt;
+    if (!this.attacking || this.act !== 'lance') for (let i = 0; i < 3; i++) this.shards[i] = Math.min(1, this.shards[i] + dt / d.lance.grow);
+
+    // --- 판단: 사거리까지만 다가가고, 적이 붙으면 서리 폭발 뒤 물러남 ---
+    let dvx = 0, dvy = 0;
+    const t = this.target;
+    let flee = this.state !== 'hit' && updateMorale(this, dt, fdir);
+    this.engaged = false;
+    if (this.state !== 'hit') {
+      const dx = t ? t.x - this.x : 0, dy = t ? t.y - this.y : 0, dist = t ? Math.hypot(dx, dy * 1.2) : Infinity, R = d.range * H * this.rangeVar;
+      if (dist > R * 1.15) flee = false;   // 겁이 덜 가셨어도 적이 멀면 다시 다가감
+      const sp1 = Math.hypot(this.vx, this.vy), near = this.backing = dist < (this.backing ? d.nearFar : d.nearR) * H + (t ? t.radius : 0);
+      this.closeT = dist < d.tooClose * H + (t ? t.radius : 0) ? this.closeT + dt : 0;
+      const sh = flee ? shelter(this, fdir) : null, hidden = sh && sh.safe, sp = this.dashT > 0 ? d.dash : d.nearSpeed;
+      if (flee && !hidden) { dvx = (sh ? sh.x : fdir.x) * maxS * MORALE.fleeSpeed; dvy = (sh ? sh.y : fdir.y) * maxS * MORALE.fleeSpeed; }
+      else if ((near || this.dashT > 0) && t && !hidden && (this.dashT > 0 || this.cooldown > 0 || this.closeT > 0)) { backOff(this, t, fdir); dvx = fdir.x * maxS * sp; dvy = fdir.y * maxS * sp; }   // 쏠 준비가 됐으면 멈춰 쏘고, 창이 자라는 동안 물러남
+      else if (t && dist > R) { const l = Math.hypot(dx, dy) || 1; dvx = dx / l * maxS; dvy = dy / l * maxS; }
+      else if (t) this.engaged = true;
+      if (!this.attacking && t) {
+        if (this.novaCD <= 0 && this.crowded()) this.begin('nova');
+        else if (dist < R * 1.1 && this.cooldown <= 0 && this.dashT <= 0 && !(flee && !hidden && dist < MORALE.kiteR * H && sp1 > 12 && this.closeT < d.closeMax)) this.begin('lance');
+      }
+      if (this.attacking) { const k = this.act === 'lance' ? d.castMove : 0; dvx *= k; dvy *= k; }
+      if (t && !dvx && !dvy) this.facing = Math.sign(dx) || this.facing;
+    }
+    separation(this, w.grid, sep);
+    dvx += sep.x * maxS * 1.6; dvy += sep.y * maxS * 1.6;
+    const sp0 = Math.hypot(this.vx, this.vy);
+    if (!this.attacking && this.state !== 'hit') { const s = sp0 > 6 ? 'move' : 'idle'; if (this.state !== s) this.setState(s); }
+    if (this.state !== 'hit' && dodge(this, dt, dgo)) { dvx = dgo.x * dgo.sp; dvy = dgo.y * dgo.sp; }
+
+    // --- 물리 (얼음 위를 미끄러지듯) ---
+    const ex = dvx - this.vx, ey = dvy - this.vy, el = Math.hypot(ex, ey), step = (Math.hypot(dvx, dvy) > sp0 ? d.accel : d.decel) * (this.dashT > 0 ? 2.5 : 1) * dt;
+    if (el <= step) { this.vx = dvx; this.vy = dvy; } else { this.vx += ex / el * step; this.vy += ey / el * step; }
+    this.integrate(dt);
+    if (!this.engaged && !this.attacking && Math.abs(this.vx) > 10) this.facing = Math.sign(this.vx);
+    this.trail += Math.hypot(this.x - this.prevX, this.y - this.prevY);
+    if (this.trail > 9) { this.trail = 0; icePatch(w.particles, this.x, this.y, 0.2 * H); }
+
+    this.stepState();
+    if (this.state === 'hit' && this.stunDur > 0 && (this.starT = (this.starT || 0) - dt) <= 0) { this.starT = 0.7; FX.stars(w.particles, this, H * 1.2); }
+
+    // --- 보는 방향 ---
+    const v = this.view;
+    if (this.state === 'hit') v.to(dt, v.t, 13);
+    else if (t && (this.engaged || this.attacking)) v.look(dt, t.x - this.x, t.y - this.y, 9);
+    else if (sp0 > 10) v.look(dt, this.vx, this.vy, 9);
+    else v.look(dt, 0, 0);
+    this.computePose(dt);
+  }
+
+  stepState() {
+    const d = this.def, st = this.state, ts = this.stateTime, T = d[this.act];
+    if (st === 'windup' && ts >= T.windup) { this.setState('strike'); this.shot = 0; if (this.act === 'nova') this.nova(); }
+    else if (st === 'strike') {
+      if (this.act === 'lance') while (this.shot < 3 && ts >= this.shot * T.gap) this.fire(this.shot++);
+      if (ts >= T.strike) this.setState('recover');
+    } else if (st === 'recover' && ts >= T.recover) {
+      if (this.act === 'nova') { this.novaCD = T.cooldown * this.variance.cooldown; this.dashT = T.dash; } else this.cooldown = T.cooldown * this.variance.cooldown;
+      this.setState('idle');
+    } else if (st === 'hit' && ts >= Math.max(0.3, this.stunDur || 0)) { if (this.stunDur > 0) addFear(this, MORALE.stunWake); this.stunDur = 0; this.setState('idle'); }
+  }
+  begin(act) { this.act = act; this.setState('windup'); if (act === 'nova') SFX.iceCharge(this.x); }
+
+  // 서리 폭발을 쓸 만큼 적이 붙었나 (땅에 있는 적만)
+  crowded() {
+    let n = false;
+    this.world.frost.splash(this, this.x, this.y, this.def.nova.from * this.H, null, () => { n = true; });
+    return n;
+  }
+  nova() {
+    const w = this.world, d = this.def.nova, r = d.r * this.H;
+    w.frost.splash(this, this.x, this.y, r, null, (o, dx, dy) => { iceHit(o, d.damage * matchup('icewitch', o.type), dx, dy, d.knock, false, dx, dy); if (!o.blocked) chill(o, d.chill); });
+    frostRing(w.particles, this.x, this.y, r, 10); mist(w.particles, this.x, this.y, 10, 6, 26);
+    this.glowK = 1.4; w.camera.shake(2.5); SFX.iceNova(this.x);
+  }
+
+  // i번째로 띄운 얼음 창의 자리 (유닛 기준 화면 가로, 높이)
+  shardAt(i, o) {
+    const H = this.H, a = -Math.PI / 2 - this.view.c * 0.75 + (i - 1) * 0.62, bob = Math.sin(this.time * 2.6 + i * 2) * 0.02 * H;
+    o.x = this.P.head.x + Math.cos(a) * 0.42 * H - 0.05 * this.view.c * H;
+    o.z = -(this.P.head.y + Math.sin(a) * 0.36 * H - 0.08 * H + bob);
+    return o;
+  }
+  // 얼음 창 하나. 쏘려던 적이 그새 쓰러졌으면 다음 적에게
+  fire(i) {
+    let t = this.target;
+    if (!t || !t.alive || t.remove) t = this.target = findTarget(this, this.world.units);
+    const s = this.shardAt(i, SH);
+    if (!t) return;
+    this.world.frost.shoot(this, t, this.x + s.x, this.y, s.z);
+    this.shards[i] = 0; this.sKick.impulse(3); this.glowK = 1.2;
+    snow(this.world.particles, this.x + s.x, this.y, s.z);
+    SFX.iceShot(this.x);
+  }
+
+  onHit(dx, dy, k) {
+    this.sLean.impulse(-dx * this.facing * k * 0.03);
+    if (this.state !== 'dying') { this.setState('hit'); if (k > 120 && this.hp > 0) FX.stars(this.world.particles, this, this.H * 1.2); }
+  }
+  onLightHit(dx) { this.sLean.impulse(-dx * this.facing * 2.5); }
+  // 쓰러지면 제 몸이 얼음이 되어 부서지고 머리 장식만 남음
+  onDie() { this.airborneDead = this.airborne; if (!this.airborne) freezeDead(this); }
+  updateDying(dt) {   // 하늘에서 떨어져 죽었을 때: 땅에 닿으면 얼어 부서짐
+    if (!this.airborne) freezeDead(this);
+    this.computePose(dt);
+  }
+  onShatter() {
+    const H = this.H;
+    this.world.particles.spawn({ kind: 'custom', drawFn: drawHatProp, x: this.x, y: this.y + 1, z: 0.85 * H, vx: this.view.f * -25, vy: 4, vz: 120, gravity: 800, bounce: 0.25, rot: 0, rotVel: -this.view.f * 2,
+      maxLife: 1e9, size: H, dir: this.view.f, colors: this.def.colors, look: this.def.look, layer: 'ground' });
+  }
+
+  computePose(dt) {
+    const H = this.H, st = this.state, d = this.def, maxS = d.speed * this.variance.speed, sp = Math.hypot(this.vx, this.vy), stun = st === 'hit' && this.stunDur > 0;
+    let name = sp > maxS * 1.15 ? 'flee' : sp > 12 ? 'move' : 'idle';
+    if (stun) name = 'stun'; else if (st === 'hit') name = 'hit';
+    else if (this.attacking) name = this.act === 'nova' ? (st === 'windup' ? 'gather' : 'nova') : st === 'windup' ? 'aim' : 'cast';
+    const q = this.pose.to(dt, POSE[name], st === 'strike' ? 24 : 10);
+    const casting = this.attacking && this.act === 'lance', t = this.target;
+    this.aimK += ((casting ? 1 : 0) - this.aimK) * Math.min(1, dt * (casting ? 12 : 6));
+    if (t && casting) this.aimA = Math.atan2((t.y - (t.alt || 0) - 0.5 * (t.H || 48)) - (this.y - 0.9 * H), t.x - this.x);
+    this.glowK += ((this.attacking && st === 'windup' ? 1.1 : 0.4) - this.glowK) * Math.min(1, dt * 4);
+    const kick = this.sKick.update(dt, 0), lean = this.sLean.update(dt, q.lean + (stun ? Math.sin(this.time * 4.5) * 0.08 : 0)) - kick * 0.02, head = this.sHead.update(dt, lean + q.head);
+    const hemX = this.sHemX.update(dt, clamp(-this.vx / maxS, -2, 2) * 0.13), hemY = this.sHemY.update(dt, clamp(-this.vy / maxS, -2, 2) * 0.035);
+    layPose(this.P, this.view, H, q, { lean, head, hemX, hemY, lift: d.hover * H * (1 + 0.25 * Math.sin(this.time * 2.6)) });
+  }
+
+  interp(a) {
+    this.drawX = lerp(this.prevX, this.x, a); this.drawY = lerp(this.prevY, this.y, a);
+    return { ox: this.drawX - this.x, oy: this.drawY - this.y };
+  }
+  drawShadow(ctx, a) {
+    const { ox, oy } = this.interp(a), H = this.H;
+    ctx.globalAlpha = 0.16 * this.alpha; ctx.fillStyle = '#000';
+    ctx.beginPath(); ctx.ellipse(this.x + ox, this.y + oy, 0.25 * H, 0.075 * H, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+  }
+  draw(ctx, a) {
+    const { ox, oy } = this.interp(a), H = this.H, P = this.P, c = charColors(this, this.def.colors), W = this.flash > 0, L = this.def.look, g = this.glowK;
+    ctx.save(); ctx.globalAlpha = this.alpha; ctx.translate(this.x + ox, this.y + oy); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    glow(ctx, 0, -0.01 * H, 0.38 * H, 0.45, FROST, 0.1 * H);
+    const tip = L.staff ? P.top : P.L;
+    glow(ctx, tip.x, tip.y - 0.05 * H, (0.18 + 0.13 * g) * H, 0.75, FROST);
+    const up = -Math.PI / 2, turn = wrap(this.aimA - up) * this.aimK;
+    if (this.alive) for (let i = 0; i < 3; i++) {
+      const k = this.shards[i]; if (k < 0.1) continue;
+      const s = this.shardAt(i, SD);
+      drawShard(ctx, s.x, -s.z, 0.24 * H * k, 0.08 * H * k, up + turn, W, 2.4);
+    }
+    drawIceWitch(ctx, H, this.view, P, (k) => (W ? '#fff' : c[k]), { white: W, time: this.time, look: L, mode: !this.alive ? 'dead' : this.state === 'hit' && this.stunDur > 0 ? 'dizzy' : '' });
+    ctx.restore();
+  }
+  drawDebug(ctx) { ctx.fillStyle = '#333'; ctx.font = '10px system-ui'; ctx.fillText(`${Math.ceil(this.hp)} ${this.state} ${this.act}`, this.x - 16, this.y + 14); }
+}
+const SH = { x: 0, z: 0 }, SD = { x: 0, z: 0 };

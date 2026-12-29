@@ -8,6 +8,7 @@ import { clamp, lerp } from '../anim/Ease.js';
 import { findTarget, separation } from '../ai/Steering.js';
 import { dodge } from '../ai/Dodge.js';
 import { shelter } from '../ai/Guard.js';
+import { backOff } from '../ai/BackOff.js';
 import { initMorale, updateMorale, addFear, scareAllies, MORALE } from '../ai/Morale.js';
 import { DEFS } from './defs.js';
 import { glow, drawSoul, spiritBurst, soulWave } from '../fx/wraith.js';
@@ -99,7 +100,7 @@ export class Soulmage extends Unit {
       this.closeT = dist < d.tooClose * H ? this.closeT + dt : 0;
       const sh = flee ? shelter(this, fdir) : null, hidden = sh && sh.safe;
       if (flee && !hidden) { dvx = (sh ? sh.x : fdir.x) * maxS * MORALE.fleeSpeed; dvy = (sh ? sh.y : fdir.y) * maxS * MORALE.fleeSpeed; }
-      else if (near && !hidden) { this.backOff(t); dvx = fdir.x * maxS * d.nearSpeed; dvy = fdir.y * maxS * d.nearSpeed; }
+      else if (near && !hidden) { backOff(this, t, fdir); dvx = fdir.x * maxS * d.nearSpeed; dvy = fdir.y * maxS * d.nearSpeed; }
       else if (t && dist > R) { const l = Math.hypot(dx, dy) || 1; dvx = dx / l * maxS; dvy = dy / l * maxS; }
       else if (t) this.engaged = true;
       if (!this.attacking) {
@@ -146,15 +147,6 @@ export class Soulmage extends Unit {
     return this.state !== 'windup' || t >= T - SLAM ? 'slam' : t < CROUCH ? 'gather' : 'lift';
   }
   begin(act) { this.act = act; this.spots = null; this.setState('windup'); if (act === 'raise') SFX.soulRaise(this.x); }
-
-  // 적 반대쪽으로, 벽에 닿으면 벽을 따라 물러남
-  backOff(t) {
-    let ax = this.x - t.x, ay = this.y - t.y; const l = Math.hypot(ax, ay) || 1; ax /= l; ay /= l;
-    const b = this.world.bounds, m = 0.6 * this.H;
-    if ((this.x < b.x0 + m && ax < 0) || (this.x > b.x1 - m && ax > 0)) { ax = 0; ay = Math.sign(ay) || (this.id % 2 ? 1 : -1); }
-    if ((this.y < b.y0 + m && ay < 0) || (this.y > b.y1 - m && ay > 0)) { ay = 0; ax = Math.sign(ax) || (this.x < (b.x0 + b.x1) / 2 ? 1 : -1); }
-    fdir.x = ax; fdir.y = ay;
-  }
 
   // 악령이 솟을 자리: 적 쪽부터 부채꼴로 여러 줄. 원거리 유닛은 안쪽 줄, 자리가 모자라면 바깥 줄로 이어짐
   layout() {

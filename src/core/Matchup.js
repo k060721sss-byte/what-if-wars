@@ -10,6 +10,7 @@ export const MATCHUP = {
   rhino: { ape: 1.6, golem: 1.7, mammoth: 1.05 },   // 코뿔소 → 고릴라 (고릴라 2마리와 5:5)
   ape: { golem: 1.7 }, viking: { golem: 0.95 }, dog: { golem: 0.8 },   // 돌에는 무거운 주먹이 잘 먹히고 이빨은 안 박힘
   golem: { ape: 0.75, dragon: 0.6 }, boulder: { dragon: 0.8 },
+  icewitch: { trex: 0.65, dragon: 0.65, golem: 0.6, saber: 0.7, ape: 0.9, mammoth: 2, rhino: 1.4, viking: 1.4, dog: 1.5, soldier: 1.6, grenadier: 1.3, eagle: 1.6 },   // 얼음 창 → 큰 적 하나는 냉기로 묶고 계속 쏠 수 있어 덜 아프게, 떼로 오는 적에겐 더 아프게 (매머드는 털가죽이 깎는 걸 상쇄)
   mammoth: { ape: 0.62, rhino: 0.92, golem: 1.5, dragon: 2.1 },   // 매머드 상아 → 고릴라·코뿔소는 덩치로 버팀, 돌은 들이받으면 부서짐 (같은 코스트에서 5:5)
 };
 export const matchup = (atk, tgt) => (MATCHUP[atk] && MATCHUP[atk][tgt]) || 1;

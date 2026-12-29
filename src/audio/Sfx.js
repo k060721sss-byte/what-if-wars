@@ -196,7 +196,7 @@ function metal(dst, { base, dur, gain = 0.3, t = 0, ratios = [1, 2.41, 3.83, 5.2
 }
 
 // ---------- 소리 목록 ----------
-const PLACE_PITCH = { chicken: 900, ape: 330, soldier: 620, tanker: 440, viking: 400, dummy: 520, dragon: 230, ballista: 360, grenadier: 560, soulmage: 300, eagle: 480, golem: 210, mammoth: 170, trex: 210, saber: 300 };
+const PLACE_PITCH = { chicken: 900, ape: 330, soldier: 620, tanker: 440, viking: 400, dummy: 520, dragon: 230, ballista: 360, grenadier: 560, soulmage: 300, icewitch: 430, eagle: 480, golem: 210, mammoth: 170, trex: 210, saber: 300 };
 export function place(type, x) {
   if (!gate('place', 2, 0.04)) return;
   if (sample('place_' + type, x) || (type === 'viking' && sample('place_tanker', x)) || sample('place', x)) return;
@@ -458,6 +458,45 @@ export function soulHit(x) {
   if (!gate('soulhit', 2, 0.08)) return;
   if (sample('soul_hit', x)) return;
   tone(out(x, 0.22), { f0: 260, f1: 130, dur: 0.12, gain: 0.4, a: 0.004 });
+}
+
+// 얼음마녀: 창 쏘기(짧은 바람) / 박힘(잔 얼음이 바스러짐) / 다 언 적이 깨짐 / 얼음상이 부서짐 / 서리 폭발. 높은 유리 소리는 피함
+export function iceShot(x) {
+  if (!gate('iceshot', 3, 0.05)) return;
+  if (sample('ice_shot', x)) return;
+  const d = out(x, 0.32);
+  noise(d, { f0: 700, f1: 2000, ftype: 'bandpass', q: 1.6, dur: 0.13, gain: 0.5, a: 0.02 });
+  tone(d, { f0: 520, f1: 760, dur: 0.09, gain: 0.16, a: 0.01 });
+}
+function crackle(d, n, f, span, gain) { for (let i = 0; i < n; i++) noise(d, { f0: f * rnd(0.7, 1.3), ftype: 'bandpass', q: 3, dur: 0.03, gain: gain * rnd(0.5, 1), a: 0.001, t: i ? rnd(0, span) : 0 }); }
+export function iceHit(x) {
+  if (!gate('icehit', 3, 0.05)) return;
+  if (sample('ice_hit', x)) return;
+  const d = out(x, 0.4);
+  crackle(d, 3, 1900, 0.06, 0.7); tone(d, { f0: 300, f1: 150, dur: 0.07, gain: 0.35, a: 0.002 });
+}
+export function iceBurst(x) {
+  if (!gate('iceburst', 2, 0.09)) return;
+  if (sample('ice_burst', x)) return;
+  const d = out(x, 0.65);
+  tone(d, { f0: 190, f1: 60, dur: 0.2, gain: 0.7, a: 0.002 }); crackle(d, 8, 1700, 0.22, 0.75); noise(d, { f0: 1500, f1: 400, dur: 0.16, gain: 0.4 });
+}
+export function iceBreak(x, big) {
+  if (!gate('icebreak', 3, 0.07)) return;
+  if (sample('ice_break', x)) return;
+  const d = out(x, big ? 0.7 : 0.45);
+  crackle(d, big ? 9 : 6, big ? 1300 : 1700, 0.25, 0.7); tone(d, { f0: big ? 130 : 180, f1: 60, dur: 0.14, gain: 0.45, a: 0.002 });
+}
+export function iceCharge(x) {
+  if (!gate('icecharge', 2, 0.2)) return;
+  if (sample('ice_charge', x)) return;
+  noise(out(x, 0.4), { f0: 300, f1: 1200, ftype: 'bandpass', q: 1.4, dur: 0.26, gain: 0.5, a: 0.2 });
+}
+export function iceNova(x) {
+  if (!gate('icenova', 2, 0.15)) return;
+  if (sample('ice_nova', x)) return;
+  const d = out(x, 0.8);
+  tone(d, { f0: 150, f1: 42, dur: 0.34, gain: 0.8, a: 0.003 }); noise(d, { f0: 1800, f1: 260, dur: 0.4, gain: 0.55 }); crackle(d, 9, 1500, 0.3, 0.55);
 }
 
 // 독수리: 날갯짓 / 내리꽂는 바람 소리 / 발톱으로 채는 소리 (높은 울음소리는 넣지 않음)

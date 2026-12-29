@@ -16,6 +16,7 @@ const KINDS = [
   { type: 'eagle', label: tr('독수리') },
   { type: 'dragon', label: tr('드래곤') },
   { type: 'soulmage', label: tr('영혼 주술사') },
+  { type: 'icewitch', label: tr('얼음마녀') },
   { type: 'golem', label: tr('골렘') },
   { type: 'golemkin', label: tr('작은 골렘') },
   { type: 'mammoth', label: tr('매머드') },
