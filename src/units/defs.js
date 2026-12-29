@@ -458,32 +458,33 @@ export const DEFS = {
     jaws: true,          // 문 유닛을 입에 그림 (core/Lift.js, core/World.js)
     bigUnit: { y: 1.95, w: 1.0 },
     height: 78,          // 기준 길이 H. 서 있는 키 약 1.6H (솔져의 약 2배), 꼬리 끝~주둥이 약 3.6H
-    hp: 640,
+    hp: 710,
     stretchX: 1.5,       // 충돌 타원의 가로 배율
     ring: 0.62,
     mass: 14,
     radius: 0.42,        // ×H
-    speed: 84,           // px/s 걷기
-    runSpeed: 205,
-    runFrom: 1.2,        // ×H, 이보다 멀면 달려감
-    accel: 320,
-    runAccel: 420,
-    decel: 520,
+    speed: 70,           // px/s 걷기
+    runSpeed: 138,       // 빠른 걸음 (큰 몸이라 전력 질주는 안 함)
+    runFrom: 1.8,        // ×H, 이보다 멀면 빨리 걸음
+    accel: 190,
+    decel: 420,
+    lunge: 150,          // px/s, 물기 전에 다가서는 속도
     armor: 0.7,          // 휘두르는 공격 피해 배수
     lightArmor: 0.42,    // 총알·화살 피해 배수
     stunMax: 0.45,       // 초, 아무리 세게 맞아도 이만큼만 비틀거림
     steady: 1.4,         // 초, 비틀거린 뒤 이 시간 동안은 다시 안 비틀거림
     loosen: 50,          // 한 번에 이만큼 아프게 맞으면 물고 있던 적을 놓침
-    cooldown: 0.07,
-    lunge: 230,          // px/s, 물면서 파고드는 속도
-    snap: { windup: 0.15, strike: 0.08, recover: 0.13, damage: 20, side: 0.6, knock: 300, stun: 0.22 },   // 좌우로 휘둘러 무는 연속 물기, side: 옆에 있다 휩쓸린 적의 피해 비율
-    bite: { windup: 0.24, strike: 0.09, recover: 0.24, damage: 66, gnaw: 0.5, knock: 420, stun: 0.45, chicks: 4, shieldTear: 1,
-      shake: 0.3, shakeDamage: 14, coil: 0.2, toss: 0.34, tear: 0.42, tearDamage: 14, throwSpeed: 800 },   // gnaw: 물어 올릴 때 바로 주는 피해 비율, shake: 물고 흔드는 시간, coil: 던지기 전에 고개를 감는 시간, tear: 큰 적을 물고 늘어지는 시간
-    tail: { windup: 0.28, strike: 0.16, recover: 0.36, r: 1.7, damage: 40, knock: 620, stun: 0.75, cooldown: 2.2 },   // r ×H, 엉덩이 둘레
-    stomp: { windup: 0.2, strike: 0.07, recover: 0.2, r: 0.95, damage: 32, crush: 2, wave: 10, knock: 330, stun: 0.35, cooldown: 2.6 },   // 발밑의 적 crush명까지 밟고, 둘레는 밀려남
-    rush: { windup: 0.26, max: 1.5, recover: 0.3, speed: 335, damage: 14, ram: 42, knock: 760, stun: 0.5, cooldown: 5 },   // 무리를 들이받으며 뚫고 지나감, ram: 큰 적과 정면으로 부딪힌 피해
-    trample: { damage: 24, knock: 460, stun: 0.6, mass: 2.6 },   // 달리다 부딪힌 적 (이보다 무거우면 안 튕김)
-    roar: { windup: 0.22, strike: 0.6, recover: 0.08, from: 5, r: 5, fear: 32, cooldown: 14 },   // from: 이만큼 가까워지면 포효
+    cooldown: 0.12,
+    // hit = 때리는 순간, end = 끝나는 순간(초). 자세의 시각은 units/Trex.js의 CLIP과 맞춤
+    bite: { hit: 0.37, end: 0.7, damage: 60, gnaw: 0.45, knock: 420, stun: 0.45, chicks: 4, shieldTear: 1 },   // gnaw: 물어 올릴 때 바로 주는 피해 비율
+    slam: { hit: 0.45, throwAt: 0.95, end: 1.32, damage: 22, r: 0.8, splash: 12, throwSpeed: 800 },   // 물어 올린 적을 패대기치고 던짐
+    drive: { hit: 0.78, end: 1.14, push: 140, tick: 12, damage: 40, knock: 1500, stun: 0.5 },   // 큰 적을 문 채 밀어붙이고 비틀어 내팽개침
+    swing: { hit: 0.5, end: 0.9, damage: 24, heavy: 36, knock: 700, stun: 0.45 },   // 머리로 퍼올려 침
+    pounce: { leap: 0.38, hit: 0.58, end: 1.04, min: 1.5, max: 2.9, reach: 1.5, damage: 46, side: 18, r: 0.75, knock: 600, stun: 0.5, cooldown: 3.5 },   // min~max ×H 거리에서 한 번에 reach ×H만 뜀
+    stomp: { hit: 0.46, end: 0.9, r: 0.95, damage: 36, crush: 2, wave: 10, knock: 330, stun: 0.35, cooldown: 3 },   // 발밑의 적 crush명까지 밟고, 둘레는 밀려남
+    tail: { hit: 0.42, to: 0.8, end: 1.14, r: 2, damage: 40, knock: 1100, stun: 0.6, cooldown: 3 },   // hit~to 동안 반 바퀴
+    shove: { damage: 6, knock: 300, stun: 0.3, mass: 2.6 },   // 걷다가 부딪힌 적 (이보다 무거우면 안 밀림)
+    roar: { hit: 0.42, end: 1.4, from: 4.6, r: 5, fear: 32, push: 170, cooldown: 16 },   // from: 이만큼 가까워지면 포효
     iconScale: 0.46,
     colors: { body: '#b5653a', far: '#874a2c', plate: 'rgba(66,20,10,.36)', belly: '#ecd3a4', jaw: '#d9b080', brow: '#8a4a2c', spike: '#4a2620', claw: '#ece0bf', tooth: '#fbf6e8', mouth: '#7d2430', tongue: '#d9707a', eye: '#ffd83d' },
   },

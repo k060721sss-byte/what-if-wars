@@ -3,6 +3,7 @@ const after = (n) => (u, t, w, k) => k >= n;
 // 여덟 방향 (화면 각도): 오른쪽·아래45·아래90·왼쪽아래…
 export const DIR = [['오른쪽', 0], ['아래 45', 45], ['아래 90', 90], ['왼쪽 아래', 135], ['왼쪽 위', 225], ['위 90', 270], ['위 45', 315]];
 const at = (deg, r) => [Math.cos(deg * Math.PI / 180) * r, Math.sin(deg * Math.PI / 180) * r];
+const act = (a, k) => (u) => u.atk === a && u.at >= k;   // 티라노: 공격 a가 k초째
 const heavy = (u, t) => { t.def = { ...t.def, mass: 3 }; };   // 티라노가 물어 올리지 못하게
 const noFire = (u) => { u.fireCD = 99; u.flyCD = 99; };
 const dirs = (pre, r, when, o = {}) => DIR.map(([n, a]) => ({ n: `${pre} ${n}`, at: at(a, r), when, ...o }));
@@ -83,16 +84,17 @@ export const SHEETS = {
     ...dirs('걷기', 330, (u) => u.state === 'move' && u.stateTime > .6, { init: noFire }),
     { n: '쓰러짐', cx: .5, fx: 1, init: kill(1), when: (u) => u.stateTime > 1.6 },
   ] },
-  trex: { w: 330, h: 190, cols: 5, cells: [
-    ...[['windup', .24], ['strike', .3], ['recover', .12]].map(([s, k]) => ({ n: '돌진', at: [900, 0], init: (u, t) => { heavy(u, t); u.rush = { x: 1, y: 0, left: 200 }; u.start('rush'); }, when: (u) => u.atk === 'rush' && st(s, k)(u) })),
-    ...['windup', 'strike', 'recover'].map((s, i) => ({ n: '연속 물기', at: [120, 0], init: heavy, when: (u) => u.atk === 'snap' && st(s, [.13, .05, .04][i])(u) })),
-    { n: '짓밟기 준비', at: [900, 0], init: (u) => u.start('stomp'), when: st('windup', .17) }, { n: '짓밟기', at: [900, 0], init: (u) => u.start('stomp'), when: st('recover', .05) }, { n: '물고 뜯기', at: [120, 0], init: heavy, when: st('tear', .2) },
-    { n: '대기', when: after(60) }, { n: '걷기', at: [190, 0], init: (u) => { u.rushCD = u.cooldown = 99; }, when: (u) => u.mv > .8 && u.phase > .1 && u.phase < .2 }, { n: '달리기', at: [2500, 0], when: (u) => u.runK > .75 && u.phase > .3 && u.phase < .36 }, { n: '달리기2', at: [2500, 0], when: (u) => u.runK > .75 && u.phase > .02 && u.phase < .1 },
-    { n: '물기 준비', at: [120, 0], when: (u) => u.atk === 'bite' && st('windup', .22)(u) }, { n: '물기', at: [120, 0], init: heavy, when: (u) => u.atk === 'bite' && st('tear', .02)(u) }, { n: '물기 (낮은 적)', at: [100, 0], foe: 'dog', init: heavy, when: (u) => u.atk === 'bite' && st('tear', .02)(u) },
-    ...[.1, .24].map((k) => ({ n: '물고 흔들기', at: [110, 0], foe: 'soldier', show: 1, when: st('shake', k) })), { n: '내던짐', at: [110, 0], foe: 'soldier', show: 1, when: st('toss', .16) },
-    { n: '포효', at: [120, 0], fx: 1, init: (u) => u.start('roar'), when: (u) => u.atk === 'roar' && u.state === 'strike' && u.stateTime > .4 }, { n: '꼬리 준비', init: (u) => u.start('tail'), when: st('windup', .26) }, { n: '꼬리', init: (u) => u.start('tail'), when: st('strike', .1) }, { n: '꼬리 끝', init: (u) => u.start('tail'), when: st('recover', .02) },
+  trex: { w: 330, h: 200, cols: 5, cells: [
+    { n: '대기', when: after(60) }, { n: '걷기', at: [2500, 0], init: (u) => { u.def = { ...u.def, runSpeed: 70 }; }, when: (u) => u.mv > .8 && u.phase > .1 && u.phase < .2 }, { n: '빠른 걸음', at: [2500, 0], when: (u) => u.runK > .75 && u.phase > .3 && u.phase < .36 }, { n: '빠른 걸음 2', at: [2500, 0], when: (u) => u.runK > .75 && u.phase > .02 && u.phase < .1 },
+    ...[['덮치기 준비', .36], ['덮치기', .5], ['내리찍기', .6]].map(([n, k]) => ({ n, at: [190, 0], init: heavy, when: act('pounce', k) })),
+    ...[['물기 준비', .28], ['물기', .37]].map(([n, k]) => ({ n, at: [110, 0], init: heavy, when: act('bite', Math.min(k, .345)) })), { n: '물기 (낮은 적)', at: [100, 0], foe: 'dog', init: heavy, when: act('bite', .345) },
+    ...[['쳐들기', .33], ['패대기', .47], ['던지기 준비', .84], ['던짐', .94], ['던진 뒤', 1.04]].map(([n, k]) => ({ n, at: [110, 0], foe: 'viking', show: 1, when: act('slam', k) })),
+    ...[['밀어붙이기', .3], ['비틀기 준비', .66], ['내팽개침', .8]].map(([n, k]) => ({ n, at: [110, 0], foe: 'rhino', show: 1, when: act('drive', k) })),
+    ...[['머리 휘두르기 준비', .36], ['머리 휘두르기', .52]].map(([n, k]) => ({ n, init: (u) => u.start('swing'), when: act('swing', k) })), ...[['발 구르기 준비', .37], ['발 구르기', .48]].map(([n, k]) => ({ n, init: (u) => u.start('stomp'), when: act('stomp', k) })),
+    ...[['꼬리 준비', .4], ['꼬리 1', .54], ['꼬리 2', .61], ['꼬리 3', .68], ['꼬리 끝', .85]].map(([n, k]) => ({ n, init: (u) => u.start('tail'), when: act('tail', k) })),
+    { n: '포효 준비', init: (u) => u.start('roar'), when: act('roar', .32) }, { n: '포효', fx: 1, init: (u) => u.start('roar'), when: act('roar', .8) },
     { n: '기절', at: [900, 0], init: (u) => u.stun(3), when: after(20), fx: 1 }, { n: '쓰러지는 중', init: kill(1), when: (u) => u.stateTime > .4 }, { n: '쓰러짐', init: kill(1), when: (u) => u.stateTime > 1.8 },
-    ...dirs('물기', 118, st('tear', .02), { init: heavy }), ...dirs('물고 흔들기', 110, st('shake', .2), { foe: 'soldier', show: 1 }), ...dirs('달리기', 2500, (u) => u.runK > .75 && u.phase > .3 && u.phase < .36),
+    ...dirs('물기', 118, act('bite', .345), { init: heavy }), ...dirs('빠른 걸음', 2500, (u) => u.runK > .6 && u.phase > .3 && u.phase < .36),
   ] },
   soulmage: { w: 120, h: 125, cols: 7, cells: [
     { n: '대기', when: after(60), fx: 1 }, { n: '이동', at: [1500, 0], when: after(90) }, { n: '물러남', at: [200, 0], when: after(50) },

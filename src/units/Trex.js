@@ -1,6 +1,6 @@
 import { Unit } from './Unit.js';
 import { STAND, mouthAt, drawTrex } from './trexArt.js';
-import { View, PoseMix, K } from '../anim/View.js';
+import { View, PoseMix, K, wrap } from '../anim/View.js';
 import { Spring } from '../anim/Spring.js';
 import { clamp, lerp } from '../anim/Ease.js';
 import { separation, isFoe, effR } from '../ai/Steering.js';
@@ -12,48 +12,68 @@ import { matchup } from '../core/Matchup.js';
 import * as FX from '../fx/effects.js';
 import * as SFX from '../audio/Sfx.js';
 
-// 티라노 (고대): 멈추지 않고 밀어붙임. 포효 → 돌진 → 파고들며 연속 물기 → 마무리, 틈이 나면 다시 돌진.
-//  - 돌진: 고개를 낮추고 무리를 뚫고 지나감. 작은 적은 튕겨 날아가고, 큰 적과는 정면으로 부딪혀 그대로 물어뜯음
-//  - 연속 물기: 앞으로 파고들며 좌우로 휘둘러 묾 (옆에 있던 적도 휩쓸림)
-//  - 마무리 물기: 들 수 있는 적은 물고 흔들다가 다른 적 쪽으로 내던짐. 무거운 적은 물고 늘어져 뜯음. 닭은 한입
-//  - 짓밟기: 발밑에 둘 이상 붙으면 밟음. 꼬리: 등 뒤·옆에 둘 이상 붙으면 쓸어 냄
-//  - 포효: 싸움이 시작될 때, 그 뒤로는 가끔. 겁을 조금 줄 뿐 피해는 없음
-//  약점: 한 번 한 번의 피해는 크지 않음 → 멀리서 여럿이 쏘거나 에워싸면 버거움. 물고 있을 때 세게 맞으면 놓침
-//  자세 숫자의 뜻은 trexArt.js, 수치는 defs.trex
+// 티라노 (고대): 폭군. 느긋하고 묵직하게 다가와, 한 방 한 방을 온몸으로 내리꽂음.
+//  - 덮치기(pounce): 웅크렸다가 한 걸음에 뛰어들어 위에서 내리찍어 묾 (몸길이 절반쯤만 뜀)
+//  - 물기(bite): 들 수 있는 적은 → 패대기(slam): 높이 쳐들었다가 땅에 내리치고, 휘둘러 던짐
+//               무거운 적은 → 밀어붙이기(drive): 문 채로 밀고 나가다가 옆으로 비틀어 내팽개침. 닭은 한입
+//  - 머리 휘두르기(swing): 낮게 깐 머리를 퍼올리듯 휘둘러 앞의 적을 한꺼번에 날림
+//  - 발 구르기(stomp): 발밑에 둘 이상 붙으면
+//  - 꼬리(tail): 뒤에 적이 붙으면 온몸을 반 바퀴 돌리며 쓸어 냄. 끝나면 그쪽을 보고 섬
+//  - 포효(roar): 싸움이 시작될 때, 그 뒤로는 가끔. 겁을 줄 뿐 피해는 없음
+//  약점: 동작이 크고 느림 → 멀리서 여럿이 쏘거나 에워싸면 버거움. 물고 있을 때 세게 맞으면 놓침
+//  동작은 CLIP에 [시각(초), 자세, 속도감]으로 적음. 자세 숫자의 뜻은 trexArt.js, 때리는 시각과 수치는 defs.trex
 const rnd = (a, b) => a + Math.random() * (b - a);
 const ease = (k) => 0.5 - 0.5 * Math.cos(Math.PI * clamp(k, 0, 1));
 const sep = { x: 0, y: 0 }, SW = { x: 0, y: 0, run: false }, NEAR = [];
 
 const at = (o) => ({ ...STAND, ...o });
 const POSE = {
-  stand: at({}),
-  walk: at({ pitch: 0, tail: 2, curl: 2, neck: 46, head: -4 }),
-  run: at({ pitch: -4, hy: .02, tail: 7, curl: -2, neck: 36, reach: .1, head: -2, jaw: 14, arm: 12 }),
-  rear: at({ pitch: 14, hy: -.02, tail: -5, curl: 5, neck: 68, head: 8, jaw: 44, arm: 16 }),            // 물기 전: 고개를 젖히고 입을 벌림
-  shake: at({ pitch: 10, tail: -2, curl: 4, neck: 58, head: -4, jaw: 17, arm: 10 }),
-  coil: at({ pitch: -12, hy: -.09, tail: 7, curl: 3, sway: 11, neck: 24, reach: -.06, yaw: 62, head: -34, jaw: 9, arm: 6, Nx: -.2, Fx: .34 }),      // 던지기 전: 몸을 낮추고 고개를 옆으로 감음
-  toss: at({ pitch: 13, hy: .02, tail: -5, curl: 3, sway: -9, neck: 52, reach: .24, yaw: -16, head: 26, jaw: 46, arm: 34, Nx: -.26, Fx: .4 }),    // 앞으로 휘둘러 올리며 놓음
-  snapW: at({ pitch: 6, hy: -.03, tail: 2, curl: 3, neck: 50, reach: -.12, head: -2, jaw: 44, arm: 20 }),
-  rushW: at({ pitch: -16, hy: -.12, tail: 9, curl: 2, neck: 16, reach: -.1, head: -10, jaw: 20, arm: 16, Nx: -.24, Fx: .3 }),     // 돌진 전: 몸을 웅크림
-  rush: at({ pitch: -13, hy: -.05, tail: 9, curl: -1, neck: 8, reach: .2, head: -6, jaw: 30, arm: 30 }),
-  skid: at({ pitch: 13, hy: -.1, tail: -5, curl: 5, neck: 44, head: -8, jaw: 22, arm: 26, Nx: .3, Na: 8, Fx: .5, Fa: 8 }),
-  stompW: at({ pitch: 20, hy: .06, tail: -6, curl: 4, neck: 48, head: -30, jaw: 20, arm: 22, Nx: .4, Nl: .52, Na: 16, Fx: -.04 }),
-  stomp: at({ pitch: -13, hy: -.13, tail: 8, curl: 2, neck: 26, head: -30, jaw: 32, arm: 26, Nx: .36, Fx: -.12 }),
-  tear: at({ pitch: -4, hy: -.09, tail: 3, curl: 3, neck: 30, reach: .06, head: -20, jaw: 15, arm: 26, Nx: .3, Fx: .46 }),
-  roarW: at({ pitch: -8, hy: -.04, tail: 5, curl: 2, neck: 24, head: -16, jaw: 6 }),
-  roar: at({ pitch: 14, hy: -.02, tail: -2, curl: 6, neck: 58, head: 16, jaw: 42, Nx: -.12, Fx: .28, arm: 30 }),
-  tailW: at({ pitch: 4, tail: 5, curl: 4, sway: 17, neck: 40, yaw: -26, head: -8 }),
-  tailS: at({ pitch: 0, hy: -.03, tail: -3, curl: 1, sway: -19, neck: 34, yaw: 28, head: -8, jaw: 14 }),
-  hit: at({ pitch: -8, hy: -.06, neck: 22, head: -20, jaw: 12 }),
+  stand: at({ pitch: -1, hy: -.03, tail: 3, curl: 2, neck: 38, head: -9 }),
+  prowl: at({ pitch: -6, hy: -.05, tail: 6, curl: .8, neck: 22, reach: .06, head: -7, jaw: 7, arm: 6 }),            // 걷기: 머리를 낮게 깔고 노려봄
+  stride: at({ pitch: -9, hy: -.05, tail: 8, curl: 0, neck: 14, reach: .12, head: -3, jaw: 17, arm: 14 }),         // 빠른 걸음
+  coiled: at({ pitch: 4, hy: -.25, tail: 3, curl: 1, neck: 64, reach: -.2, head: -12, jaw: 24, arm: 14, Nx: -.22, Fx: .3 }),
+  leap: at({ pitch: 3, hy: .1, tail: 2, curl: 1, neck: 54, reach: .16, head: 0, jaw: 52, arm: 42, Nx: -.44, Nl: .1, Na: -42, Fx: .58, Fl: .3, Fa: 12 }),
+  chomp: at({ pitch: -25, hy: -.18, tail: 13, curl: -1, neck: 4, reach: .18, head: -42, jaw: 5, arm: 24, Nx: -.32, Fx: .52 }),
+  press: at({ pitch: -20, hy: -.2, tail: 10, curl: 0, neck: 2, reach: .1, head: -46, jaw: 4, arm: 20, Nx: -.32, Fx: .52 }),
+  rear: at({ pitch: 15, hy: -.03, tail: -2, curl: 2, neck: 68, reach: -.06, head: 4, jaw: 46, arm: 18, Fx: .32 }),
+  high: at({ pitch: 25, hy: .02, tail: -7, curl: 3, neck: 74, reach: .16, head: 24, jaw: 13, arm: 32, Nx: -.2, Fx: .34 }),
+  coil: at({ pitch: -12, hy: -.11, tail: 7, curl: 1, neck: 24, reach: -.06, yaw: 62, head: -34, jaw: 9, arm: 6, Nx: -.22, Fx: .36 }),
+  toss: at({ pitch: 14, hy: .02, tail: -4, curl: 2, neck: 52, reach: .24, yaw: -16, head: 26, jaw: 46, arm: 34, Nx: -.28, Fx: .42 }),
+  low: at({ pitch: -17, hy: -.13, tail: 8, curl: 1, neck: 2, reach: .06, yaw: 32, head: -36, jaw: 8, arm: 10, Nx: -.24, Fx: .36 }),
+  scoop: at({ pitch: 16, hy: .01, tail: -5, curl: 3, neck: 60, reach: .24, yaw: -24, head: 16, jaw: 30, arm: 30, Nx: -.3, Fx: .4 }),
+  clamp: at({ pitch: -12, hy: -.12, tail: 8, curl: 0, neck: 12, reach: .1, head: -24, jaw: 14, arm: 30, Nx: -.3, Fx: .36 }),
+  wrenchW: at({ pitch: -6, hy: -.13, tail: 6, curl: 1, neck: 26, reach: 0, yaw: 44, head: -22, jaw: 13, arm: 26, Nx: -.3, Fx: .4 }),
+  wrench: at({ pitch: -14, hy: -.12, tail: 7, curl: 1, neck: 16, reach: .2, yaw: -52, head: -14, jaw: 30, arm: 34, Nx: -.3, Fx: .46 }),
+  foot: at({ pitch: 25, hy: .07, tail: -8, curl: 3, neck: 52, head: -30, jaw: 14, arm: 24, Nx: .42, Nl: .62, Na: 18, Fx: -.07 }),
+  stomp: at({ pitch: -15, hy: -.17, tail: 10, curl: 0, neck: 28, head: -34, jaw: 30, arm: 28, Nx: .42, Fx: -.18 }),
+  cock: at({ pitch: -7, hy: -.15, tail: 1, curl: .5, sway: 4, neck: 26, yaw: -24, head: -10, jaw: 8, Nx: -.1, Fx: .34 }),
+  whip: at({ pitch: -5, hy: -.13, tail: -2, curl: 0, neck: 26, yaw: 34, head: -8, jaw: 24, arm: 20, Nx: -.06, Fx: .3 }),
+  inhale: at({ pitch: -13, hy: -.13, tail: 6, curl: 1, neck: 18, reach: -.06, head: -26, jaw: 4, Nx: -.2, Fx: .34 }),
+  roar: at({ pitch: 9, hy: -.05, tail: 1, curl: 2, neck: 38, reach: .16, head: 10, jaw: 52, arm: 36, Nx: -.24, Fx: .38 }),
+  hit: at({ pitch: -8, hy: -.08, neck: 22, head: -20, jaw: 12 }),
+  gasp: at({ pitch: 14, hy: -.02, tail: -3, curl: 3, neck: 68, head: 8, jaw: 44, arm: 16 }),
   dead: at({ pitch: 0, hy: -.58, curl: 0, neck: -8, head: -2, jaw: 9, Nx: .36, Na: 46, Fx: .5, Fa: 46, arm: 30 }),
+};
+// 속도감: io = 천천히 시작해 천천히 멈춤, in = 점점 빨라져 끝에서 꽂힘, out = 튀어나가 천천히 멈춤
+const EASE = { io: ease, in: (k) => k * k * k, out: (k) => 1 - (1 - k) ** 3 };
+// 무거워 보이게: 준비는 길게, 때리는 건 순식간에, 때린 자세로 잠깐 눌러 버틴 뒤 천천히 일어섬. 'aim' = 목표에 맞춘 무는 자세
+const CLIP = {
+  pounce: [[.3, 'coiled', 'io'], [.38, 'coiled', 'io'], [.5, 'leap', 'out'], [.58, 'chomp', 'in'], [.78, 'press', 'out'], [1.04, 'stand', 'io']],
+  bite: [[.26, 'rear', 'io'], [.3, 'rear', 'io'], [.37, 'aim', 'in'], [.46, 'aim', 'io'], [.7, 'stand', 'io']],
+  slam: [[.28, 'high', 'io'], [.35, 'high', 'io'], [.45, 'chomp', 'in'], [.6, 'press', 'out'], [.82, 'coil', 'io'], [.87, 'coil', 'io'], [.97, 'toss', 'out'], [1.08, 'toss', 'io'], [1.32, 'stand', 'io']],
+  drive: [[.12, 'clamp', 'out'], [.52, 'clamp', 'io'], [.68, 'wrenchW', 'io'], [.78, 'wrench', 'in'], [.9, 'wrench', 'io'], [1.14, 'stand', 'io']],
+  swing: [[.3, 'low', 'io'], [.37, 'low', 'io'], [.5, 'scoop', 'in'], [.62, 'scoop', 'io'], [.9, 'stand', 'io']],
+  stomp: [[.3, 'foot', 'io'], [.39, 'foot', 'io'], [.46, 'stomp', 'in'], [.64, 'stomp', 'io'], [.9, 'stand', 'io']],
+  tail: [[.32, 'cock', 'io'], [.42, 'cock', 'io'], [.6, 'whip', 'io'], [.8, 'whip', 'io'], [1.14, 'stand', 'io']],
+  roar: [[.34, 'inhale', 'io'], [.48, 'roar', 'out'], [1.14, 'roar', 'io'], [1.4, 'stand', 'io']],
 };
 // 무는 순간: 목표까지의 거리(가까움·멂)와 높이(낮음·높음)에 맞춰 섞음. 옆의 숫자 = 그 자세에서 입이 가는 앞쪽 거리
 const BITE = {
-  farHi: at({ pitch: -6, hy: -.04, tail: 4, curl: 2, neck: 20, reach: .18, head: -14, jaw: 30, arm: 20 }),       // 1.70
-  nearHi: at({ pitch: -14, hy: -.06, tail: 6, curl: 2, neck: 30, reach: -.12, head: -58, jaw: 30, arm: 20 }),    // 1.09
-  farLo: at({ pitch: -20, hy: -.1, tail: 8, curl: 1, neck: 2, reach: .14, head: -28, jaw: 30, arm: 20 }),        // 1.59
-  nearLo: at({ pitch: -26, hy: -.12, tail: 10, curl: 1, neck: -4, reach: -.14, head: -56, jaw: 30, arm: 20 }),   // 1.05
-  up: at({ pitch: 14, tail: -4, curl: 4, neck: 66, reach: .14, head: 24, jaw: 34, arm: 20 }),                    // 하늘의 독수리
+  farHi: at({ pitch: -6, hy: -.06, tail: 4, curl: 1, neck: 20, reach: .18, head: -14, jaw: 26, arm: 20, Fx: .4 }),       // 1.70
+  nearHi: at({ pitch: -14, hy: -.08, tail: 6, curl: 1, neck: 30, reach: -.12, head: -58, jaw: 26, arm: 20, Fx: .4 }),    // 1.09
+  farLo: at({ pitch: -20, hy: -.12, tail: 8, curl: 0, neck: 2, reach: .14, head: -28, jaw: 26, arm: 20, Fx: .4 }),        // 1.59
+  nearLo: at({ pitch: -26, hy: -.14, tail: 10, curl: 0, neck: -4, reach: -.14, head: -56, jaw: 26, arm: 20, Fx: .4 }),   // 1.05
+  up: at({ pitch: 14, tail: -4, curl: 3, neck: 66, reach: .14, head: 24, jaw: 34, arm: 20 }),                    // 하늘의 독수리
 };
 const NEAR_X = 1.06, FAR_X = 1.66;
 const mix = (o, a, b, k) => { for (const i in o) o[i] = lerp(a[i], b[i], k); return o; };
@@ -64,29 +84,32 @@ export class Trex extends Unit {
     this.H = this.def.height * this.variance.scale;
     this.phase = Math.random();
     this.runK = 0; this.mv = 0;
-    this.sBob = new Spring(1.9, 0.5);
-    this.sHead = new Spring(2.6, 0.35);
-    this.sTail = new Spring(1.6, 0.3);
+    this.sBob = new Spring(1.7, 0.55);
+    this.sHead = new Spring(2.2, 0.45);
+    // 꼬리는 굵고 무거움: 몸이 움직인 뒤에 한 박자 늦게 끌려오고, 거의 출렁이지 않음
+    this.sSway = new Spring(1.15, 0.8); this.sTail = new Spring(1.5, 0.9, 0, 3); this.sCurl = new Spring(1.3, 0.85, 0, 2);
     this.cooldown = rnd(0.1, 0.4);
-    this.roarCD = rnd(0, 0.4); this.tailCD = 0; this.rushCD = rnd(0, 0.4); this.pause = 0; this.stompCD = 0; this.combo = 0; this.side = 1; this.rush = null;
-    this.atk = null; this.holding = null; this.climbV = 0; this.flashAt = 0; this.steadyAt = 0; this.bumped = new Set();
+    this.roarCD = rnd(0, 0.4); this.tailCD = 0; this.stompCD = 0; this.pounceCD = 0;
+    this.atk = null; this.at = 0; this.last = null; this.side = 1; this.pause = 0;
+    this.holding = null; this.grip = null; this.climbV = 0; this.flashAt = 0; this.steadyAt = 0; this.bumped = new Map();
     this.deathK = 0; this.ghosted = false; this.landed = false;
-    this.pose = new PoseMix(STAND); this.P = { ...STAND }; this.aim = { ...STAND }; this.aim2 = { ...STAND };
-    this.view = new View(this.facing, 1.0);   // 몸이 길어 비스듬한 앞·뒷모습까지만
+    this.pose = new PoseMix(POSE.stand); this.raw = { ...STAND, ...POSE.stand }; this.from = { ...this.raw }; this.P = { ...this.raw }; this.aim = { ...STAND }; this.aim2 = { ...STAND };
+    this.base = new View(this.facing, 1.0);    // 걷는 방향 (몸이 길어 비스듬한 앞·뒷모습까지만)
+    this.view = new View(this.facing, 9); this.viewA = this.view.a; this.twist = 0;   // 실제로 보이는 방향 = base + 몸 비틀기
     this.computePose(1 / 60);
   }
-  get attacking() { const s = this.state; return s === 'windup' || s === 'strike' || s === 'recover' || s === 'shake' || s === 'coil' || s === 'toss' || s === 'tear'; }
-  get running() { return this.runK > 0.6 || this.atk === 'rush'; }   // 달려드는 걸 본 사람은 겁을 먹음 (ai/Morale.js)
+  get attacking() { return !!this.atk; }
+  get running() { return this.runK > 0.6 || this.atk === 'pounce'; }   // 달려드는 걸 본 사람은 겁을 먹음 (ai/Morale.js)
 
-  // 보는 방향: 물 땐 목표, 걸을 땐 가는 쪽. 몸이 커서 천천히 돎
+  // 보는 방향. 몸이 커서 천천히 돎
   turn(dt) {
-    const v = this.view, H = this.H, f = this.facing, t = this.target && this.target.alive ? this.target : null, sp = Math.hypot(this.vx, this.vy);
-    if (this.atk === 'rush' && this.rush) v.look(dt, this.rush.x, this.rush.y, 7);
-    else if (this.state === 'hit' || this.state === 'shake' || this.state === 'coil' || this.state === 'toss' || this.atk === 'tail') v.to(dt, v.t, 5);
-    else if (t && (this.attacking || sp < 10 || Math.hypot(t.x - this.x, t.y - this.y) < 3 * H)) v.look(dt, f * Math.max((t.x - this.x) * f, 0.9 * H), t.y - this.y, 6);
-    else if (sp > 10) v.look(dt, f * Math.max(this.vx * f, 0.25 * sp), this.vy, 5);
-    else v.to(dt, v.t, 5);
+    const v = this.base, H = this.H, f = this.facing, t = this.target && this.target.alive ? this.target : null, sp = Math.hypot(this.vx, this.vy), a = this.atk;
+    if (this.state === 'hit' || a && !(this.at < this.def[a].hit && a !== 'tail' && a !== 'roar')) this.look(dt, v.t);
+    else if (t && (a || sp < 10 || Math.hypot(t.x - this.x, t.y - this.y) < 3 * H)) this.look(dt, Math.atan2((t.y - this.y) / K, f * Math.max((t.x - this.x) * f, 0.9 * H)));
+    else if (sp > 10) this.look(dt, Math.atan2(this.vy / K, f * Math.max(this.vx * f, 0.25 * sp)));
+    else this.look(dt, v.t);
   }
+  look(dt, a) { if (this.atk !== 'tail') this.base.to(dt, a, 3.4); this.view.set(this.base.a + this.twist); }
 
   update(dt) {
     this.prevX = this.x; this.prevY = this.y;
@@ -95,26 +118,18 @@ export class Trex extends Unit {
     if (this.flash > 0) this.flash--;
     this.time += dt; this.stateTime += dt;
     if (this.state === 'dying') { this.updateDying(dt); return; }
-    const d = this.def, H = this.H, vs = this.variance.speed, st = this.state;
-    this.cooldown -= dt; this.tailCD -= dt; this.roarCD -= dt; this.rushCD -= dt; this.stompCD -= dt; this.retarget -= dt;
-    if (!this.attacking && (this.retarget <= 0 || (this.target && !this.target.alive))) this.think();
+    const d = this.def, H = this.H, vs = this.variance.speed;
+    this.cooldown -= dt; this.tailCD -= dt; this.roarCD -= dt; this.stompCD -= dt; this.pounceCD -= dt; this.retarget -= dt;
+    if (!this.atk && (this.retarget <= 0 || (this.target && !this.target.alive))) this.think();
     const t = this.target && this.target.alive ? this.target : null;
     let dvx = 0, dvy = 0, acc = d.accel;
 
-    if (this.attacking) {
-      acc = d.decel;
-      if ((this.atk === 'bite' || this.atk === 'snap') && (st === 'windup' || st === 'strike') && t) {   // 물면서도 계속 파고듦
-        if (st === 'windup') this.face(t.x - this.x);
-        const gx = (t.x - this.x) * this.facing - Math.max(1.15 * H, effR(this, t) + 0.3 * H), gy = t.y + 6 - this.y;   // 살짝 앞쪽에 서서 머리가 적에게 안 가려지게
-        acc = 1500; dvx = this.facing * clamp(gx * 6, -40, d.lunge) * vs; dvy = clamp(gy * 4, -100, 100);
-      } else if (this.atk === 'rush' && this.rush) {
-        const r = this.rush;
-        if (st === 'windup') { dvx = -r.x * 34; dvy = -r.y * 34; }
-        else if (st === 'strike') { acc = 1300; dvx = r.x * d.rush.speed * vs; dvy = r.y * d.rush.speed * vs; }
-      } else if (st === 'tear') { dvx = -this.facing * 60; if (this.tearing) dvy = clamp((this.tearing.y + 6 - this.y) * 8, -120, 120); }   // 물고 뒤로 잡아당김
-    } else if (st !== 'hit' && t) {
+    if (this.atk) {
+      this.at += dt;
+      const m = this.advance(dt, t); dvx = m.x; dvy = m.y; acc = m.acc;
+    } else if (this.state !== 'hit' && t) {
       if (this.cooldown <= 0 && this.choose(t)) { this.turn(dt); this.computePose(dt); this.carry(); return; }
-      if (skyWait(this, t, SW)) { const k = d.speed * vs * (SW.run ? 2 : 1); dvx = SW.x * k; dvy = SW.y * k; this.face(t.x - this.x); }
+      if (skyWait(this, t, SW)) { const k = d.speed * vs * (SW.run ? 1.6 : 1); dvx = SW.x * k; dvy = SW.y * k; this.face(t.x - this.x); }
       else {
         // 목표의 옆(내가 온 쪽)에 서서 입이 닿는 거리로. 벽에 막히면 반대쪽으로
         const b = this.world.bounds, reach = Math.max(1.3 * H, effR(this, t) + this.radius * 0.6), dx = t.x - this.x;
@@ -122,24 +137,23 @@ export class Trex extends Unit {
         if (t.x - f * reach < b.x0 || t.x - f * reach > b.x1) { if (Math.abs(clamp(t.x - f * reach, b.x0, b.x1) - t.x) < 0.8 * H) f = -f; }
         const gx = t.x - f * reach - this.x, gy = t.y - this.y, l = Math.hypot(gx, gy);
         if (l > 0.12 * H) {
-          const far = l > d.runFrom * H || (this.runK > 0.5 && l > 0.8 * H), sp = (far ? d.runSpeed : d.speed * clamp(l / (0.4 * H), 0.5, 1.4)) * vs;
-          dvx = gx / l * sp; dvy = gy / l * sp * (far ? 0.85 : 1); if (far) acc = d.runAccel;
+          const far = l > d.runFrom * H || (this.runK > 0.5 && l > H), sp = (far ? d.runSpeed : d.speed * clamp(l / (0.4 * H), 0.5, 1.2)) * vs;
+          dvx = gx / l * sp; dvy = gy / l * sp * (far ? 0.85 : 1);
         }
         this.face(l > 2 * H ? dvx : dx);
       }
-    }
-    if (!this.attacking) {
+    } else if (this.state === 'hit' && this.stateTime >= Math.max(0.2, this.stunDur || 0)) { this.stunDur = 0; this.setState('idle'); }
+    if (!this.atk) {
       separation(this, this.world.grid, sep);
       dvx += sep.x * d.speed; dvy += sep.y * d.speed;
     }
     if (this.state === 'hit') { dvx = 0; dvy = 0; }
-    if (!this.attacking && this.state !== 'hit') { const s = Math.hypot(this.vx, this.vy) > 5 ? 'move' : 'idle'; if (this.state !== s) this.setState(s); }
+    if (!this.atk && this.state !== 'hit') { const s = Math.hypot(this.vx, this.vy) > 5 ? 'move' : 'idle'; if (this.state !== s) this.setState(s); }
     const ex = dvx - this.vx, ey = dvy - this.vy, el = Math.hypot(ex, ey), step = acc * dt;
     if (el <= step) { this.vx = dvx; this.vy = dvy; } else { this.vx += (ex / el) * step; this.vy += (ey / el) * step; }
     this.integrate(dt);
-    this.stage(dt);
     this.walk(dt);
-    if (this.runK > 0.55 && !this.attacking) this.trample(); else if (this.bumped.size) this.bumped.clear();
+    if (!this.atk) this.shove();
     this.turn(dt);
     this.computePose(dt);
     this.carry();
@@ -176,166 +190,137 @@ export class Trex extends Unit {
   choose(t) {
     const d = this.def, H = this.H, w = this.world;
     const l = Math.hypot(t.x - this.x, t.y - this.y);
-    if (this.roarCD <= 0 && l < d.roar.from * H && !t.airborne) {   // 겁먹을 줄 아는 적이 여럿일 때만
+    if (this.roarCD <= 0 && l < d.roar.from * H && l > 1.6 * H && !t.airborne) {   // 겁먹을 줄 아는 적이 여럿일 때만
       let n = 0; for (const o of w.near(this.x, this.y, d.roar.r * H, NEAR)) if (o.alive && isFoe(this, o) && o.fear !== undefined) n++;
       if (n >= 3) { this.start('roar'); return true; }
       this.roarCD = 1;
     }
-    if (this.rushCD <= 0 && !t.airborne) { if (this.pickRush(t)) { this.start('rush'); return true; } this.rushCD = 0.3; }
+    if (this.tailCD <= 0) {   // 뒤에 둘 이상, 또는 노리던 적이 뒤로 돌아갔을 때
+      let n = 0; for (const o of w.near(this.x, this.y, 2.6 * H, NEAR)) if (this.behind(o)) n += o.type === 'chicken' ? 0.4 : o === t || o.def.bigUnit ? 2 : 1;
+      if (n >= 2) { this.start('tail'); return true; }
+    }
     if (this.stompCD <= 0) {
       let n = 0; for (const o of w.near(this.x, this.y, 1.4 * H, NEAR)) if (this.underfoot(o) < 0.8) n += o.type === 'chicken' ? 0.4 : 1;
       if (n >= 2) { this.start('stomp'); return true; }
     }
-    if (this.tailCD <= 0) {
-      let n = 0; for (const o of w.near(this.x, this.y, 2.4 * H, NEAR)) if (this.inTail(o)) n += o.type === 'chicken' ? 0.4 : 1;
-      if (n >= 2) { this.start('tail'); return true; }
-    }
-    if (this.inBite(t)) { this.start(this.nextBite(t)); return true; }
-    // 노리던 적이 아니어도 코앞에 있으면 묾
-    let best = null, bl = 1.6 * H;
-    for (const o of w.near(this.x, this.y, 2.2 * H, NEAR)) {
+    // 노리던 적이 아니어도 코앞에 있으면 묾. 앞에 몇이나 있는지도 셈
+    let best = this.inBite(t) ? t : null, bl = best ? -1 : 1.6 * H, front = 0;
+    for (const o of w.near(this.x, this.y, 2.3 * H, NEAR)) {
       if (!o.alive || !isFoe(this, o) || !this.inBite(o)) continue;
+      front += o.type === 'chicken' ? 0.3 : 1;
       const q = Math.hypot(o.x - this.x, (o.y - this.y) * 1.6) + (o.shieldOn ? 0.6 * H : 0);
       if (q < bl) { bl = q; best = o; }
     }
-    if (best) { this.target = best; this.start(this.nextBite(best)); return true; }
+    if (best) {
+      this.target = best;
+      const small = canLift(best);
+      this.start(best.type !== 'chicken' && !best.airborne && this.last !== 'swing' && (front >= 2 || !small && this.last === 'bite') ? 'swing' : 'bite');
+      return true;
+    }
+    if (this.pounceCD <= 0 && !t.airborne && l > d.pounce.min * H && l < d.pounce.max * H && Math.abs(t.y - this.y) < 0.9 * H && (t.x - this.x) * this.facing > 0) { this.start('pounce'); return true; }
     return false;
   }
-  // 연속 물기 몇 번 뒤에 마무리: 작은 적은 한 번, 큰 적은 두 번 뒤
-  nextBite(o) {
-    if (this.time - (this.snapAt ?? -9) > 1.5) this.combo = 0;
-    return o.type === 'chicken' || o.airborne || this.combo >= (canLift(o) ? 1 : 2) ? 'bite' : 'snap';
-  }
-  // 돌진할 쪽: 한 줄로 가장 많이 들이받는 방향. 이미 물고 뜯는 중이면 셋 이상 걸릴 때만
-  pickRush(t) {
-    const H = this.H, w = this.world, L = w.near(this.x, this.y, 7 * H, NEAR).filter((o) => o.alive && !o.airborne && !((o.alt || 0) > 14) && !(o.lifted > 0) && isFoe(this, o));
-    const need = this.inBite(t) ? 3 : 1; let best = null, bs = 0;
-    for (const o of L) {
-      const dx = o.x - this.x, dy = o.y - this.y, l = Math.hypot(dx, dy);
-      if (l < 2 * H || l > 6.5 * H || Math.abs(dy) > 0.8 * Math.abs(dx)) continue;
-      let n = 0; const ux = dx / l, uy = dy / l;
-      for (const q of L) { const ex = q.x - this.x, ey = q.y - this.y, a = ex * ux + ey * uy; if (a > 0.6 * H && a < l + 1.4 * H && Math.abs(ey * ux - ex * uy) * 1.4 < 0.55 * H + q.radius) n += q.type === 'chicken' ? 0.3 : q.def.bigUnit ? 2 : 1; }
-      const s = n - 0.15 * l / H + (dx * this.facing > 0 ? 0.6 : 0);
-      if (n >= need && s > bs) { bs = s; best = { x: ux, y: uy, left: l + 1.3 * H }; }
-    }
-    this.rush = best; if (best) this.target = this.target || t;
-    return !!best;
-  }
-  // 발밑에 있는 정도 (1 = 짓밟기가 닿는 끝), 아니면 9
-  underfoot(o) {
-    if (o === this || !o.alive || !isFoe(this, o) || (o.alt || 0) > 14 || (o.def.mass ?? 1) > 4) return 9;
-    const H = this.H, v = this.view, dx = o.x - this.x, dy = (o.y - this.y) / K, ax = dx * v.c + dy * v.n, lat = dy * v.c - dx * v.n;
-    return Math.max(0, Math.hypot(ax - 0.3 * H, lat * 0.85) - o.radius) / (this.def.stomp.r * H);
-  }
   start(a) {
-    this.atk = a; this.setState('windup');
-    if (a === 'roar') this.roarCD = this.def.roar.cooldown * this.variance.cooldown;
-    if (a === 'snap') { this.side = -this.side; this.combo++; this.snapAt = this.time; } else if (a !== 'stomp' && a !== 'tail') this.combo = 0;
-    if (a === 'stomp') this.stompCD = this.def.stomp.cooldown;
-    if (a === 'rush') { this.rushCD = this.def.rush.cooldown * this.variance.cooldown; this.bumped.clear(); this.face(this.rush.x * 99); this.facing = Math.sign(this.rush.x) || this.facing; }
-    if (a === 'tail') { this.tailCD = this.def.tail.cooldown; this.swing = this.view.n > 0.2 ? -1 : 1; }
-  }
-
-  // ---- 공격 단계 ----
-  stage(dt) {
-    const s = this.state, ts = this.stateTime, d = this.def, A = d[this.atk];
-    if (s === 'hit') { if (ts >= Math.max(0.2, this.stunDur || 0)) { this.stunDur = 0; this.setState('idle'); } return; }
-    if (s === 'windup' && ts >= A.windup) {
-      this.setState('strike');
-      if (this.atk === 'roar') this.roarHit();
-      else if (this.atk === 'tail') SFX.axeSwing(this.x - this.facing * this.H);
-      else if (this.atk === 'rush') { SFX.trexRoar(this.x); FX.skid(this.world.particles, this.x, this.y, this.facing, 1.5); }
-    } else if (s === 'strike' && this.atk === 'rush') {
-      if (this.rushHit(dt)) { this.setState('recover'); if (this.combo) this.stateTime = A.recover - 0.08;   /* 큰 적과 부딪혔으면 바로 물어뜯음 */ FX.skid(this.world.particles, this.x + this.facing * 0.4 * this.H, this.y, -this.facing, 1.6); }
-    } else if (s === 'strike' && ts >= A.strike) {
-      this.setState('recover');
-      if (this.atk === 'bite') this.biteHit(); else if (this.atk === 'snap') this.snapHit(); else if (this.atk === 'stomp') this.stompHit(); else if (this.atk === 'tail') this.tailHit();
-    } else if (s === 'recover' && ts >= A.recover) this.finish();
-    else if (s === 'shake') this.shake(dt);
-    else if (s === 'tear') this.tear();
-    else if (s === 'coil') {
-      if (!this.gripped()) return;
-      if (ts >= d.bite.coil) { this.setState('toss'); this.vx += this.facing * 130; this.sTail.impulse(-this.swing * 40); SFX.axeSwing(this.x); }   // 한 발 내디디며 휘두름
-    } else if (s === 'toss') {
-      if (this.holding && ts >= 0.085) this.toss();
-      if (ts >= d.bite.toss) this.finish();
+    this.atk = a; this.at = 0; Object.assign(this.from, this.raw); this.setState('windup');
+    if (a === 'bite' || a === 'swing' || a === 'pounce') this.last = a;
+    const cd = this.variance.cooldown;
+    if (a === 'roar') this.roarCD = this.def.roar.cooldown * cd;
+    if (a === 'stomp') this.stompCD = this.def.stomp.cooldown * cd;
+    if (a === 'pounce') this.pounceCD = this.def.pounce.cooldown * cd;
+    if (a === 'swing') { const v = this.base; this.side = Math.abs(v.n) > 0.15 ? Math.sign(v.n * v.c) : -this.side; }   // 비스듬히 볼 땐 옆모습 쪽으로 휘두름 (머리가 정면을 향하면 모양이 뭉개짐)
+    if (a === 'slam' || a === 'drive') { this.setState(a); this.side = this.view.f; }
+    if (a === 'tail') {
+      this.tailCD = this.def.tail.cooldown * cd; this.bumped.clear();
+      // 도는 쪽: 옆구리에 적이 많은 쪽을 꼬리가 지나가게. 비슷하면 보는 사람 쪽
+      const v = this.base; let n = 0.5; for (const o of this.world.near(this.x, this.y, 2.4 * this.H, NEAR)) if (o.alive && isFoe(this, o)) n += Math.sign(o.y - this.y);
+      this.side = (n > 0 ? -1 : 1) * v.f;
+      let r = wrap(Math.PI - 2 * v.a); if (Math.sign(r) !== this.side) r += this.side * Math.PI * 2; this.spin = r;   // 좌우가 뒤집힌 쪽을 보고 멈춤
     }
   }
   finish() {
-    if (this.atk === 'roar') this.rushCD = 0;   // 포효하고 바로 돌진
-    this.cooldown = this.def.cooldown * this.variance.cooldown; this.atk = null; this.rush = null; this.tearing = null; this.retarget = 0; this.setState('idle');
+    if (this.atk === 'tail') { this.base.set(this.base.a + this.spin); this.base.t = this.base.a; this.facing = this.base.f; this.faceAt = this.time; }
+    Object.assign(this.pose.v, this.raw);
+    this.cooldown = this.def.cooldown * this.variance.cooldown; this.atk = null; this.twist = 0; this.grip = null; this.retarget = 0; this.setState('idle');
+  }
+
+  // ---- 공격 진행 ---- 때리는 순간들을 처리하고, 이번 프레임에 몸이 갈 속도를 돌려줌
+  advance(dt, t) {
+    const a = this.atk, s = this.at, d = this.def, A = d[a], H = this.H, f = this.facing, vs = this.variance.speed, w = this.world;
+    const now = (k) => s >= k && s - dt < k, m = { x: 0, y: 0, acc: d.decel };
+    if (now(A.hit)) this.setState(a === 'slam' || a === 'drive' ? a : 'recover');
+    if (a === 'bite' || a === 'swing') {
+      if (s < A.hit && t) {   // 준비하는 동안 한 발 다가섬. 살짝 앞쪽에 서서 머리가 적에게 안 가려지게
+        this.face(t.x - this.x);
+        const gx = (t.x - this.x) * this.facing - Math.max(1.25 * H, effR(this, t) + 0.35 * H), gy = t.y + 6 - this.y;
+        m.x = this.facing * clamp(gx * 5, -40, d.lunge) * vs; m.y = clamp(gy * 4, -80, 80); m.acc = 900;
+      }
+      if (now(A.hit)) { if (a === 'bite') { this.biteHit(); return m; } this.swingHit(); }
+    } else if (a === 'pounce') {
+      if (s < A.leap) { m.x = -f * 26; if (t) m.y = clamp((t.y + 6 - this.y) * 3, -50, 50); }
+      else if (s < A.hit) {   // 짧게 한 번 뛰어듦
+        if (!this.jump) {
+          const T = A.hit - A.leap, gx = t ? clamp((t.x + t.vx * T - this.x) * f - 1.42 * H, 0.2 * H, A.reach * H) : 0.8 * H, gy = t ? clamp(t.y + t.vy * T + 6 - this.y, -0.5 * H, 0.5 * H) : 0;
+          this.jump = { x: f * gx / T, y: gy / T }; FX.skid(w.particles, this.x, this.y, f, 1.4); SFX.axeSwing(this.x);
+        }
+        this.vx = m.x = this.jump.x; this.vy = m.y = this.jump.y;
+      } else { this.jump = null; m.acc = 2600; }
+      if (now(A.hit)) this.pounceHit();
+    } else if (a === 'slam') {
+      if (this.holding && !this.gripped()) { this.finish(); return m; }
+      if (now(A.hit)) this.slamHit();
+      if (now(A.throwAt - 0.13)) this.throwTo = this.pickThrow(this.holding);
+      if (now(A.throwAt - 0.06)) { this.vx += f * 90; SFX.axeSwing(this.x); }
+      if (now(A.throwAt)) this.toss();
+    } else if (a === 'drive') this.driveStep(dt, m);
+    else if (a === 'stomp') { if (now(A.hit)) this.stompHit(); }
+    else if (a === 'tail') this.tailStep(dt);
+    else if (a === 'roar') { if (now(A.hit)) this.roarHit(); }
+    if (this.atk === a) {
+      const g = s < A.hit ? ease(s / (A.hit * 0.7)) : 0;
+      if (a === 'swing') this.twist = this.side * (s < 0.37 ? 0.2 * g : s < A.hit ? lerp(0.2, -0.24, ((s - 0.37) / (A.hit - 0.37)) ** 2) : -0.24 * (1 - ease((s - A.hit - 0.1) / (A.end - A.hit - 0.1))));   // 머리만이 아니라 몸통째 휘두름
+      if (s >= A.end) this.finish();
+    }
+    return m;
   }
 
   // 이빨 위치 (월드 바닥 좌표와 높이)
   jaws() { const H = this.H, v = this.view, m = this.mouth; return { x: this.x + v.gx(m.x * H, m.s * H), y: this.y + v.gy(m.x * H, m.s * H), z: m.h * H }; }
+  // 한 번 때림. 작은 적은 (lx, ly)만큼 날아감
+  smash(o, dmg, kx, ky, knock, stun, lx = 0, ly = 0, tf = 0.5) {
+    o.reached = true; o.takeHit(dmg * matchup('trex', o.type) * rnd(0.92, 1.08), kx, ky, knock, false, o.x - this.x, o.y - this.y); o.reached = false;
+    if (!o.alive) return;
+    if (o.shieldOn && o.blocked) { o.shieldHits += 1; return; }
+    if (tf && (lx || ly) && canLift(o)) { launch(this, o, lx, ly, tf); return; }
+    if (!o.blocked && o.type !== 'ape') o.stun?.(stun * (o.type === 'rhino' ? 0.5 : 1));
+    o.freeze = Math.max(o.freeze, 4);
+  }
+  thud(x, y, power, r = 0.6) {
+    const w = this.world; this.pause = Math.round(2 + 3 * power); this.sBob.impulse(-0.45 * power); w.camera.shake(3 + 5 * power);
+    FX.slamRing(w.particles, x, y, r * this.H); FX.dust(w.particles, x, y, Math.round(5 + 6 * power), 0.9 + 0.5 * power); SFX.rhinoRam(x, true);
+  }
 
-  // 좌우로 휘둘러 묾: 노린 적과, 그 옆에 있다가 휩쓸린 적
-  snapHit() {
-    const S = this.def.snap, H = this.H, w = this.world, f = this.facing, j = this.jaws(), t = this.target; let n = 0;
-    for (const o of w.near(j.x, j.y, 1.2 * H, NEAR)) {
-      if (!o.alive || !isFoe(this, o) || !this.inBite(o, o === t ? 0.12 : 0)) continue;
-      if (o !== t && Math.hypot(o.x - j.x, (o.y - j.y) * 1.5) > 0.42 * H + o.radius) continue;
-      const dx = o.x - this.x, dy = o.y - this.y;
-      o.reached = true; o.takeHit(S.damage * (o === t ? 1 : S.side) * matchup('trex', o.type) * rnd(0.9, 1.1), f, -this.side * this.view.f * 0.9, S.knock, false, dx, dy); o.reached = false;
-      if (o.alive && !o.blocked && (o.def.mass ?? 1) <= 2.6) o.stun?.(S.stun);
-      if (o === t || !n) FX.impact(w.particles, o.x, o.y + 0.002, Math.min(j.z, 0.6 * (o.H || o.def.height)), H / 52);
-      o.freeze = Math.max(o.freeze, 2); n++;
+  pounceHit() {   // 위에서 내리찍어 묾: 노린 적은 크게, 둘레의 작은 적은 튕겨 나감
+    const A = this.def.pounce, H = this.H, w = this.world, f = this.facing, v = this.view, x = this.x + v.gx(1.35 * H), y = this.y + v.gy(1.35 * H), t = this.target;
+    for (const o of w.near(x, y, 1.6 * H, NEAR).slice()) {
+      if (!o.alive || !isFoe(this, o) || (o.alt || 0) > 14 || o.lifted > 0) continue;
+      const dx = o.x - x, dy = (o.y - y) * 1.5, l = Math.hypot(dx, dy) || 1, main = o === t && this.inBite(o, 0.3);
+      if (!main && l > A.r * H + (o.def.stretchX > 1 ? effR(this, o) * 0.5 : o.radius)) continue;
+      const ux = dx / l + f * 0.5, uy = dy / l;
+      if (main) this.smash(o, A.damage, f, 0, A.knock, A.stun, 0, 0, 0); else this.smash(o, A.side, ux, uy, A.knock * 0.7, A.stun * 0.7, ux * rnd(0.9, 1.4) * H, uy * 0.6 * H, rnd(0.4, 0.55));
     }
-    SFX.trexBite(j.x, n > 0);
-    if (n) { this.pause = 2; w.camera.shake(1.8); }
+    SFX.trexBite(x, true); this.thud(x, y, 1, 0.75);
   }
-  // 짓밟기: 발밑의 적을 밟고, 둘레의 적은 밀려남
-  stompHit() {
-    const S = this.def.stomp, H = this.H, w = this.world, v = this.view, x = this.x + v.gx(0.36 * H, 0.19 * H), y = this.y + v.gy(0.36 * H, 0.19 * H); let left = S.crush;
-    const L = []; for (const o of w.near(this.x, this.y, 1.8 * H, NEAR)) { const u = this.underfoot(o); if (u < 1.15) L.push([u, o]); }
-    L.sort((a, b) => a[0] - b[0] || a[1].id - b[1].id);
-    for (const [u, o] of L) {
-      const hit = u < 0.8 && left > 0, dx = o.x - this.x, dy = o.y - this.y; if (hit) left--;
-      o.takeHit((hit ? S.damage : S.wave) * rnd(0.9, 1.1), dx || this.facing, dy * 1.5, S.knock * (hit ? 0.5 : 1), false, dx, dy);
-      if (!hit && o.alive && canLift(o)) { const l = Math.hypot(dx, dy * 1.5) || 1; launch(this, o, dx / l * rnd(0.8, 1.2) * H, dy / l * 0.8 * H, rnd(0.34, 0.46)); }   // 땅이 울려 튕겨 오름
-      else if (o.alive && !o.blocked) o.stun?.(S.stun * (hit ? 1.6 : 1));
+  swingHit() {   // 낮은 데서 퍼올리듯 휘두름: 앞에 있던 적이 한꺼번에 날아감
+    const A = this.def.swing, H = this.H, w = this.world, v = this.view, sd = -this.side, b = this.base, kx = b.c * 0.75 - b.n * sd * 0.65, ky = (b.n * 0.75 + b.c * sd * 0.65) * K; let n = 0, big = false;
+    for (const o of w.near(this.x, this.y, 2.6 * H, NEAR).slice()) {
+      if (!o.alive || !isFoe(this, o) || !(this.inBite(o, 0.12))) continue;
+      const heavy = !canLift(o);
+      FX.impact(w.particles, o.x, o.y + 0.002, 0.55 * (o.H || o.def.height), H / (heavy ? 32 : 44));
+      this.smash(o, heavy ? A.heavy : A.damage, kx, ky * 1.6, A.knock * (heavy ? 1.7 : 0.6), A.stun, kx * rnd(1.8, 2.8) * H, ky * rnd(1.6, 2.8) * H, rnd(0.55, 0.8));
+      n++; if (heavy) big = true;
     }
-    this.sBob.impulse(-0.4); this.pause = 3; w.camera.shake(5);
-    FX.slamRing(w.particles, x, y, 0.55 * H); FX.dust(w.particles, x, y, 9, 1.2); SFX.trexStep(this.x, 1); SFX.rhinoRam(x, L.length > 0);
-  }
-  // 돌진 한 걸음. 끝났으면 true
-  rushHit(dt) {
-    const R = this.def.rush, H = this.H, w = this.world, r = this.rush, v = this.view, b = w.bounds; let n = 0;
-    r.left -= Math.hypot(this.vx, this.vy) * dt;
-    for (const o of w.near(this.x, this.y, 2.2 * H, NEAR)) {
-      if (!o.alive || !isFoe(this, o) || (o.alt || 0) > 14 || o.lifted > 0 || this.bumped.has(o)) continue;
-      const dx = o.x - this.x, dy = (o.y - this.y) / K, ax = dx * v.c + dy * v.n, lat = dy * v.c - dx * v.n, big = (o.def.mass ?? 1) > 2.6 || o.manned || o.shieldOn, rr = big ? effR(this, o) - this.radius : o.radius;
-      if (ax < -0.3 * H || ax > 1.15 * H + rr || Math.abs(lat) > 0.46 * H + rr) continue;
-      this.bumped.add(o); n++;
-      const sd = Math.sign(lat) || 1, kx = v.c - v.n * sd * 0.6, ky = v.n + v.c * sd * 0.6;
-      this.sHead.impulse(big ? -30 : 26);
-      FX.impact(w.particles, o.x, o.y + 0.002, 0.4 * (o.H || o.def.height), H / (big ? 30 : 46));
-      if (big) {   // 큰 적: 온몸으로 들이받고 멈춰 그대로 물어뜯음
-        o.reached = true; o.takeHit(R.ram * matchup('trex', o.type) * rnd(0.92, 1.05), kx, ky, R.knock * 2, false, dx, o.y - this.y); o.reached = false;
-        if (o.shieldOn && o.blocked) o.shieldHits += 1;
-        if (o.alive && !o.blocked && o.type !== 'ape') o.stun?.(R.stun * (o.type === 'rhino' ? 0.5 : 1));
-        o.freeze = Math.max(o.freeze, 4); this.pause = 4; w.camera.shake(7); SFX.rhinoRam(this.x, true);
-        this.target = o; this.vx *= 0.3; this.vy *= 0.3; this.combo = 1; this.snapAt = this.time;
-        return true;
-      }
-      o.takeHit(R.damage * rnd(0.9, 1.1), kx, ky, R.knock * 0.5, false, dx, o.y - this.y);
-      if (o.alive && canLift(o)) launch(this, o, kx * rnd(1.4, 2.6) * H, ky * K * rnd(1.4, 2.4) * H, rnd(0.5, 0.76));
-    }
-    if (n) { this.vx *= 0.95; this.vy *= 0.95; this.pause = 1; w.camera.shake(3.5); SFX.bash(this.x); FX.dust(w.particles, this.x + v.gx(0.7 * H), this.y + v.gy(0.7 * H), 4, 1); }
-    const nx = this.x + r.x * 0.9 * H, ny = this.y + r.y * 0.3 * H;
-    return r.left <= 0 || this.stateTime > R.max || nx < b.x0 || nx > b.x1 || ny < b.y0 || ny > b.y1;
-  }
-  // 큰 적을 문 채 고개를 흔들며 뒤로 잡아당겨 뜯음
-  tear() {
-    const B = this.def.bite, o = this.tearing, ts = this.stateTime, f = this.facing;
-    if (!o || !o.alive || o.remove || o.airborne || !this.inBite(o, 0.35)) { this.finish(); return; }
-    const n = Math.floor(ts / (B.tear / 3));
-    if (n > this.ticks) {
-      this.ticks = n; const j = this.jaws();
-      o.reached = true; o.takeHit(B.tearDamage * matchup('trex', o.type), -f, 0, 640, false, o.x - this.x, o.y - this.y); o.reached = false;
-      FX.impact(this.world.particles, j.x, j.y + 0.002, j.z, this.H / 60); SFX.trexBite(this.x, true); this.world.camera.shake(2.4);
-    }
-    if (ts >= B.tear) this.finish();
+    SFX.axeSwing(this.x + v.gx(H));
+    if (n) { this.pause = big ? 5 : 4; w.camera.shake(big ? 6 : 4.5); SFX.rhinoRam(this.x, true); }
   }
 
   biteHit() {
@@ -349,39 +334,91 @@ export class Trex extends Unit {
     SFX.trexBite(j.x, !!o);
     if (!o) return;
     const dx = o.x - this.x, dy = o.y - this.y, P = w.particles;
-    this.pause = 3; w.camera.shake(2.5);
-    FX.impact(P, o.x, o.y + 0.002, Math.min(j.z, 0.6 * (o.H || o.def.height)) + (o.alt || 0), H / 40);
+    this.pause = 4; w.camera.shake(3.5);
+    FX.impact(P, o.x, o.y + 0.002, Math.min(j.z, 0.6 * (o.H || o.def.height)) + (o.alt || 0), H / 36);
     if (o.type === 'chicken') {   // 한입: 옆에 붙은 몇 마리까지
       let n = 0;
       for (const q of w.near(o.x, o.y, 0.5 * H, NEAR)) if (q.alive && q.type === 'chicken' && isFoe(this, q) && n < B.chicks && Math.hypot(q.x - o.x, (q.y - o.y) * 1.6) < 0.42 * H) { q.takeHit(q.hp + 9, f, 0, 120, false, dx, dy); n++; }
       return;
     }
-    if (canLift(o)) {   // 물어 올림
-      hold(this, o); this.holding = o; this.ticks = 0;
+    if (canLift(o)) {   // 물어 올려 패대기
+      hold(this, o); this.holding = o;
       this.bleed(o, B.damage * B.gnaw);
-      this.setState('shake'); this.sHead.impulse(18);
+      this.start('slam');
       return;
     }
-    o.reached = true;
-    o.takeHit(B.damage * matchup('trex', o.type) * rnd(0.92, 1.05), f, dy * 0.02, B.knock, false, dx, dy);
-    o.reached = false; o.freeze = Math.max(o.freeze, 4);
-    if (o.alive && !o.blocked && o.type !== 'ape') o.stun?.(B.stun * (o.type === 'rhino' ? 0.4 : 1));
+    const low = o.airborne;
+    this.smash(o, B.damage, f, 0, low ? B.knock : 60, B.stun, 0, 0, 0);
     if (o.shieldOn && o.blocked) { o.shieldHits += B.shieldTear; FX.dust(P, o.x, o.y, 3, 0.7); }   // 방패를 물어뜯음: 금이 더 감
-    else if (o.alive && !o.airborne && !o.blocked) { this.tearing = o; this.ticks = 0; this.setState('tear'); }
+    else if (o.alive && !low) { this.grip = o; this.start('drive'); }
   }
   // 물린 적은 입 안에서는 죽지 않고 던져져 떨어질 때 죽음 (그래야 던지는 데 의미가 있음)
   bleed(o, dmg) { o.hp = Math.max(1, o.hp - dmg); o.flash = 2; o.showHp(); }
-  gripped() {   // 물고 있던 적이 없어졌으면 그만둠
+  gripped() {   // 물고 있던 적이 없어졌으면 false
     const o = this.holding;
     if (o && o.alive && !o.remove && o.heldBy === this) return true;
-    this.holding = null; this.setState('recover'); return false;
+    this.holding = null; return false;
   }
-  shake(dt) {
-    const B = this.def.bite, o = this.holding, ts = this.stateTime;
-    if (!this.gripped()) return;
-    const n = Math.floor(ts / (B.shake / 3));
-    if (n > this.ticks && n < 3) { this.ticks = n; this.bleed(o, B.shakeDamage); this.world.camera.shake(1.6); SFX.trexBite(this.x, false); }
-    if (ts >= B.shake) { this.throwAt = this.pickThrow(o); this.swing = this.view.c >= 0 ? 1 : -1; this.setState('coil'); }
+  slamHit() {   // 땅에 내리침: 물린 적이 다치고, 둘레의 적은 튕겨 오름
+    const A = this.def.slam, H = this.H, w = this.world, j = this.jaws(), v = this.holding; if (!v) return;
+    this.bleed(v, A.damage);
+    for (const o of w.near(j.x, j.y, 1.4 * H, NEAR).slice()) {
+      if (o === v || !o.alive || !isFoe(this, o) || (o.alt || 0) > 14 || o.lifted > 0) continue;
+      const dx = o.x - j.x, dy = (o.y - j.y) * 1.5, l = Math.hypot(dx, dy) || 1; if (l > A.r * H + o.radius) continue;
+      this.smash(o, A.splash, dx / l, dy / l, 260, 0.3, dx / l * rnd(0.6, 1) * H, dy / l * 0.6 * H, rnd(0.34, 0.46));
+    }
+    SFX.bodyFall(j.x, true); this.thud(j.x, j.y, 0.8, 0.6);
+  }
+  // 문 채로 밀고 나가다가 옆으로 비틀어 내팽개침
+  driveStep(dt, m) {
+    const A = this.def.drive, s = this.at, o = this.grip, f = this.facing, H = this.H, now = (k) => s >= k && s - dt < k;
+    if (!o || !o.alive || o.remove || o.airborne || !this.inBite(o, 0.5)) { this.grip = null; if (s < A.hit) this.at = Math.max(s, A.hit + 0.02); return; }
+    if (s < 0.54) {   // 다리로 버티며 밀어붙임
+      const push = A.push * this.variance.speed / Math.max(1, (o.def.mass ?? 1) / 9); m.x = f * push; m.acc = 1200; m.y = clamp((o.y + 6 - this.y) * 8, -120, 120);
+      const room = (o.x - this.x) * f - effR(this, o) - this.radius * 0.5; if (room < 0.25 * H) o.kx = f * push * 1.05;   // 붙은 채 같이 밀림
+      if (now(0.2) || now(0.4)) { o.reached = true; o.takeHit(A.tick * matchup('trex', o.type), f, 0, 40, false, o.x - this.x, o.y - this.y); o.reached = false; SFX.trexBite(this.x, true); FX.skid(this.world.particles, o.x, o.y, f, 0.9); this.world.camera.shake(2.5); }
+    }
+    if (now(A.hit)) {
+      const b = this.base, sd = -this.side, kx = b.c * 0.7 - b.n * sd * 0.9, ky = b.n * 0.7 + b.c * sd * 0.9;
+      this.smash(o, A.damage, kx, ky, A.knock, A.stun, 0, 0, 0); this.grip = null;
+      FX.impact(this.world.particles, o.x, o.y + 0.002, 0.5 * (o.H || o.def.height), H / 28); this.thud(o.x, o.y, 0.8, 0.7);
+    }
+  }
+  // 짓밟기: 발밑의 적을 밟고, 둘레의 적은 밀려남
+  stompHit() {
+    const S = this.def.stomp, H = this.H, w = this.world, v = this.view, x = this.x + v.gx(0.42 * H, 0.19 * H), y = this.y + v.gy(0.42 * H, 0.19 * H); let left = S.crush;
+    const L = []; for (const o of w.near(this.x, this.y, 1.8 * H, NEAR)) { const u = this.underfoot(o); if (u < 1.2) L.push([u, o]); }
+    L.sort((a, b) => a[0] - b[0] || a[1].id - b[1].id);
+    for (const [u, o] of L) {
+      const hit = u < 0.8 && left > 0, dx = o.x - x, dy = (o.y - y) * 1.5, l = Math.hypot(dx, dy) || 1; if (hit) left--;
+      if (hit) this.smash(o, S.damage, dx || this.facing, dy, S.knock * 0.3, S.stun * 1.6, 0, 0, 0); else this.smash(o, S.wave, dx || this.facing, dy, S.knock, S.stun, dx / l * rnd(0.8, 1.3) * H, dy / l * 0.7 * H, rnd(0.36, 0.5));
+    }
+    this.thud(x, y, 1, 0.8); SFX.trexStep(this.x, 1);
+  }
+  // 꼬리: 온몸을 반 바퀴 돌림. 꼬리가 지나가는 순간에 맞음
+  tailStep(dt) {
+    const T = this.def.tail, s = this.at, H = this.H, w = this.world, over = 0.2 * this.side, back = -0.42 * this.side, p0 = this.twist;
+    if (s < T.hit) this.twist = back * ease(s / (T.hit * 0.8));
+    else if (s < T.to) { const k = (s - T.hit) / (T.to - T.hit); this.twist = lerp(back, this.spin + over, k * k * (3 - 2 * k)); }
+    else this.twist = lerp(this.spin + over, this.spin, ease((s - T.to) / (T.end - T.to) * 1.4));
+    this.view.set(this.base.a + this.twist); this.facing = this.view.f;
+    if (s < T.hit || s - dt > T.to) return;
+    if (s - dt < T.hit) { SFX.axeSwing(this.x); this.sBob.impulse(-0.2); }
+    // 꼬리가 이번 프레임에 쓸고 간 부채꼴 (꼬리는 몸보다 조금 늦게 따라옴)
+    const lag = 0.3 * this.side, a0 = this.base.a + p0 + Math.PI - lag, da = this.twist - p0; let n = 0;
+    for (const o of w.near(this.x, this.y, 2.9 * H, NEAR).slice()) {
+      if (!o.alive || !isFoe(this, o) || (o.alt || 0) > 14 || o.lifted > 0 || this.bumped.has(o)) continue;
+      const dx = o.x - this.x, dy = (o.y - this.y) / K, l = Math.hypot(dx, dy), rr = o.def.stretchX > 1 ? effR(this, o) * 0.7 : o.radius;
+      if (l > T.r * H + rr) continue;
+      const e = wrap(Math.atan2(dy, dx) - a0) * this.side, pad = 0.2 + Math.min(0.8, rr / Math.max(l, 1)); if (e < -pad || e > Math.abs(da) + pad) continue;
+      this.bumped.set(o, this.time); n++;
+      const ux = dx / (l || 1), uy = dy / (l || 1), kx = ux * 0.7 - uy * this.side * 0.8, ky = uy * 0.7 + ux * this.side * 0.8;
+      FX.impact(w.particles, o.x, o.y + 0.002, 0.4 * (o.H || o.def.height), H / 36);
+      this.smash(o, T.damage, kx, ky, T.knock * (canLift(o) ? 0.5 : 1), T.stun, kx * rnd(1.8, 2.7) * H, ky * K * rnd(1.8, 2.7) * H, rnd(0.5, 0.7));
+    }
+    const ta = this.base.a + this.twist + Math.PI - lag, tx = this.x + Math.cos(ta) * 1.6 * H, ty = this.y + Math.sin(ta) * 1.6 * H * K;
+    FX.dust(w.particles, tx, ty, 2, 1.1);
+    if (n) { this.pause = 4; w.camera.shake(6); SFX.rhinoRam(tx, true); }
   }
   // 던질 곳: 앞쪽의 다른 적 가운데 뭉쳐 있는 곳
   pickThrow(v) {
@@ -389,7 +426,7 @@ export class Trex extends Unit {
     for (const o of w.near(this.x, this.y, 6.5 * H, NEAR).slice()) {
       if (o === v || !o.alive || o.airborne || !isFoe(this, o)) continue;
       const ax = (o.x - this.x) * this.facing, l = Math.hypot(o.x - this.x, (o.y - this.y) * 1.4);
-      if (ax < 2 * H || l > 6.5 * H) continue;
+      if (ax < 1.9 * H || l > 6.5 * H) continue;
       let n = 1; w.grid.query(o.x, o.y, 0.6 * H, (q) => { if (q !== o && q !== v && q.alive && isFoe(this, q)) n++; });
       const s = Math.min(n, 5) - Math.abs(l - 4.2 * H) / H * 0.4 - Math.abs(o.y - this.y) / H * 0.7 + 3;
       if (s > bs) { bs = s; best = o; }
@@ -397,28 +434,28 @@ export class Trex extends Unit {
     return best;
   }
   toss() {
-    const o = this.holding, g = this.throwAt && this.throwAt.alive ? this.throwAt : null, f = this.facing, H = this.H, w = this.world, V = this.def.bite.throwSpeed;
+    const o = this.holding, g = this.throwTo && this.throwTo.alive ? this.throwTo : null, f = this.facing, H = this.H, w = this.world, V = this.def.slam.throwSpeed; if (!o) return;
     let dx = f * 5 * H, dy = this.view.n * 0.8 * H;
     if (g) { const t = Math.hypot(g.x - o.x, g.y - o.y) / V; dx = g.x + g.vx * t - o.x; dy = g.y + g.vy * t - o.y; }
     if (dx * f < 1.9 * H) dx = f * 1.9 * H;
     fling(o, dx, dy, clamp(Math.hypot(dx, dy) / V, 0.24, 0.62));   // 가까우면 내리꽂고, 멀면 포물선으로
-    this.holding = null; this.throwAt = null; this.sHead.impulse(20);
+    this.holding = null; this.throwTo = null; this.sHead.impulse(20);
     w.camera.shake(3); SFX.axeSwing(this.x);
     FX.dust(w.particles, this.x + f * 0.4 * H, this.y, 4, 0.9);
   }
-  // 달려오는 길에 부딪힌 작은 적은 튕겨 나감 (한 번 달릴 때 한 놈에 한 번)
-  trample() {
-    const R = this.def.trample, H = this.H, w = this.world, v = this.view; let n = 0;
-    for (const o of w.near(this.x, this.y, 1.6 * H, NEAR)) {
-      if (!o.alive || !isFoe(this, o) || (o.def.mass ?? 1) > R.mass || (o.alt || 0) > 14 || this.bumped.has(o)) continue;
+  // 걸어가는 길에 부딪힌 작은 적은 어깨로 밀쳐 냄 (한 놈에 1초에 한 번)
+  shove() {
+    const R = this.def.shove, H = this.H, w = this.world, v = this.view; if (Math.hypot(this.vx, this.vy) < 40) return; let n = 0;
+    for (const o of w.near(this.x, this.y, 1.4 * H, NEAR)) {
+      if (!o.alive || !isFoe(this, o) || (o.def.mass ?? 1) > R.mass || (o.alt || 0) > 14 || this.time - (this.bumped.get(o) ?? -9) < 1) continue;
       const dx = o.x - this.x, dy = (o.y - this.y) / K, ax = dx * v.c + dy * v.n, lat = dy * v.c - dx * v.n;
-      if (ax < -0.2 * H || ax > 0.85 * H + o.radius || Math.abs(lat) > 0.42 * H + o.radius) continue;
-      this.bumped.add(o); n++;
-      const sd = Math.sign(lat) || 1, kx = v.c - v.n * sd * 0.8, ky = v.n + v.c * sd * 0.8;
-      o.takeHit(R.damage * rnd(0.9, 1.1), kx, ky, R.knock, false, dx, o.y - this.y);
+      if (ax < -0.1 * H || ax > 0.7 * H + o.radius || Math.abs(lat) > 0.4 * H + o.radius) continue;
+      this.bumped.set(o, this.time); n++;
+      const sd = Math.sign(lat) || 1;
+      o.takeHit(R.damage, v.c * 0.7 - v.n * sd, v.n * 0.7 + v.c * sd, R.knock, false, dx, o.y - this.y);
       if (o.alive && !o.blocked) o.stun?.(R.stun);
     }
-    if (n) { this.vx *= 0.93; this.vy *= 0.93; w.camera.shake(2); FX.dust(w.particles, this.x + v.gx(0.6 * H), this.y + v.gy(0.6 * H), 3, 0.9); SFX.bash(this.x); }
+    if (n) { w.camera.shake(2); SFX.bash(this.x); }
   }
   drop() { this.climbV = 0; this.holding = null; }
   // 문 적을 이빨 자리에 붙여 둠
@@ -428,50 +465,40 @@ export class Trex extends Unit {
     carryTo(o, j.x, j.y, Math.max(j.z, gripH(o) * 0.6));
     o.vx = this.vx; o.vy = this.vy;
   }
+  // 다리를 물린 적의 기울기: 쳐들 땐 거꾸로 매달리고, 내리칠 땐 몸이 뒤처졌다가 땅에 납작, 던질 땐 앞으로 쭉 뻗음
+  gripRot() { const s = this.at, A = this.def.slam; return this.facing * (s < 0.35 ? 2.9 : s < A.hit - 0.02 ? 0.7 : s < 0.62 ? 1.6 : s < A.throwAt - 0.06 ? 3.3 : 1.3); }
+  get gripRate() { const s = this.at; return s > 0.35 && s < 0.62 ? 26 : s > this.def.slam.throwAt - 0.06 ? 22 : 9; }
 
-  // 물린 적의 기울기: 다리를 물려 거꾸로 매달린 채 고개 흔드는 대로 휘둘림
-  //  던질 땐 뒤로 처졌다가(coil) 앞으로 쭉 뻗으며 놓임(toss)
-  gripRot() { const s = this.state; return this.facing * (s === 'coil' ? 3.3 : s === 'toss' ? 1.3 : 2.7 + Math.sin(this.stateTime * 19 - 0.7) * 0.6); }
-  get gripRate() { return this.state === 'toss' ? 20 : 9; }
-
-  // 꼬리가 닿는 곳: 엉덩이 둘레와 옆구리 (머리 앞은 빠짐)
-  inTail(o, more = 0) {
-    if (o === this || !o.alive || !isFoe(this, o) || (o.alt || 0) > 14) return false;
+  // 꼬리로 쓸어야 할 만큼 뒤에 있는지
+  behind(o) {
+    if (o === this || !o.alive || !isFoe(this, o) || (o.alt || 0) > 14 || o.lifted > 0) return false;
     const H = this.H, v = this.view, dx = o.x - this.x, dy = (o.y - this.y) / K, ax = dx * v.c + dy * v.n;
-    const lat = Math.abs(dy * v.c - dx * v.n);
-    return (ax < 0.15 * H || ax < 0.8 * H && lat > 0.35 * H) && Math.hypot(ax + 0.35 * H, lat) * 0.92 < (this.def.tail.r + more) * H + o.radius;
+    return ax < -0.1 * H && Math.hypot(dx, dy) < (this.def.tail.r - 0.15) * H + o.radius;
   }
-  tailHit() {
-    const d = this.def, H = this.H, w = this.world, T = d.tail, v = this.view; let n = 0;
-    for (const o of w.near(this.x, this.y, 2.6 * H, NEAR)) {
-      if (!this.inTail(o, 0.1)) continue;
-      const dx = o.x - this.x, dy = o.y - this.y, sd = Math.sign(dx) || -this.facing;
-      o.takeHit(T.damage * rnd(0.9, 1.1), sd, dy * 0.03, T.knock, false, dx, dy);
-      if (o.alive && !o.blocked && o.type !== 'ape') o.stun?.(T.stun * (o.type === 'rhino' ? 0.4 : 1));
-      o.freeze = Math.max(o.freeze, 3); n++;
-    }
-    const bx = this.x - v.gx(1.4 * H), by = this.y - v.gy(1.4 * H);
-    FX.dust(w.particles, bx, by, n ? 6 : 4, 1);
-    SFX.rhinoRam(bx, n > 0);
-    if (n) { FX.impact(w.particles, bx, by + 0.002, 0.45 * H, H / 34); this.pause = 3; w.camera.shake(3.5); }
+  // 발밑에 있는 정도 (1 = 짓밟기가 닿는 끝), 아니면 9
+  underfoot(o) {
+    if (o === this || !o.alive || !isFoe(this, o) || (o.alt || 0) > 14 || (o.def.mass ?? 1) > 4) return 9;
+    const H = this.H, v = this.view, dx = o.x - this.x, dy = (o.y - this.y) / K, ax = dx * v.c + dy * v.n, lat = dy * v.c - dx * v.n;
+    return Math.max(0, Math.hypot(ax - 0.3 * H, lat * 0.85) - o.radius) / (this.def.stomp.r * H);
   }
   roarHit() {
     const d = this.def, H = this.H, w = this.world, R = d.roar, v = this.view;
     for (const o of w.near(this.x, this.y, R.r * H, NEAR)) {
-      if (!o.alive || !isFoe(this, o) || o.fear === undefined || Math.hypot(o.x - this.x, (o.y - this.y) * 1.4) > R.r * H) continue;
-      addFear(o, R.fear);
+      if (!o.alive || !isFoe(this, o)) continue;
+      const dx = o.x - this.x, dy = (o.y - this.y) * 1.4, l = Math.hypot(dx, dy); if (l > R.r * H) continue;
+      if (o.fear !== undefined) addFear(o, R.fear);
+      if (dx * this.facing > 0 && l < 2.6 * H && (o.def.mass ?? 1) <= 2.6) { o.kx += dx / l * R.push; o.ky += dy / l * R.push * 0.5; }   // 바로 앞의 적은 뒤로 밀림
     }
-    SFX.trexRoar(this.x); w.camera.shake(4);
-    FX.dust(w.particles, this.x + v.gx(0.3 * H), this.y + v.gy(0.3 * H), 6, 1);
+    SFX.trexRoar(this.x); w.camera.shake(7);
+    FX.dust(w.particles, this.x + v.gx(0.3 * H), this.y + v.gy(0.3 * H), 9, 1.2);
     for (let i = 0; i < 3; i++) w.particles.spawn({ kind: 'custom', drawFn: drawRoar, x: this.x, y: this.y + 1, z: 0, who: this, delay: i * 0.16, maxLife: 0.9, layer: 'top' });
   }
 
   // 독수리가 덮치기 직전: 고개를 들어 덥석 (ai/Sky.js)
   onDive(e, eta) {
-    if (this.attacking || this.state === 'hit' || this.cooldown > 0.3) return false;
-    const B = this.def.bite;
+    if (this.atk || this.state === 'hit' || this.cooldown > 0.3) return false;
     this.target = e; this.retarget = 0.8; this.face(e.x - this.x); this.start('bite');
-    this.stateTime = Math.max(0, B.windup + B.strike - Math.max(eta, 0.2));
+    this.at = Math.max(0, this.def.bite.hit - Math.max(eta, 0.2));
     return true;
   }
 
@@ -480,16 +507,16 @@ export class Trex extends Unit {
     dmg *= light ? this.def.lightArmor : this.def.armor;
     super.takeHit(dmg, dirx, diry, force, light, ax, ay);
     if (this.time < this.flashAt) this.flash = 0; else this.flashAt = this.time + 0.35;   // 여럿에게 맞을 때 큰 몸이 계속 하얗게 번쩍이지 않게
-    if (this.holding && !light && dmg >= this.def.loosen) { this.drop(); if (this.alive) { this.atk = 'bite'; this.setState('recover'); } }   // 세게 맞으면 문 적을 놓침
+    if (this.holding && !light && dmg >= this.def.loosen) { this.drop(); if (this.alive) this.finish(); }   // 세게 맞으면 문 적을 놓침
   }
-  onHit(dx, dy, k) { this.sBob.impulse(-Math.min(0.5, k * 0.004)); this.sHead.impulse(-dx * this.facing * Math.min(40, k * 0.25)); }
-  onLightHit(dx) { this.sHead.impulse(-dx * this.facing * 1.5); }
+  onHit(dx, dy, k) { this.sBob.impulse(-Math.min(0.3, k * 0.003)); this.sHead.impulse(-dx * this.facing * Math.min(22, k * 0.15)); }
+  onLightHit(dx) { this.sHead.impulse(-dx * this.facing); }
   // 여럿이 번갈아 기절시켜 영영 못 움직이는 일이 없게, 한 번 비틀거린 뒤엔 잠깐 버팀
   stun(sec) {
-    if (this.attacking || this.time < this.steadyAt) return;
+    if (this.atk || this.time < this.steadyAt) return;
     super.stun(Math.min(sec, this.def.stunMax)); this.steadyAt = this.time + this.def.steady;
   }
-  onDie() { this.drop(); this.rush = null; this.tearing = null; this.flash = 3; this.target = null; this.atk = null; }
+  onDie() { this.drop(); this.grip = null; if (this.atk) { this.base.set(this.view.a); this.base.t = this.base.a; this.facing = this.base.f; Object.assign(this.pose.v, this.raw); } this.twist = 0; this.flash = 3; this.target = null; this.atk = null; this.pause = 0; }
 
   updateDying(dt) {
     const t = this.stateTime, H = this.H, w = this.world;
@@ -503,80 +530,78 @@ export class Trex extends Unit {
     if (!this.ghosted && t > 1) { this.ghosted = true; FX.ghost(w.particles, this.x + this.facing * 0.2 * H, this.y, 0.7 * H, this.def.colors.body, this.variance.scale * 1.7); }
     if (t > 3.2) this.alpha = Math.max(0, 1 - (t - 3.2) / 0.8);
     if (t > 4) this.remove = true;
-    this.view.to(dt, this.view.t, 4);
+    this.look(dt, this.base.t);
     this.computePose(dt);
   }
 
   // ---- 움직임 ----
-  // 두 발 걸음: 디딘 발은 몸이 나아간 만큼 뒤로 → 땅에 붙어 보임
+  // 두 발 걸음: 디딘 발은 몸이 나아간 만큼 뒤로 → 땅에 붙어 보임. 보폭이 크고 느려서 한 발 한 발이 쿵쿵 울림
   walk(dt) {
-    const d = this.def, H = this.H, sp = Math.hypot(this.vx + this.kx, this.vy + this.ky);
-    this.runK = lerp(this.runK, clamp((sp - d.speed * 1.3) / (d.runSpeed * 0.9 - d.speed * 1.3), 0, 1), 1 - Math.exp(-6 * dt));
-    const skid = this.atk === 'rush' && this.state === 'recover';   // 돌진을 멈출 땐 발을 버티고 미끄러짐
-    this.mv = lerp(this.mv, skid || this.state === 'tear' || this.atk === 'stomp' ? 0 : clamp(sp / 26, 0, 1), 1 - Math.exp(-(skid ? 20 : 9) * dt));
-    if (sp < 4 || skid) return;
+    const d = this.def, H = this.H, sp = Math.hypot(this.vx + this.kx, this.vy + this.ky), a = this.atk, step = !a || a === 'drive' && this.at < 0.54 || (a === 'bite' || a === 'swing') && this.at < 0.2;
+    this.runK = lerp(this.runK, a ? 0 : clamp((sp - d.speed * 1.15) / (d.runSpeed * 0.92 - d.speed * 1.15), 0, 1), 1 - Math.exp(-5 * dt));
+    this.mv = lerp(this.mv, step ? clamp(sp / 30, 0, 1) : 0, 1 - Math.exp(-(step ? 8 : 16) * dt));
+    if (sp < 4 || !step) return;
     const p0 = this.phase; this.phase = (p0 + sp / H * this.beta() / (2 * this.stride()) * dt) % 1;
     if (Math.floor(p0 * 2) !== Math.floor(this.phase * 2) && sp > 14) {   // 한 발 디딤
       const r = this.runK, sd = this.phase < 0.5 ? 1 : -1, v = this.view, fx = this.x + v.gx(0.45 * H, sd * 0.2 * H), fy = this.y + v.gy(0.45 * H, sd * 0.2 * H);
-      this.sBob.impulse(-0.14 - 0.16 * r); this.sHead.impulse(-6 - 6 * r); this.sTail.impulse(sd * 5);
-      FX.dust(this.world.particles, fx, fy, r > 0.4 ? 4 : 2, 0.6 + 0.5 * r);
-      this.world.camera.shake(0.8 + 1.4 * r); SFX.trexStep(this.x, r);
+      this.sBob.impulse(-0.26 - 0.14 * r); this.sHead.impulse(-9 - 5 * r);
+      FX.dust(this.world.particles, fx, fy, 4, 0.8 + 0.3 * r);
+      this.world.camera.shake(1.5 + 1.2 * r); SFX.trexStep(this.x, 0.5 + 0.5 * r);
     }
   }
-  beta() { return lerp(0.6, 0.44, this.runK); }
-  stride() { return lerp(0.19, 0.42, this.runK) * Math.max(0.35, this.mv); }
+  beta() { return lerp(0.62, 0.52, this.runK); }
+  stride() { return lerp(0.3, 0.46, this.runK) * Math.max(0.35, this.mv); }
   foot(off) {
     const b = this.beta(), A = this.stride(), ph = (this.phase + off) % 1, r = this.runK, home = 0.08;
     if (ph < b) { const k = ph / b; return [home + lerp(A, -A, k), 0, -34 * Math.max(0, (k - 0.6) / 0.4) ** 2 * (0.6 + 0.6 * r)]; }
     const k = (ph - b) / (1 - b); return [home + lerp(-A, A, ease(k)), Math.sin(Math.PI * k) * (0.1 + 0.11 * r), lerp(-34 * (0.6 + 0.6 * r), 4, k) - Math.sin(Math.PI * k) * 30];
   }
 
+
+  // 지금 시각의 자세: 앞뒤 자세 사이를 정해진 속도감으로 이음
+  clip(s) {
+    const C = CLIP[this.atk], R = this.raw; let t0 = 0, a = this.from;
+    for (const [t1, name, e] of C) {
+      const b = name === 'aim' ? this.biteAim() : POSE[name];
+      if (s < t1) return mix(R, a, b, EASE[e](clamp((s - t0) / (t1 - t0), 0, 1)));
+      t0 = t1; a = b;
+    }
+    return mix(R, a, a, 1);
+  }
   computePose(dt) {
-    const st = this.state, ts = this.stateTime, a = this.atk, d = this.def, H = this.H, mv = this.mv, r = this.runK, P = this.P;
-    let q = POSE.stand, rate = 6;
-    if (st === 'dying') { q = ts < 0.15 ? POSE.rear : POSE.dead; rate = ts < 0.15 ? 14 : 6; }
-    else if (st === 'hit') { q = POSE.hit; rate = 12; }
-    else if (st === 'shake') { q = POSE.shake; rate = 13; }
-    else if (st === 'coil') { q = POSE.coil; rate = 15; }
-    else if (st === 'toss') { q = ts < 0.3 ? POSE.toss : POSE.stand; rate = ts < 0.3 ? 25 : 8; }
-    else if (st === 'tear') { q = POSE.tear; rate = 16; }
-    else if (a === 'snap') { q = st === 'windup' ? POSE.snapW : st === 'strike' || ts < 0.05 ? this.biteAim() : POSE.snapW; rate = st === 'windup' ? 20 : st === 'strike' ? 34 : 12; }
-    else if (a === 'rush') { q = st === 'windup' ? POSE.rushW : st === 'strike' ? POSE.rush : POSE.skid; rate = st === 'windup' ? 15 : 14; }
-    else if (a === 'stomp') { q = st === 'windup' ? POSE.stompW : POSE.stomp; rate = st === 'windup' ? 17 : 34; if (st === 'recover' && ts > 0.1) { q = POSE.stand; rate = 10; } }
-    else if (a === 'bite' && st === 'windup') { q = POSE.rear; rate = 13; }
-    else if (a === 'bite' && st === 'strike') { q = this.biteAim(); rate = 30; }
-    else if (a === 'bite' && st === 'recover') { q = ts < 0.1 ? this.biteAim() : POSE.stand; rate = ts < 0.1 ? 30 : 8; }
-    else if (a === 'roar') { q = st === 'windup' ? POSE.roarW : st === 'strike' ? POSE.roar : POSE.stand; rate = st === 'windup' ? 11 : 10; }
-    else if (a === 'tail') { q = st === 'windup' ? POSE.tailW : POSE.tailS; rate = st === 'windup' ? 10 : 20; if (st === 'recover' && ts > 0.12) { q = POSE.stand; rate = 7; } }
-    else if (r > 0.3) q = POSE.run;
-    else if (mv > 0.3) q = POSE.walk;
-    const v = this.pose.to(dt, q, rate);
-    for (const i in v) P[i] = v[i];
-    if (a === 'tail' || st === 'coil' || st === 'toss') { P.sway *= this.swing; P.yaw *= this.swing; }
-    // 걸음
+    const st = this.state, ts = this.stateTime, a = this.atk, s = this.at, mv = this.mv, r = this.runK, P = this.P;
+    if (a) this.clip(s);
+    else {
+      let q = POSE.stand, rate = 5;
+      if (st === 'dying') { q = ts < 0.15 ? POSE.gasp : POSE.dead; rate = ts < 0.15 ? 14 : 6; }
+      else if (st === 'hit') { q = POSE.hit; rate = 11; }
+      else if (r > 0.35) q = POSE.stride;
+      else if (mv > 0.3 || this.target) q = POSE.prowl;
+      Object.assign(this.raw, this.pose.to(dt, q, rate));
+    }
+    for (const i in this.raw) P[i] = this.raw[i];
+    if (a === 'swing' || a === 'slam' || a === 'drive' || a === 'tail') { P.sway *= this.side; P.yaw *= this.side; }
+    // 걸음: 디딜 때마다 몸이 내려앉고, 골반이 좌우로 실리며, 머리는 앞뒤로 밀림
     if (st !== 'dying' && mv > 0.01) {
       const n = this.foot(0), f = this.foot(0.5);
-      P.Nx = lerp(P.Nx, n[0], mv); P.Nl = n[1] * mv; P.Na = n[2] * mv; P.Fx = lerp(P.Fx, f[0], mv); P.Fl = f[1] * mv; P.Fa = f[2] * mv;
-      const c = Math.cos(this.phase * Math.PI * 4), s = Math.sin(this.phase * Math.PI * 2);
-      P.hy += mv * (0.012 + 0.022 * r) * -c; P.sway += mv * s * (2.2 + 1.5 * r); P.yaw -= mv * s * 4; P.neck += mv * c * (1.6 + 2 * r); P.pitch += mv * r * 1.6 * -c;
+      P.Nx = lerp(P.Nx, n[0], mv); P.Nl = lerp(P.Nl, n[1], mv); P.Na = lerp(P.Na, n[2], mv); P.Fx = lerp(P.Fx, f[0], mv); P.Fl = lerp(P.Fl, f[1], mv); P.Fa = lerp(P.Fa, f[2], mv);
+      const c = Math.cos(this.phase * Math.PI * 4), w = Math.sin(this.phase * Math.PI * 2);
+      P.hy += mv * (0.024 + 0.014 * r) * -c; P.pitch += mv * 1.8 * -c; P.yaw -= mv * w * 7; P.sway += mv * w * 2.6; P.neck += mv * c * 2.4; P.reach += mv * 0.035 * c;
     }
     // 출렁임과 숨쉬기
-    const live = st === 'dying' ? 1 - this.deathK : 1, calm = live * (1 - mv);
-    const bob = this.sBob.update(dt, 0), hd = this.sHead.update(dt, 0), tl = this.sTail.update(dt, 0);
-    P.hy += clamp(bob, -0.08, 0.06) + Math.sin(this.time * 1.9) * 0.006 * calm;
-    P.neck += clamp(hd, -26, 26) * 0.35 * live + Math.sin(this.time * 1.9 - 0.6) * 1.2 * calm; P.head += clamp(hd, -26, 26) * 0.5 * live;
-    P.curl += Math.sin(this.time * 1.3) * 1.1 * live; P.sway += Math.sin(this.time * 0.9) * 2.2 * calm + tl * 0.12;
+    const live = st === 'dying' ? 1 - this.deathK : 1, calm = live * (1 - mv) * (a ? 0 : 1);
+    const bob = this.sBob.update(dt, 0), hd = this.sHead.update(dt, 0);
+    P.hy += clamp(bob, -0.1, 0.05) + Math.sin(this.time * 1.5) * 0.009 * calm;
+    P.neck += clamp(hd, -26, 26) * 0.35 * live + Math.sin(this.time * 1.5 - 0.6) * 1.6 * calm; P.head += clamp(hd, -26, 26) * 0.45 * live;
     if (st === 'idle' && !this.target) {   // 적이 없을 땐 두리번거리며 냄새를 맡음
-      const g = Math.sin(this.time * 0.55 + this.id); P.yaw += clamp(g * 2, -1, 1) * 16; P.head += Math.max(0, Math.sin(this.time * 0.8)) * 5;
+      const g = Math.sin(this.time * 0.5 + this.id); P.yaw += clamp(g * 2, -1, 1) * 18; P.head += Math.max(0, Math.sin(this.time * 0.8)) * 5;
     }
-    if (st === 'shake') { const w = Math.sin(ts * 19), g = Math.min(1, ts / 0.12); P.yaw += w * 34 * g; P.head += Math.cos(ts * 19) * 9 * g; P.pitch += Math.sin(ts * 9.5) * 2.5 * g; P.sway -= w * 6 * g; }
-    if (st === 'tear') { const w = Math.sin(ts * 23), g = Math.min(1, ts / 0.08); P.yaw += w * 26 * g; P.head += Math.cos(ts * 23) * 11 * g; P.sway -= w * 7 * g; P.pitch += w * 3 * g; }
-    if (a === 'snap') {   // 한쪽으로 젖혔다가 반대쪽으로 휘두르며 닫음
-      const A = d.snap, k = st === 'windup' ? ease(ts / A.windup) * 38 : st === 'strike' ? lerp(38, -26, ts / A.strike) : -26 * (1 - ease(ts / A.recover));
-      P.yaw += k * this.side; P.sway -= k * this.side * 0.24; if (st === 'recover') P.jaw = Math.min(P.jaw, 4);
-    }
-    if (a === 'roar' && st === 'strike') { const g = Math.sin(Math.PI * clamp(ts / d.roar.strike, 0, 1)); P.head += Math.sin(ts * 47) * 2.2 * g; P.jaw += Math.sin(ts * 39) * 3 * g; P.neck += Math.sin(ts * 5) * 3; P.yaw += Math.sin(ts * 7) * 9; }
-    if (a === 'bite' && st === 'recover') P.jaw = Math.min(P.jaw, 34 * clamp(ts / 0.25, 0, 1) * 0.15);     // 딱 다물음
+    if (a === 'drive' && s < 0.54) { const g = Math.min(1, s / 0.1); P.yaw += Math.sin(s * 14) * 20 * g; P.head += Math.cos(s * 14) * 6 * g; }
+    if (a === 'roar' && s > 0.42 && s < 1.2) { const k = (s - 0.42) / 0.78, g = Math.sin(Math.PI * clamp(k, 0, 1)) ** 0.5; P.head += Math.sin(s * 47) * 2 * g; P.jaw += Math.sin(s * 39) * 3 * g; P.yaw += lerp(-22, 22, ease(k)) * g; P.hy += Math.sin(s * 41) * 0.006 * g; }   // 고개를 천천히 돌리며 포효
+    // 꼬리: 몸이 돌면 반대로 처지고, 모든 움직임을 늦게 따라감
+    const w = wrap(this.view.a - this.viewA) / dt; this.viewA = this.view.a;
+    P.sway = this.sSway.update(dt, clamp(P.sway + clamp(w * 1.7, -13, 13) + Math.sin(this.time * 0.7) * 1.1 * calm, -14, 14), 0);
+    P.tail = this.sTail.update(dt, P.tail, 0); P.curl = this.sCurl.update(dt, P.curl, 0);
     this.mouth = mouthAt(P);
   }
   // 무는 자세: 목표까지 거리와 높이에 맞춤
@@ -610,7 +635,7 @@ export class Trex extends Unit {
   }
   drawDebug(ctx) {
     ctx.fillStyle = '#333'; ctx.font = '10px system-ui';
-    ctx.fillText(`${Math.ceil(this.hp)} ${this.state} ${this.atk || ''}`, this.x - 20, this.y + 14);
+    ctx.fillText(`${Math.ceil(this.hp)} ${this.state} ${this.atk || ''} ${this.at.toFixed(2)}`, this.x - 20, this.y + 14);
   }
 }
 
