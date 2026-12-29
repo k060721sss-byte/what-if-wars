@@ -58,6 +58,7 @@ function pushApart(u, o) {
   const mu = u.def.mass ?? 1, mo = o.def.mass ?? 1;
   let wu = mo / (mu + mo), wo = mu / (mu + mo);
   if (mu >= mo * 3) { wu = 0; wo = 1; } else if (mo >= mu * 3) { wu = 1; wo = 0; }   // 훨씬 무거운 쪽은 안 밀림 (닭 떼가 고릴라를 밀어내는 현상 방지)
+  else if (u.def.jaws || o.def.jaws) push = Math.min(push, 3);   // 티라노와 큰 유닛끼리는 툭 튀지 않고 스르륵 밀림 (드래곤이 겹쳐 내려앉을 때)
   u.x -= nx * push * wu * sx; u.y -= (ny * push * wu) / fy;
   o.x += nx * push * wo * sx; o.y += (ny * push * wo) / fy;
 }
