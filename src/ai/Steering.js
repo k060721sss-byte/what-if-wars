@@ -7,8 +7,13 @@ export const faction = (u) => (u.wraith ? 'soulmage' : u.def.side || u.type);
 
 // 목표 찾기(다른 종류 중 가장 가까운), 분리 힘
 // 서로 닿았을 때 중심 간 거리: 몸이 긴 유닛(드래곤, stretchX)은 충돌 타원이 가로로 길어 반경 합보다 멀리서 멈춤 (근접 유닛이 헛걸음하지 않게)
+// 두 유닛의 충돌 타원 가로 배율. 몸이 긴 유닛은 가로로 길쭉함 (bigStretch: 덩치끼리 머리를 맞댈 거리)
+export function stretch(a, b) {
+  const p = a.def, q = b.def, big = (p.mass ?? 1) >= 6 && (q.mass ?? 1) >= 6 ? Math.max(p.bigStretch || 1, q.bigStretch || 1) : 1;
+  return Math.max(p.stretchX || 1, q.stretchX || 1, big);
+}
 export function touchR(a, b) {
-  const sx = Math.max(a.def.stretchX || 1, b.def.stretchX || 1);
+  const sx = stretch(a, b);
   return (a.radius + b.radius) * Math.max(1, 0.85 * sx);
 }
 // 상대 반경 대신 쓰는 값 (touchR에서 내 반경을 뺀 것)

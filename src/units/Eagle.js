@@ -31,7 +31,7 @@ const POSE = {
   dead: { ...STAND, pitch: -4, h: 0.2, open: 0.8, up1: -10, up2: -4, sweep: 10, head: -14, fan: 0.4, legX: -0.2, legH: -0.12, grip: 1 },
 };
 const CLAW = 0.1;    // 날 때 몸 높이(alt)에서 발톱까지 (×H, 아래로)
-const HEAVY = { ape: 1, rhino: 1, tanker: 1, dragon: 1, golem: 1, golemkin: 1 };
+const HEAVY = { ape: 1, rhino: 1, tanker: 1, dragon: 1, golem: 1, golemkin: 1, mammoth: 1 };
 const heavy = (o) => HEAVY[o.type] && !(o.type === 'tanker' && !o.shieldOn);   // 방패를 잃은 방패병은 들어 올릴 수 있음
 
 export class Eagle extends Unit {

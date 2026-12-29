@@ -18,6 +18,7 @@ const KINDS = [
   { type: 'soulmage', label: tr('영혼 주술사') },
   { type: 'golem', label: tr('골렘') },
   { type: 'golemkin', label: tr('작은 골렘') },
+  { type: 'mammoth', label: tr('매머드') },
   { type: 'dummy', label: tr('허수아비') },
 ];
 

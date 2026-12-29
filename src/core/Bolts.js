@@ -73,7 +73,7 @@ export class Bolts {
   stickIn(b, o, shield) {
     const alt = o.alt || 0, H = o.H ?? 48;
     this.world.particles.spawn({ kind: 'custom', drawFn: drawStuck, x: o.x, y: o.y + 0.003, z: 0, maxLife: 1.8, layer: 'top', follow: o, vis: { shield,
-      dx: (-b.ux * o.radius * 0.45 + rnd(-0.25, 0.25) * o.radius) * o.facing, dy: -b.uy * o.radius * 0.45, z: b.z - alt + rnd(-0.2, 0.2) * H, ux: b.ux * o.facing, uy: b.uy, len: b.len * 0.7 } });
+      dx: (-b.ux * o.radius * 0.45 + rnd(-0.25, 0.25) * o.radius) * o.facing, dy: -b.uy * o.radius * 0.45, z: b.z - alt + rnd(-0.2, 0.2) * H, ux: b.ux * o.facing, uy: b.uy, len: b.len * 0.7, at: shield ? null : o.stickAt?.(b.ux) } });   // at: 몸의 어느 점에 박혔는지 (몸을 크게 움직이는 매머드)
   }
   // 힘이 남은 채 끝까지 날아가면 땅에 비스듬히 꽂힘
   stickGround(b) {
@@ -121,6 +121,7 @@ function drawStuck(ctx, p, x, y, t) {
   const o = p.follow, v = p.vis;
   if (!o || !o.alive || (v.shield && !o.shieldOn)) return;
   const f = o.facing;
+  if (v.at) { const q = o.stickXY(v.at); if (!q) return; ctx.globalAlpha = t > 0.8 ? (1 - t) / 0.2 : 1; drawBolt(ctx, q[0], q[1], v.ux * f, v.uy * 0.6 + 0.15, v.len, 1, 0.72); return; }
   ctx.globalAlpha = t > 0.8 ? (1 - t) / 0.2 : 1;
   drawBolt(ctx, (o.drawX ?? o.x) + v.dx * f, (o.drawY ?? o.y) + v.dy - v.z - (o.alt || 0), v.ux * f, v.uy, v.len, 1, 0.72);
 }
