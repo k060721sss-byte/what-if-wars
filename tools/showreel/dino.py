@@ -25,7 +25,7 @@ tick = norm(sweep(420, 210, .07, 60)); whoosh = lambda d: norm(band(noise(d), 25
 
 # 음악: 센 구간 → 하늘이 붉어지면 끊김 → 마녀가 날아오를 때 다시 터짐 → 매머드에서 사라짐
 b = load(BGM); cut = lambda a, z, fi=.004, fo=.05: fade(b[int(a * SR):int(z * SR)], fi, fo)
-Kg, F, Wt = T['king'], T['fear'], T['witch']; Hit = F + 2.5; red = Kg + 1.65; add(cut(14.13, 14.13 + red + .3, .004, .4), 0, .5, mus); drop = Wt + 3.1; add(cut(18.31, 18.31 + 8.1, .004, 1.0), drop, .6, mus)
+Kg, F, Wt = T['king'], T['fear'], T['witch']; Hit = F + 2.5; red = Kg + 1.65; add(cut(14.13, 14.13 + red + .3, .004, .4), 0, .5, mus); drop = Wt + 3.1; add(cut(18.31, 18.31 + 9.8, .004, .8), drop, .6, mus)
 # 1 사냥: 물기·패대기는 아래 기록된 효과음이 맡음
 add(hit, 0, .8); add(norm(load(f'{ROAR}/roar_2.mp3', .95)), 0, .55)
 # 2 한 마리의 포효 → 붉은 하늘, 낮은 울림, 심장
@@ -44,8 +44,8 @@ while k < 1.9: add(tick, s + k, .16 + .05 * rng.random()); k += .075 + .02 * rng
 add(whoosh(.18), s + 2.25, .4); add(hit, s + 2, .5); add(hit, s + 2.55, .85); x = noise(3.4); add(band(x, 60, 500) / .2 * np.clip(tt(3.4) / .4, 0, 1) * np.clip((3.4 - tt(3.4)) / .5, 0, 1) * .09 * (1 + .5 * np.sin(2 * np.pi * 3.1 * tt(3.4))), s + .3, 1)   # 불타는 땅
 # 4 날아다니는 마녀, 얼음
 add(whoosh(.5), drop - .1, .6); add(boom, drop + .05, .3)
-for q, d in ((3.4, .5), (4.05, .5), (4.6, .5), (5.2, .5), (5.75, .6), (7.7, .8), (8.5, .7)): add(whoosh(d), s + q, .32)
-add(hit, s + 6.5, .6); add(hit, s + 6.62, .9)
+for q, d in ((3.4, .5), (4.05, .5), (4.6, .5), (5.2, .5), (5.75, .6), (7.9, .8), (8.5, .7)): add(whoosh(d), s + q, .32)
+add(hit, s + 6.5, .6); add(hit, s + 6.62, .9); add(hit, s + 8.15, .6); add(hit, s + 8.7, 1.0); add(sweep(100, 32, .9, 4), s + 8.7, .7)
 last = {}
 GAP = {'BREAK': .12, 'ice_shot': .09, 'ice_hit': .11, 'ice_burst': .16}
 icebank = [ice(.35, 12) for _ in range(4)]; bigice = [ice(.8, 48) for _ in range(3)]; n = 0
@@ -56,6 +56,7 @@ for p in plan:
         last[a] = q
         if a == 'SLAM': add(slam, q - .1, .9); add(ram, q, .55)
         elif a == 'FREEZE': add(bigice[n % 3], q, .6); add(hit, q, .4)
+        elif a == 'SNOWSTEP': add(step, q, .55); add(band(noise(.14), 500, 2600) / .3 * np.sin(np.pi * tt(.14) / .14), q, .1)
         elif a == 'WAVE': add(boom, q, 1.0); add(bigice[1], q, 1.0); add(bigice[2], q + .18, .8); add(bigice[0], q + .4, .6); add(sweep(130, 30, 1, 3.5), q, .8)
         elif a == 'BREAK': add(bigice[0], q, .8); add(sweep(150, 50, .3, 12), q, .5)
         elif a == 'rhino_ram': add(slam, q - .1, 1.0); add(ram, q, .6)
@@ -66,9 +67,8 @@ for p in plan:
         elif a == 'ice_burst': add(icebank[n % 4], q, .38); add(sweep(180, 60, .2, 16), q, .3)
         elif a == 'mammoth_call_1': add(call, q, .75)
 # 5 바람과 매머드
-s = Wt + 6.6; d = D - s + .3; t = tt(d); add(band(noise(d), 180, 700) / .16 * (.6 + .4 * np.sin(t * 1.9)) * np.minimum(1, t / .6) * .075, s, 1)
-for i in range(9): add(step, Wt + 7.75 + i * .2, .6)
-add(hit, Wt + 9.8, .45)
+s = Wt + 6.6; d = D - s + .3; t = tt(d); add(band(noise(d), 180, 700) / .16 * (.6 + .4 * np.sin(t * 1.9)) * np.minimum(1, t / .6) * (.075 + .16 * np.exp(-((t - 1.9) / 1.0) ** 2)), s, 1)   # 폭설 때 바람이 가장 셈
+i = int((Wt + 9.3) * SR); m = int(.9 * SR); g = np.full(len(mus) - i, .3); g[:m] = np.linspace(1, .3, m); mus[i:] *= g   # 매머드가 나올 땐 음악이 뒤로 물러남
 i = int(Kg * SR); m = int(1.1 * SR); mus[i:i + m] *= .4 + .6 * np.linspace(0, 1, m) ** 2
 i = int(.9 * SR); mus[:i] *= .5 + .5 * np.linspace(0, 1, i) ** 2
 o = np.tanh((mus + np.tanh(mix * .9) * .85) * .95)[:int(D * SR)]; o[-2400:] *= np.linspace(1, 0, 2400); o = np.repeat(o[:, None], 2, 1).astype('f4'); o.tofile('/tmp/dino.f32')

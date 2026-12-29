@@ -22,8 +22,6 @@ const at = (x, X, Y) => [(X - x.c.x) * x.c.z + 540, (Y - x.c.y) * x.c.z + 960];
 const plate = (c, t, x) => { const k = out((t - .16) / .22), e = 1 - out((t - 1.3) / .12) * 0; if (k <= 0) return; c.save(); c.translate(0, 395); c.transform(1, 0, -.16, 1, 60, 0); c.fillStyle = RED; c.fillRect(-80, -128, 1240 * k, 256); c.fillStyle = INK; c.fillRect(-80, -108, 1240 * out((t - .22) / .22), 216); c.restore();
     txt(c, '티라노사우루스', lerp(-500, 540, out((t - .24) / .2)), 352, 122, '#fff', { lw: 0, sh: 0 }); txt(c, '지구 최강의 포식자', lerp(1600, 540, out((t - .32) / .2)), 454, 62, YEL, { lw: 0, sh: 0 });
     const g = (t - .55) / .3; if (g > 0 && g < 1) { c.save(); c.beginPath(); c.rect(0, 287, 1080, 216); c.clip(); c.globalAlpha = .5; c.fillStyle = '#fff'; c.transform(1, 0, -.5, 1, 200, 0); c.fillRect(-300 + 1500 * g, 200, 90, 400); c.restore(); } };
-const bubble = (c, q, [X, Y]) => { const k = pop(q), by = 480, bw = 700, bh = 230; c.save(); c.translate(560, by); c.scale(k, k); c.lineWidth = 12; c.lineJoin = 'round'; c.strokeStyle = INK; c.fillStyle = '#fff';
-    const tx = X - 560, ty = Math.max(150, Y - by - 40); c.beginPath(); c.roundRect(-bw / 2, -bh / 2, bw, bh, 90); c.stroke(); c.beginPath(); c.moveTo(tx * .5 - 40, bh / 2 - 8); c.lineTo(tx, ty); c.lineTo(tx * .5 + 45, bh / 2 - 8); c.stroke(); c.fill(); c.beginPath(); c.roundRect(-bw / 2, -bh / 2, bw, bh, 90); c.fill(); c.fillStyle = INK; c.font = F(128); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('오 시원하다', 0, 8); c.restore(); };
 export const MG = {
   hunt(c, t) { const b = .07 * Math.exp(-t * 9); txt(c, '공룡이 멸종한', 540, 330, 124, '#fff', { k: 1 + b }); txt(c, '진짜 이유', 540, 500, 196, YEL, { k: 1 + b * 1.6, r: -.03 }); },
   king(c, t, W, H, x) { const u = x.o.u, e = sm((t - 1.4) / .22); if (e < 1) { c.save(); c.translate(-1250 * e, 0); plate(c, t + 1); c.restore(); }
@@ -35,10 +33,11 @@ export const MG = {
     // 운석에 취소선 → 마녀
     const a = t - 2, e = 1 - sm((t - 3.45) / .2); if (a > 0 && e > 0) { c.save(); c.translate(0, -300 * (1 - e)); txt(c, '운석', 540, 270, 140, '#fff', { k: pop(a), a: e }); const s = out((a - .3) / .16); if (s > 0) { c.save(); c.globalAlpha = e; c.lineCap = 'round'; for (const [w, k] of [[34, INK], [20, RED]]) { c.lineWidth = w; c.strokeStyle = k; c.beginPath(); c.moveTo(375, 288); c.lineTo(lerp(375, 710, s), lerp(288, 252, s)); c.stroke(); } c.restore(); } txt(c, '마녀?', 540, 440, 190, YEL, { k: pop(a - .55), a: e }); c.restore(); }
     // 온도계·성에
-    const q = t - 3.75, z = 1 - sm((t - 7.9) / .25); frost(c, W, H, sm(q / 2.8) * .6);
+    const q = t - 3.75, z = 1 - sm((t - 7.6) / .25); frost(c, W, H, sm(q / 2.8) * .6 * (1 - sm((t - 9.3) / 1)));
     if (q > 0 && z > 0) { const k = sm(q / 2.7), T = Math.round(lerp(30, -60, k)), X = 125, y0 = 1105, y1 = 1440, f = lerp(.95, .06, k), i = pop(q) * z; c.save(); c.translate(X, 1300); c.scale(i, i); c.translate(-X, -1300); c.lineWidth = 12; c.strokeStyle = INK; const col = T > 5 ? '#ff5a36' : '#3fb4ee';
       rr(c, X - 38, y0 - 40, 76, y1 - y0 + 60, 38); c.fillStyle = '#fff'; c.fill(); c.stroke(); c.beginPath(); c.arc(X, y1 + 50, 68, 0, 7); c.fillStyle = col; c.fill(); c.stroke(); c.fillStyle = col; rr(c, X - 21, lerp(y1, y0, f), 42, y1 - lerp(y1, y0, f) + 40, 18); c.fill(); for (let j = 0; j < 5; j++) { c.lineWidth = 6; c.beginPath(); c.moveTo(X + 14, y0 + 20 + j * 67); c.lineTo(X + 34, y0 + 20 + j * 67); c.stroke(); } c.restore(); txt(c, `${T}°C`.replace('-', '−'), 200, 1000, 104, T > 5 ? '#fff' : ICE, { k: i }); }
-    if (t < 8.3) { c.save(); c.globalAlpha = 1; const o = sm((t - 7.95) / .25); c.translate(0, -700 * o); two(c, t - 6.5, '빙하기가', '날아왔다', ICE, { s1: 112, s2: 172, y: 330, g: 155, d: .12 }); c.restore(); }
-    // 말풍선
-    const m = t - 9.8; if (m > 0) bubble(c, m, at(x, x.o.m.x + 120, x.o.m.y - 150)); },
+    if (t < 8.1) { c.save(); c.globalAlpha = 1; const o = sm((t - 7.8) / .25); c.translate(0, -700 * o); two(c, t - 6.5, '빙하기가', '날아왔다', ICE, { s1: 112, s2: 172, y: 330, g: 155, d: .12 }); c.restore(); }
+    // 눈에 덮임: 남은 공룡 수가 0으로
+    const v = 1 - sm((t - 9.85) / .2); if (t > 7.75 && v > 0) { const L = x.o.T.filter((u) => u.bury() < .55).length; c.save(); c.translate(0, -700 * (1 - v)); if (t > 8.1) two(c, t - 8.15, '그대로 눈에 덮여', '멸종했다', '#fff', { s1: 108, s2: 190, y: 330, g: 165, d: .55 }); c.restore();
+      c.save(); c.translate(-500 * (1 - v), 0); txt(c, '남은 공룡', 215, 1150, 68, '#fff', { k: pop(t - 7.8) }); if (L !== MG.L) { MG.L = L; MG.Lt = t; } txt(c, String(L), 215, 1290, 190, L ? YEL : RED, { k: pop(t - 7.85) * (1 + .12 * Math.exp(-(t - MG.Lt) * 14)) }); c.restore(); } },
 };
