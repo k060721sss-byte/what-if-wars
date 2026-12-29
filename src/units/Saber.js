@@ -1,3 +1,4 @@
+import { bleed, spurt, clink } from '../core/Bleed.js';
 import { Unit } from './Unit.js';
 import { STAND, SHAPE, drawSaber, fangAt } from './saberArt.js';
 import { POSE, clipAt, stepFeet, duty, reach } from './saberPose.js';
@@ -93,6 +94,7 @@ export class Saber extends Unit {
       else if (rideable(o)) s -= (this.canSpring(o) ? 8 : 1) * H;      // 큰 사냥감 먼저. 자리가 찼으면 다른 적도 봄
       if (o === this.target) s -= 0.8 * H;
       if (o.shieldOn) s += 1.6 * H;
+      if (o.def.stone) s += 10 * H;                                    // 돌은 이빨이 안 박히니 다른 적부터
       if (s < bs) { bs = s; best = o; }
     }
     this.target = best;
@@ -225,6 +227,7 @@ export class Saber extends Unit {
       if (!o || !o.alive || !this.inReach(o, 0.15)) return;
       const dx = o.x - this.x, dy = o.y - this.y; hit++;
       o.takeHit(A.damage * k * matchup('saber', o.type) * rnd(0.92, 1.08), f, dy * 0.01, A.knock, false, dx, dy);
+      if (bite) this.wound(o, A.bleed);
       if (o.alive && !o.blocked && (o.def.mass ?? 1) < BIG) o.stun?.(A.stun);
       FX.impact(w.particles, o.x - f * o.radius * 0.6, o.y + 0.002, 0.45 * Math.min(o.H || 40, 1.4 * H) + (o.alt || 0), bite ? 1 : 0.75);
     };
@@ -253,6 +256,7 @@ export class Saber extends Unit {
     const A = this.def.pounce, o = this.prey, f = this.facing, H = this.H, w = this.world; this.prey = null; SFX.saberBite(this.x, !!o);
     if (!o || !o.alive || !this.inReach(o, 0.4)) return;
     o.takeHit(A.fang * matchup('saber', o.type) * rnd(0.95, 1.05), f, 0, 40, false, o.x - this.x, o.y - this.y);
+    this.wound(o, A.bleed);
     if (!o.alive) pinDead(o); else if (o.pinD) pinDown(o, f, 0.35);
     FX.impact(w.particles, o.x, o.y + 0.002, 0.25 * (o.H || 40), 1.15); w.camera.shake(2); this.freeze = 3;
   }
@@ -334,9 +338,15 @@ export class Saber extends Unit {
   fangHit(h) {
     const F = this.def.fang, w = this.world, P = w.particles, q = fangAt(this.P), v = this.view, x = this.x + v.gx(q.x * this.H), z = this.alt + q.h * this.H;
     const dmg = (F.damage + F.pct * h.maxHp) * matchup('saber', h.type) * rnd(0.94, 1.06) / (h.def.armor ?? 1);
-    h.takeHit(dmg, h.facing, 0, 20, false, -h.facing, 0);
+    h.takeHit(dmg, h.facing, 0, 20, false, -h.facing, 0); this.wound(h, F.bleed, x, z);
     h.rock = (h.rock || 0) + 0.07 * this.facing; h.sBob?.impulse?.(h.type === 'mammoth' ? 0.25 : -0.2); h.sHead?.impulse?.(-8);
     FX.impact(P, x, this.y + 0.01, z, 1.35); w.camera.shake(3.2); this.freeze = 3; SFX.saberBite(x, true);
+  }
+  // 상처를 냄. 돌이면 이빨이 튕김
+  wound(o, n, x = o.x, z = 0.4 * (o.H || 40)) {
+    const P = this.world.particles; if (o.def.stone) { clink(P, x, o.y + 0.02, z); return; }
+    if (o.alive && o.blocked) return;
+    bleed(o, n); if (!o.wraith) spurt(P, x, o.y + 0.02, z, 4 + 2 * n, o.H);
   }
   onShake(v) {   // 몸부림: 송곳니를 박고 있으면 잘 버팀
     if (this.atk === 'fang' && this.at > this.def.fang.hit - 0.04 && this.at < 0.72) v *= 0.45;

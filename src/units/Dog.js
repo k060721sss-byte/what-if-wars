@@ -10,6 +10,7 @@ import { initMorale } from '../ai/Morale.js';
 import * as FX from '../fx/effects.js';
 import * as SFX from '../audio/Sfx.js';
 import { RANGED } from '../ai/Guard.js';
+import { bleed } from '../core/Bleed.js';
 import { View } from '../anim/View.js';
 import { quadProj } from '../anim/Quad.js';
 const SW = { x: 0, y: 0, run: false };
@@ -537,6 +538,7 @@ export class Dog extends Unit {
     this.bit = true;
     const dx = t.x - this.x, dy = t.y - this.y, l = Math.hypot(dx, dy) || 1;
     t.takeHit(d.damage * (t.type === 'rhino' ? d.vsRhino : 1) * matchup('dog', t.type) * rnd(0.85, 1.1), dx / l, dy / l, d.knock);
+    if (t.def.bigUnit && !t.blocked) bleed(t, d.bigBleed);   // 떼로 물어 큰 적을 지치게 함
     if (t.alive && !t.blocked && t.type !== 'ape' && t.type !== 'rhino') t.stun?.(d.biteStun);
     t.freeze = Math.max(t.freeze, 2); this.freeze = 2;
     if (t.blocked) { this.vx = -this.vx * 0.5; this.vy = -this.vy * 0.5; this.setState('recover'); this.flankSide = -this.flankSide; }

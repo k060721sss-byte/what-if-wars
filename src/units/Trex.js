@@ -1,3 +1,4 @@
+import { bleed, spurt, clink } from '../core/Bleed.js';
 import { Unit } from './Unit.js';
 import { STAND, mouthAt, drawTrex } from './trexArt.js';
 import { View, PoseMix, K, wrap } from '../anim/View.js';
@@ -367,7 +368,7 @@ export class Trex extends Unit {
       if (sky && !main) continue;
       if (!main && l > A.r * H + (o.def.stretchX > 1 ? effR(this, o) * 0.5 : o.radius)) continue;
       const ux = dx / l + f * 0.5, uy = dy / l;
-      if (main) this.smash(o, A.damage * (sky ? 0.6 : 1), f, 0, A.knock, A.stun, 0, 0, 0); else this.smash(o, A.side, ux, uy, A.knock * 0.7, A.stun * 0.7, ux * rnd(0.9, 1.4) * H, uy * 0.6 * H, rnd(0.4, 0.55));
+      if (main) { this.smash(o, A.damage * (sky ? 0.6 : 1), f, 0, A.knock, A.stun, 0, 0, 0); this.wound(o, A.bleed); } else this.smash(o, A.side, ux, uy, A.knock * 0.7, A.stun * 0.7, ux * rnd(0.9, 1.4) * H, uy * 0.6 * H, rnd(0.4, 0.55));
     }
     SFX.trexBite(x, true); this.thud(x, y, 1, 0.75);
   }
@@ -406,17 +407,23 @@ export class Trex extends Unit {
     if (canLift(o)) {   // 물어 올려 패대기
       this.slip = { x: o.x - j.x, y: o.y - j.y, k: 1 };
       hold(this, o); this.holding = o;
-      this.bleed(o, B.damage * B.gnaw);
+      this.gnaw(o, B.damage * B.gnaw); this.wound(o, B.bleed);
       this.start('slam');
       return;
     }
     const low = o.airborne;
-    this.smash(o, B.damage, f, 0, low ? B.knock : 60, B.stun, 0, 0, 0);
+    this.smash(o, B.damage, f, 0, low ? B.knock : 60, B.stun, 0, 0, 0); this.wound(o, B.bleed);
     if (o.shieldOn && o.blocked) { o.shieldHits += B.shieldTear; FX.dust(P, o.x, o.y, 3, 0.7); }   // 방패를 물어뜯음: 금이 더 감
     else if (o.alive && !low) { this.grip = o; this.start('drive'); }
   }
   // 물린 적은 입 안에서는 죽지 않고 던져져 떨어질 때 죽음 (그래야 던지는 데 의미가 있음)
-  bleed(o, dmg) { o.hp = Math.max(1, o.hp - dmg); o.flash = 2; o.showHp(); }
+  gnaw(o, dmg) { o.hp = Math.max(1, o.hp - dmg); o.flash = 2; o.showHp(); }
+  // 물린 자리에 상처. 돌이면 이빨이 튕김
+  wound(o, n) {
+    const P = this.world.particles, z = (o.alt || 0) + 0.5 * (o.H || o.def.height); if (o.def.stone) { clink(P, o.x, o.y + 0.02, z); return; }
+    if (o.shieldOn && o.blocked) return;
+    bleed(o, n); if (!o.wraith) spurt(P, o.x, o.y + 0.02, z, 4 + 2 * n, o.H);
+  }
   gripped() {   // 물고 있던 적이 없어졌으면 false
     const o = this.holding;
     if (o && o.alive && !o.remove && o.heldBy === this) return true;
@@ -424,7 +431,7 @@ export class Trex extends Unit {
   }
   slamHit() {   // 땅에 내리침: 물린 적이 다치고, 둘레의 적은 튕겨 오름
     const A = this.def.slam, H = this.H, w = this.world, j = this.jaws(), v = this.holding; if (!v) return;
-    this.bleed(v, A.damage);
+    this.gnaw(v, A.damage);
     for (const o of w.near(j.x, j.y, 1.4 * H, NEAR).slice()) {
       if (o === v || !o.alive || !isFoe(this, o) || (o.alt || 0) > 14 || o.lifted > 0) continue;
       const dx = o.x - j.x, dy = (o.y - j.y) * 1.5, l = Math.hypot(dx, dy) || 1; if (l > A.r * H + o.radius) continue;
@@ -443,7 +450,7 @@ export class Trex extends Unit {
     }
     if (now(A.hit)) {
       const b = this.base, sd = -this.side, kx = b.c * 0.7 - b.n * sd * 0.9, ky = b.n * 0.7 + b.c * sd * 0.9;
-      this.smash(o, A.damage, kx, ky, A.knock, A.stun, 0, 0, 0); this.grip = null;
+      this.smash(o, A.damage, kx, ky, A.knock, A.stun, 0, 0, 0); this.wound(o, A.bleed); this.grip = null;   // 물어뜯으며 놓음
       FX.impact(this.world.particles, o.x, o.y + 0.002, 0.5 * (o.H || o.def.height), H / 28); this.thud(o.x, o.y, 0.8, 0.7);
     }
   }

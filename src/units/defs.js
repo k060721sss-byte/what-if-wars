@@ -339,6 +339,7 @@ export const DEFS = {
     rhinoDodgeK: 0.85,   // 회피 속도 (달리기 배수)
     rhinoEvade: [0.3, 0.6], // 코뿔소 뿔 정면/몸통 옆에 닿는 순간 펄쩍 피할 확률
     rhinoMiss: 0.08,
+    bigBleed: 0.5,       // 큰 유닛을 물면 남는 상처 (core/Bleed.js)
     vsRhino: 0.8,        // 코뿔소 물 때 피해 배수 (회피가 좋아져 코뿔소가 너무 죽지 않게)    // 늦게 반응해서 받힐 확률
     spring: { f: 3.5, z: 0.45 },
     colors: [
@@ -378,6 +379,7 @@ export const DEFS = {
   },
   // 골렘: 느리고 단단한 바위 거인. 총알·불·물기엔 강하고, 폭발·무거운 타격엔 약함(core/Matchup.js). 부서지면 작은 골렘 셋으로 갈라짐
   golem: {
+    stone: true,         // 돌: 피가 없음 (core/Bleed.js), 이빨이 안 박힘
     soul: 0,             // 돌이라 영혼이 없음
     fireMode: 'immune',
     fireResist: 0.4,
@@ -409,6 +411,7 @@ export const DEFS = {
     colors: { stone: ['#a9a59b', '#85817a', '#625f5b'], far: ['#7d7a73', '#67645f', '#4e4b49'], core: '#4a3f35', moss: '#7f9a45', eye: '#ffd45e', glow: 'rgba(255,196,60,.35)', crack: '#3b3733' },
   },
   golemkin: {
+    stone: true,
     soul: 0,
     side: 'golem',       // 개인전에서도 골렘과 한편
     fireMode: 'immune',
@@ -437,6 +440,7 @@ export const DEFS = {
     colors: { stone: ['#a9a59b', '#85817a', '#625f5b'], far: ['#7d7a73', '#67645f', '#4e4b49'], core: '#4a3f35', moss: '#7f9a45', eye: '#ffd45e', glow: 'rgba(255,196,60,.35)', crack: '#3b3733' },
   },
   dragon: {
+    bleedK: 0.25,         // 비늘: 피를 덜 흘림
     soul: 0,             // 악령이 되면 너무 강해서 되살릴 수 없음
     fireMode: 'immune',
     name: '드래곤',
@@ -579,11 +583,11 @@ export const DEFS = {
     loosen: 50,          // 한 번에 이만큼 아프게 맞으면 물고 있던 적을 놓침
     cooldown: 0.12,
     // hit = 때리는 순간, end = 끝나는 순간(초). 자세의 시각은 units/Trex.js의 CLIP과 맞춤
-    bite: { hit: 0.37, end: 0.7, damage: 60, gnaw: 0.45, knock: 420, stun: 0.45, chicks: 4, shieldTear: 1 },   // gnaw: 물어 올릴 때 바로 주는 피해 비율
+    bite: { hit: 0.37, end: 0.7, damage: 54, bleed: 1, gnaw: 0.45, knock: 420, stun: 0.45, chicks: 4, shieldTear: 1 },   // gnaw: 물어 올릴 때 바로 주는 피해 비율
     slam: { hit: 0.45, throwAt: 0.95, end: 1.32, damage: 22, r: 0.8, splash: 12, throwSpeed: 800 },   // 물어 올린 적을 패대기치고 던짐
-    drive: { hit: 0.78, end: 1.14, push: 140, tick: 12, damage: 40, knock: 1500, stun: 0.5 },   // 큰 적을 문 채 밀어붙이고 비틀어 내팽개침
+    drive: { hit: 0.78, end: 1.14, push: 140, tick: 11, damage: 32, bleed: 1, knock: 1500, stun: 0.5 },   // 큰 적을 문 채 밀어붙이고 비틀어 내팽개침
     swing: { hit: 0.5, end: 0.9, damage: 24, heavy: 36, knock: 700, stun: 0.45 },   // 머리로 퍼올려 침
-    pounce: { leap: 0.38, hit: 0.58, end: 1.04, min: 1.5, max: 2.9, reach: 1.5, damage: 46, side: 18, r: 0.75, knock: 600, stun: 0.5, cooldown: 3.5 },   // min~max ×H 거리에서 한 번에 reach ×H만 뜀
+    pounce: { leap: 0.38, hit: 0.58, end: 1.04, min: 1.5, max: 2.9, reach: 1.5, damage: 46, bleed: 1, side: 18, r: 0.75, knock: 600, stun: 0.5, cooldown: 3.5 },   // min~max ×H 거리에서 한 번에 reach ×H만 뜀
     stomp: { hit: 0.46, end: 0.9, r: 0.95, damage: 36, crush: 2, wave: 10, knock: 330, stun: 0.35, cooldown: 3 },   // 발밑의 적 crush명까지 밟고, 둘레는 밀려남
     tail: { hit: 0.42, to: 0.8, end: 1.14, r: 2, damage: 40, knock: 1100, stun: 0.6, cooldown: 3 },   // hit~to 동안 반 바퀴
     fire: { flee: 2, brave: 5, near: 2.2 },   // 불붙으면 flee초 달아나고, 그 뒤 brave초 동안은 불을 무릅쓰고 싸움. near ×H보다 멀 때만 불줄기를 비켜섬
@@ -615,10 +619,10 @@ export const DEFS = {
     stalk: { from: 6.5, speed: 150 },   // ×H, 이만큼 가까워지면 배를 깔고 다가감
     // 시각은 units/saberPose.js의 CLIP과 맞춤. hit = 맞는 순간, end = 끝 (초)
     spring: { max: 3.4, leapAt: 0.3, land: 0.76, end: 0.9, cooldown: 2.6 },   // 큰 적의 등에 뛰어오름 (max ×H 거리부터)
-    fang: { hit: 0.42, end: 0.86, damage: 13, pct: 0.043 },                   // 매달려 송곳니: damage + 상대 최대 체력의 pct
-    pounce: { leapAt: 0.2, hit: 0.5, stab: 0.77, end: 1.08, min: 1.3, max: 3.3, mass: 1.6, damage: 28, stun: 0.7, fang: 46, cooldown: 3 },
+    fang: { hit: 0.42, end: 0.86, damage: 10, pct: 0.022, bleed: 1 },                   // 매달려 송곳니: damage + 상대 최대 체력의 pct
+    pounce: { leapAt: 0.2, hit: 0.5, stab: 0.77, end: 1.08, min: 1.3, max: 3.3, mass: 1.6, damage: 28, stun: 0.7, fang: 40, bleed: 2, cooldown: 3 },
     claw: { hit: 0.2, end: 0.34, damage: 22, knock: 90, stun: 0.18, targets: 2 },
-    bite: { hit: 0.32, end: 0.6, damage: 38, knock: 160, stun: 0.4 },
+    bite: { hit: 0.32, end: 0.6, damage: 34, bleed: 1, knock: 160, stun: 0.4 },
     hop: { chance: 0.45, dist: 1.7, time: 0.3, end: 0.44, cooldown: 1.6 },    // 큰 적의 공격을 보고 펄쩍 피함
     iconScale: 0.62,
     colors: { tooth: '#fbf4e2', toothD: '#cdbf9f', claw: '#efe6cf', mouth: '#7d2430', tongue: '#d9707a', nose: '#5a2f2c', body: '#9c6637', far: '#643f23', back: '#6f4425', belly: '#d3b483', muzzle: '#dcc398', mark: '#3a2114', earIn: '#4a2c1b', eye: '#ffcf33', line: '#4f311b' },
@@ -676,13 +680,14 @@ export const DEFS = {
     tooClose: 1.2,       // ×H, 붙잡혔을 땐
     closeMax: 0.5,       //  이만큼(초) 벗어나지 못하면 그냥 쏨
     castMove: 0.25,      // 쏘는 동안 이동 속도 배수
-    lance: { windup: 0.42, strike: 0.44, gap: 0.16, recover: 0.3, cooldown: 0.7, grow: 0.65, damage: 26, knock: 45, speed: 520, chill: 0.5, len: 24 },   // 세 개를 gap초 간격으로
-    shatter: { damage: 52, splash: 46, r: 86, knock: 130, chill: 0.35, left: 0.35 },   // 다 언 적이 또 맞으면 깨짐. left = 깨진 뒤 남는 냉기
+    lance: { windup: 0.42, strike: 0.44, gap: 0.16, recover: 0.3, cooldown: 0.7, grow: 0.65, damage: 21, knock: 45, speed: 520, chill: 0.5, len: 24 },   // 세 개를 gap초 간격으로
+    shatter: { damage: 42, splash: 38, r: 86, knock: 130, chill: 0.35, left: 0.35 },   // 다 언 적이 또 맞으면 깨짐. left = 깨진 뒤 남는 냉기
     nova: { from: 0.75, windup: 0.26, strike: 0.14, recover: 0.2, cooldown: 6.5, r: 1.75, damage: 24, knock: 620, chill: 0.6, dash: 0.55 },   // from·r ×H
     spring: { f: 2.6, z: 0.6 },
     colors: { robe: '#4d6480', robeFar: '#3c4f66', sleeve: '#5a7391', belt: '#2f3d50', band: '#a3c9d6', hair: '#c3d3d6', skin: '#e6c6ac', hat: '#435872', staff: '#6d5238' },
   },
   dummy: {
+    stone: true,
     soul: 0,
     name: '허수아비',
     height: 48,          // 사람 크기 기준 (고릴라가 사람의 약 1.5배)

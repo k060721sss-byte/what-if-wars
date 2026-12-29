@@ -27,6 +27,7 @@ import { Grenades } from './Grenades.js';
 import { Boulders } from './Boulders.js';
 import { Souls } from './Souls.js';
 import { Frost, slowK, frostTick, icedStep, drawFrosted } from './Frost.js';
+import { bleedTick } from './Bleed.js';
 import { liftStep, drawLifted, clearLift } from './Lift.js';
 import { rideStep, rocked } from './Ride.js';
 import { prepareWraiths, drawWraith } from '../fx/wraith.js';
@@ -180,7 +181,7 @@ export class World {
     if (prep) this.resolveOverlap();   // 배치 중에도 겹친 유닛은 밀어서 벌림
     if (prep) for (const u of this.units) u.idleTick?.(dt);   // 배치 중에도 대기 동작·등장 연출은 움직임
     if (!prep) {
-      for (const u of this.units) { if (u.iced !== undefined) { icedStep(u, dt); continue; } if (u.chill > 0) frostTick(u, dt); if ((u.heldBy || u.lifted > 0 || u.liftRot) && liftStep(u, dt)) continue; if (u.wraith && this.souls.tick(u, dt)) continue; this.acting = u; u.update(dt * slowK(u)); if (u.burnT > 0 || u.heat > 0) burnTick(u, dt); if (u.alive && (u.burnT > 0 || u.fireScareT > this.clock)) fireRush(u); }
+      for (const u of this.units) { if (u.iced !== undefined) { icedStep(u, dt); continue; } if (u.chill > 0) frostTick(u, dt); if (u.bleedT > 0) bleedTick(u, dt); if ((u.heldBy || u.lifted > 0 || u.liftRot) && liftStep(u, dt)) continue; if (u.wraith && this.souls.tick(u, dt)) continue; this.acting = u; u.update(dt * slowK(u)); if (u.burnT > 0 || u.heat > 0) burnTick(u, dt); if (u.alive && (u.burnT > 0 || u.fireScareT > this.clock)) fireRush(u); }
       this.acting = null;   // 지금 움직이는 유닛 (등에 매달린 검치호는 큰 유닛 자신의 공격에 안 맞음)
       this.resolveOverlap();
       for (const u of this.units) if (u.riders && (u.riders.length || u.rock || u.shakeT > 0)) rideStep(u, dt);   // 등에 매달린 유닛 (core/Ride.js)
