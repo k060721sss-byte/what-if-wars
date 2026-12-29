@@ -32,12 +32,9 @@ export const MG = {
   witch(c, t, W, H, x) {
     // 운석에 취소선 → 마녀
     const a = t - 2, e = 1 - sm((t - 3.45) / .2); if (a > 0 && e > 0) { c.save(); c.translate(0, -300 * (1 - e)); txt(c, '운석', 540, 270, 140, '#fff', { k: pop(a), a: e }); const s = out((a - .3) / .16); if (s > 0) { c.save(); c.globalAlpha = e; c.lineCap = 'round'; for (const [w, k] of [[34, INK], [20, RED]]) { c.lineWidth = w; c.strokeStyle = k; c.beginPath(); c.moveTo(375, 288); c.lineTo(lerp(375, 710, s), lerp(288, 252, s)); c.stroke(); } c.restore(); } txt(c, '마녀?', 540, 440, 190, YEL, { k: pop(a - .55), a: e }); c.restore(); }
-    // 온도계·성에
-    const q = t - 3.75, z = 1 - sm((t - 7.6) / .25); frost(c, W, H, sm(q / 2.8) * .6 * (1 - sm((t - 9.3) / 1)));
-    if (q > 0 && z > 0) { const k = sm(q / 2.7), T = Math.round(lerp(30, -60, k)), X = 125, y0 = 1105, y1 = 1440, f = lerp(.95, .06, k), i = pop(q) * z; c.save(); c.translate(X, 1300); c.scale(i, i); c.translate(-X, -1300); c.lineWidth = 12; c.strokeStyle = INK; const col = T > 5 ? '#ff5a36' : '#3fb4ee';
-      rr(c, X - 38, y0 - 40, 76, y1 - y0 + 60, 38); c.fillStyle = '#fff'; c.fill(); c.stroke(); c.beginPath(); c.arc(X, y1 + 50, 68, 0, 7); c.fillStyle = col; c.fill(); c.stroke(); c.fillStyle = col; rr(c, X - 21, lerp(y1, y0, f), 42, y1 - lerp(y1, y0, f) + 40, 18); c.fill(); for (let j = 0; j < 5; j++) { c.lineWidth = 6; c.beginPath(); c.moveTo(X + 14, y0 + 20 + j * 67); c.lineTo(X + 34, y0 + 20 + j * 67); c.stroke(); } c.restore(); txt(c, `${T}°C`.replace('-', '−'), 200, 1000, 104, T > 5 ? '#fff' : ICE, { k: i }); }
-    if (t < 8.1) { c.save(); c.globalAlpha = 1; const o = sm((t - 7.8) / .25); c.translate(0, -700 * o); two(c, t - 6.5, '빙하기가', '날아왔다', ICE, { s1: 112, s2: 172, y: 330, g: 155, d: .12 }); c.restore(); }
-    // 눈에 덮임: 남은 공룡 수가 0으로
-    const v = 1 - sm((t - 9.85) / .2); if (t > 7.75 && v > 0) { const L = x.o.T.filter((u) => u.bury() < .55).length; c.save(); c.translate(0, -700 * (1 - v)); if (t > 8.1) two(c, t - 8.15, '그대로 눈에 덮여', '멸종했다', '#fff', { s1: 108, s2: 190, y: 330, g: 165, d: .55 }); c.restore();
-      c.save(); c.translate(-500 * (1 - v), 0); txt(c, '남은 공룡', 215, 1150, 68, '#fff', { k: pop(t - 7.8) }); if (L !== MG.L) { MG.L = L; MG.Lt = t; } txt(c, String(L), 215, 1290, 190, L ? YEL : RED, { k: pop(t - 7.85) * (1 + .12 * Math.exp(-(t - MG.Lt) * 14)) }); c.restore(); } },
+    // 성에
+    frost(c, W, H, sm((t - 3.75) / 2.8) * .6 * (1 - sm((t - 11) / 1)));
+    if (t < 8.9) { const o = sm((t - 8.55) / .25); c.save(); c.translate(0, -700 * o); two(c, t - 7.05, '빙하기가', '날아왔다', ICE, { s1: 112, s2: 172, y: 330, g: 155, d: .12 }); c.restore(); }
+    // 눈으로 덮고 → (마녀가 사라지는 순간) 사라졌다
+    const v = sm((t - 11.8) / .22); if (t > 9.2 && v < 1) { c.save(); c.translate(0, -700 * v); two(c, t - 9.3, '눈으로 덮고', '사라졌다', '#fff', { s1: 118, s2: 190, y: 330, g: 165, d: 1.72 }); c.restore(); } },
 };
