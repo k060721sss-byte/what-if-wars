@@ -18,28 +18,27 @@ const frost = (c, W, H, k) => { if (k <= 0) return; c.save(); const g = c.create
     c.beginPath(); c.moveTo(-30, -w); c.lineTo(L, 0); c.lineTo(-30, w); c.closePath(); c.lineWidth = 9; c.strokeStyle = '#2b4b5c'; c.stroke(); c.fillStyle = '#e9f9ff'; c.fill(); c.beginPath(); c.moveTo(-30, w * .15); c.lineTo(L, 0); c.lineTo(-30, w); c.closePath(); c.fillStyle = '#a5def5'; c.fill(); c.restore(); }); c.restore(); };
 const at = (x, X, Y) => [(X - x.c.x) * x.c.z + 540, (Y - x.c.y) * x.c.z + 960];
 
-export const MG = {
-  // 첫 화면부터 글자가 다 보임. 두 번째 박에 한 번 더 쿵
-  roar(c, t) { const b = .07 * Math.exp(-t * 9) + .05 * Math.exp(-Math.max(0, t - .5) * 12) * (t > .5), j = Math.sin(t * 90) * 5 * Math.exp(-t * 3); txt(c, '공룡이 멸종한', 540 + j, 330, 124, '#fff', { k: 1 + b }); txt(c, '진짜 이유', 540 - j, 500, 196, YEL, { k: 1 + b * 1.6, r: -.03 }); },
-  smash(c, t) { txt(c, '공룡이 멸종한', 540, 330, 124); txt(c, '진짜 이유', 540, 500, 196, YEL, { r: -.03 }); },
-  // 보스 이름표
-  herd(c, t) { const k = out((t - .16) / .22), e = 1 - out((t - 1.3) / .12) * 0; if (k <= 0) return; c.save(); c.translate(0, 395); c.transform(1, 0, -.16, 1, 60, 0); c.fillStyle = RED; c.fillRect(-80, -128, 1240 * k, 256); c.fillStyle = INK; c.fillRect(-80, -108, 1240 * out((t - .22) / .22), 216); c.restore();
+// 보스 이름표: t초에 들어와 x초에 접힘
+const plate = (c, t, x) => { const k = out((t - .16) / .22), e = 1 - out((t - 1.3) / .12) * 0; if (k <= 0) return; c.save(); c.translate(0, 395); c.transform(1, 0, -.16, 1, 60, 0); c.fillStyle = RED; c.fillRect(-80, -128, 1240 * k, 256); c.fillStyle = INK; c.fillRect(-80, -108, 1240 * out((t - .22) / .22), 216); c.restore();
     txt(c, '티라노사우루스', lerp(-500, 540, out((t - .24) / .2)), 352, 122, '#fff', { lw: 0, sh: 0 }); txt(c, '지구 최강의 포식자', lerp(1600, 540, out((t - .32) / .2)), 454, 62, YEL, { lw: 0, sh: 0 });
-    const g = (t - .55) / .3; if (g > 0 && g < 1) { c.save(); c.beginPath(); c.rect(0, 287, 1080, 216); c.clip(); c.globalAlpha = .5; c.fillStyle = '#fff'; c.transform(1, 0, -.5, 1, 200, 0); c.fillRect(-300 + 1500 * g, 200, 90, 400); c.restore(); } },
-  // 놀란 순간 느낌표
-  look(c, t, W, H, x) { const q = t - .42; if (q > 0) { const [X, Y] = at(x, x.o.u.x + x.o.u.mouth.x * x.o.u.H * .72, x.o.u.y - x.o.u.mouth.h * x.o.u.H); for (const [i, d] of [[-1, 0], [0, .05], [1, .1]]) txt(c, '!', X - 60 + i * 78, Y - 330 + Math.abs(i) * 24, 190, YEL, { k: pop(q - d) * (1 - sm((t - .85) / .12)), r: i * .22 }); }
-    two(c, t - .9, '그런데 그날,', '하늘에서…', '#fff', { s2: 150 }); },
+    const g = (t - .55) / .3; if (g > 0 && g < 1) { c.save(); c.beginPath(); c.rect(0, 287, 1080, 216); c.clip(); c.globalAlpha = .5; c.fillStyle = '#fff'; c.transform(1, 0, -.5, 1, 200, 0); c.fillRect(-300 + 1500 * g, 200, 90, 400); c.restore(); } };
+const bubble = (c, q, [X, Y]) => { const k = pop(q), by = 480, bw = 700, bh = 230; c.save(); c.translate(560, by); c.scale(k, k); c.lineWidth = 12; c.lineJoin = 'round'; c.strokeStyle = INK; c.fillStyle = '#fff';
+    const tx = X - 560, ty = Math.max(150, Y - by - 40); c.beginPath(); c.roundRect(-bw / 2, -bh / 2, bw, bh, 90); c.stroke(); c.beginPath(); c.moveTo(tx * .5 - 40, bh / 2 - 8); c.lineTo(tx, ty); c.lineTo(tx * .5 + 45, bh / 2 - 8); c.stroke(); c.fill(); c.beginPath(); c.roundRect(-bw / 2, -bh / 2, bw, bh, 90); c.fill(); c.fillStyle = INK; c.font = F(128); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('오 시원하다', 0, 8); c.restore(); };
+export const MG = {
+  hunt(c, t) { const b = .07 * Math.exp(-t * 9); txt(c, '공룡이 멸종한', 540, 330, 124, '#fff', { k: 1 + b }); txt(c, '진짜 이유', 540, 500, 196, YEL, { k: 1 + b * 1.6, r: -.03 }); },
+  king(c, t, W, H, x) { const u = x.o.u, e = sm((t - 1.75) / .22); if (e < 1) { c.save(); c.translate(-1250 * e, 0); plate(c, t - .25); c.restore(); }
+    const q = t - 2.62; if (q > 0) { const [X, Y] = at(x, u.x + u.mouth.x * u.H * .72, u.y - u.mouth.h * u.H); for (const [i, d] of [[-1, 0], [0, .05], [1, .1]]) txt(c, '!', X - 40 + i * 78, Y - 300 + Math.abs(i) * 24, 180, YEL, { k: pop(q - d) * (1 - sm((t - 3.1) / .12)), r: i * .22 }); }
+    two(c, t - 3.2, '그런데 그날,', '하늘에서…', '#fff', { s2: 150 }); },
   // 경고 띠 + 충돌 카운트다운
-  fear(c, t) { tape(c, 205, t, 1, -.05, t / .25); tape(c, 1735, t, -1, .04, (t - .08) / .25); const left = Math.max(0, 2.02 - t) * 1.5, s = left.toFixed(2).padStart(5, '0'), n = Math.floor(t / .33), q = t - n * .33; txt(c, '충돌까지', 540, 318, 66, '#fff', { k: pop(t - .1) }); txt(c, s, 540, 440, 178, t > 1 ? RED : '#fff', { k: pop(t - .14) * (1 + .07 * Math.exp(-q * 14)) }); },
-  // 운석에 취소선 → 마녀
-  witch(c, t, W, H, x) { const a = t - 1.0; if (a > 0) { txt(c, '운석', 540, 330, 150, '#fff', { k: pop(a) }); const s = out((a - .28) / .16); if (s > 0) { c.save(); c.lineCap = 'round'; for (const [w, k] of [[34, INK], [20, RED]]) { c.lineWidth = w; c.strokeStyle = k; c.beginPath(); c.moveTo(360, 348); c.lineTo(lerp(360, 725, s), lerp(348, 312, s)); c.stroke(); } c.restore(); } txt(c, '마녀 한 명?', 540, 500, 160, YEL, { k: pop(a - .5) }); }
-    const b = out((t - 1.55) / .3); if (b > 0) { const [X, Y] = at(x, 1500, 1498); c.save(); c.lineCap = 'round'; for (const [w, k] of [[19, INK], [10, YEL]]) { c.lineWidth = w; c.strokeStyle = k; c.beginPath(); for (let i = 0; i <= 60 * b; i++) { const a2 = -2 + i / 60 * 6.9, R = 1 + .05 * i / 60; c.lineTo(X + Math.cos(a2) * 150 * R, Y + Math.sin(a2) * 215 * R); } c.stroke(); } c.restore(); } },
-  // 마녀 수 카운터 → 온도계·성에
-  army(c, t, W, H) { const e = 1 - sm((t - 2.1) / .15); if (e > 0) { const n = Math.round(lerp(1, 55, sm((t - .2) / .75))), d = t > .95 ? t - .95 : 9; txt(c, '아니, 한 명이 아님', 540, 1290, 96, '#fff', { k: pop(t - .15), a: e }); txt(c, `마녀 ×${n}`, 540, 1440, 176, YEL, { k: 1 + .28 * Math.exp(-d * 12), a: Math.min(e, t * 10) }); }
-    const q = t - 2.25; if (q > 0) { frost(c, W, H, sm(q / 2.6) * .95); const k = sm(q / 2.3), T = Math.round(lerp(30, -60, k)), X = 125, y0 = 880, y1 = 1420, f = lerp(.95, .06, k), i = pop(q); c.save(); c.translate(X, 1200); c.scale(i, i); c.translate(-X, -1200); c.lineWidth = 12; c.strokeStyle = INK; const col = T > 5 ? '#ff5a36' : '#3fb4ee';
-      rr(c, X - 38, y0 - 40, 76, y1 - y0 + 60, 38); c.fillStyle = '#fff'; c.fill(); c.stroke(); c.beginPath(); c.arc(X, y1 + 50, 68, 0, 7); c.fillStyle = col; c.fill(); c.stroke(); c.fillStyle = col; rr(c, X - 21, lerp(y1, y0, f), 42, y1 - lerp(y1, y0, f) + 40, 18); c.fill(); for (let j = 0; j < 6; j++) { c.lineWidth = 6; c.beginPath(); c.moveTo(X + 14, y0 + 20 + j * 82); c.lineTo(X + 34, y0 + 20 + j * 82); c.stroke(); } c.restore(); txt(c, `${T}°C`.replace('-', '−'), 190, 775, 104, T > 5 ? '#fff' : ICE, { k: i }); }
-    c.save(); c.translate(30, 0); two(c, t - 3.2, '빙하기가', '걸어왔다', ICE, { s1: 120, s2: 172, y: 1310, g: 155, d: .12 }); c.restore(); },
-  // 말풍선
-  mammoth(c, t, W, H, x) { frost(c, W, H, .9 - .25 * sm(t / 1.2)); const q = t - 2.15; if (q <= 0) return; const [X, Y] = at(x, x.o.m.x + 120, x.o.m.y - 175), k = pop(q), by = 480, bw = 700, bh = 230; c.save(); c.translate(560, by); c.scale(k, k); c.lineWidth = 12; c.lineJoin = 'round'; c.strokeStyle = INK; c.fillStyle = '#fff';
-    const tx = X - 560, ty = Math.max(150, Y - by - 40); c.beginPath(); c.roundRect(-bw / 2, -bh / 2, bw, bh, 90); c.stroke(); c.beginPath(); c.moveTo(tx * .5 - 40, bh / 2 - 8); c.lineTo(tx, ty); c.lineTo(tx * .5 + 45, bh / 2 - 8); c.stroke(); c.fill(); c.beginPath(); c.roundRect(-bw / 2, -bh / 2, bw, bh, 90); c.fill(); c.fillStyle = INK; c.font = F(128); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('오 시원하다', 0, 8); c.restore(); },
+  fear(c, t) { tape(c, 205, t, 1, -.05, t / .25); tape(c, 1735, t, -1, .04, (t - .08) / .25); const left = Math.max(0, 2.3 - t) * 1.3, s = left.toFixed(2).padStart(5, '0'), n = Math.floor(t / .33), q = t - n * .33; txt(c, '충돌까지', 540, 318, 66, '#fff', { k: pop(t - .1) }); txt(c, s, 540, 440, 178, t > 1 ? RED : '#fff', { k: pop(t - .14) * (1 + .07 * Math.exp(-q * 14)) }); },
+  witch(c, t, W, H, x) {
+    // 운석에 취소선 → 마녀
+    const a = t - 2.75, e = 1 - sm((t - 4.3) / .2); if (a > 0 && e > 0) { c.save(); c.translate(0, -300 * (1 - e)); txt(c, '운석', 540, 270, 140, '#fff', { k: pop(a), a: e }); const s = out((a - .3) / .16); if (s > 0) { c.save(); c.globalAlpha = e; c.lineCap = 'round'; for (const [w, k] of [[34, INK], [20, RED]]) { c.lineWidth = w; c.strokeStyle = k; c.beginPath(); c.moveTo(375, 288); c.lineTo(lerp(375, 710, s), lerp(288, 252, s)); c.stroke(); } c.restore(); } txt(c, '마녀?', 540, 440, 190, YEL, { k: pop(a - .55), a: e }); c.restore(); }
+    // 온도계·성에
+    const q = t - 4.7, z = 1 - sm((t - 8.3) / .25); frost(c, W, H, sm(q / 3) * .95 - .25 * sm((t - 8.3) / 1));
+    if (q > 0 && z > 0) { const k = sm(q / 2.7), T = Math.round(lerp(30, -60, k)), X = 125, y0 = 1105, y1 = 1440, f = lerp(.95, .06, k), i = pop(q) * z; c.save(); c.translate(X, 1300); c.scale(i, i); c.translate(-X, -1300); c.lineWidth = 12; c.strokeStyle = INK; const col = T > 5 ? '#ff5a36' : '#3fb4ee';
+      rr(c, X - 38, y0 - 40, 76, y1 - y0 + 60, 38); c.fillStyle = '#fff'; c.fill(); c.stroke(); c.beginPath(); c.arc(X, y1 + 50, 68, 0, 7); c.fillStyle = col; c.fill(); c.stroke(); c.fillStyle = col; rr(c, X - 21, lerp(y1, y0, f), 42, y1 - lerp(y1, y0, f) + 40, 18); c.fill(); for (let j = 0; j < 5; j++) { c.lineWidth = 6; c.beginPath(); c.moveTo(X + 14, y0 + 20 + j * 67); c.lineTo(X + 34, y0 + 20 + j * 67); c.stroke(); } c.restore(); txt(c, `${T}°C`.replace('-', '−'), 200, 1000, 104, T > 5 ? '#fff' : ICE, { k: i }); }
+    if (t < 8.6) { c.save(); c.translate(40, 0); c.globalAlpha = 1; const o = sm((t - 8.3) / .25); c.translate(0, 700 * o); two(c, t - 6.9, '빙하기가', '날아왔다', ICE, { s1: 112, s2: 172, y: 1330, g: 150, d: .12 }); c.restore(); }
+    // 말풍선
+    const m = t - 10.3; if (m > 0) bubble(c, m, at(x, x.o.m.x + 120, x.o.m.y - 175)); },
 };
