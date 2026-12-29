@@ -17,6 +17,7 @@ const KINDS = [
   { type: 'dragon', label: tr('드래곤') },
   { type: 'soulmage', label: tr('영혼 주술사') },
   { type: 'trex', label: tr('티라노') },
+  { type: 'saber', label: tr('검치호') },
   { type: 'dummy', label: tr('허수아비') },
 ];
 
