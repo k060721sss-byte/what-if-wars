@@ -25,7 +25,7 @@ tick = norm(sweep(420, 210, .07, 60)); whoosh = lambda d: norm(band(noise(d), 25
 
 # 음악: 센 구간 → 하늘이 붉어지면 끊김 → 마녀가 날아오를 때 다시 터짐 → 매머드에서 사라짐
 b = load(BGM); cut = lambda a, z, fi=.004, fo=.05: fade(b[int(a * SR):int(z * SR)], fi, fo)
-Kg, F, Wt = T['king'], T['fear'], T['witch']; Hit = F + 2.1; red = Kg + 1.65; add(cut(14.13, 14.13 + red + .3, .004, .4), 0, .5, mus); drop = Wt + 3.1; add(cut(18.31, 18.31 + 13.18, .004, .03), drop, .6, mus)
+Kg, F, Wt = T['king'], T['fear'], T['witch']; Hit = F + 2.1; red = Kg + 1.65; add(cut(14.13, 14.13 + red + .3, .004, .4), 0, .5, mus); drop = Wt + 3.1; add(cut(18.31, 18.31 + 13.53, .004, .03), drop, .6, mus)
 # 1 사냥: 물기·패대기는 아래 기록된 효과음이 맡음
 add(hit, 0, .8); add(norm(load(f'{ROAR}/roar_2.mp3', .95)), 0, .55)
 # 2 한 마리의 포효 → 붉은 하늘, 낮은 울림, 심장
