@@ -2,10 +2,10 @@
 // 밸런스 기준: 1:1은 덩치 순, 상성이 맞으면 그걸 뒤집을 수 있게. 수치는 이 표 한 곳에서만 고친다.
 // (현재 코뿔소만 연결됨. 나머지는 연결하며 채운다)
 export const MATCHUP = {
-  ballista: { ape: 0.6, rhino: 0.6, dragon: 1.6, mammoth: 3 },   // 석궁 화살 → 고릴라·코뿔소는 가죽이 두꺼워 덜 박힘, 드래곤·매머드는 1/4~1/5로 깎는 걸 일부 상쇄 (느리고 커서 화살이 깊이 박힘)
+  ballista: { ape: 0.6, rhino: 0.6, dragon: 1.6, mammoth: 5.8 },   // 석궁 화살 → 고릴라·코뿔소는 가죽이 두꺼워 덜 박힘, 드래곤·매머드는 1/4~1/5로 깎는 걸 상쇄. 매머드는 멀리선 defs의 thickFur가 다시 깎음 (느리고 커서 화살이 깊이 박힘)
   grenadier: { ape: 0.7, rhino: 0.7, dragon: 0.9, mammoth: 1.1 },   // 수류탄 → 덩치 큰 유닛에겐 덜 아픔 (뭉친 무리를 잡는 유닛)
   eagle: { rhino: 0.85, dragon: 1.2 },   // 독수리 발톱 → 코뿔소 가죽엔 얕게, 방패병은 방패를 낚아챔 (나머지 유닛은 낚아챔: core/Lift.js)
   rhino: { ape: 1.6, mammoth: 1.05 },   // 코뿔소 → 고릴라 (고릴라 2마리와 5:5)
-  mammoth: { ape: 0.62, rhino: 0.85, golem: 1.5 },   // 매머드 상아 → 고릴라·코뿔소는 덩치로 버팀, 돌은 들이받으면 부서짐 (같은 코스트에서 5:5)
+  mammoth: { ape: 0.62, rhino: 0.92, golem: 1.5, dragon: 2.1 },   // 매머드 상아 → 고릴라·코뿔소는 덩치로 버팀, 돌은 들이받으면 부서짐 (같은 코스트에서 5:5)
 };
 export const matchup = (atk, tgt) => (MATCHUP[atk] && MATCHUP[atk][tgt]) || 1;

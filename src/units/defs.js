@@ -460,29 +460,31 @@ export const DEFS = {
     height: 108,         // 어깨 혹까지의 높이 H. 정수리는 1.25H (솔져의 약 2.2배), 꼬리~상아 끝 약 2.7H
     hp: 760,
     stretchX: 1.75,      // 충돌 타원의 가로 배율
-    selfStretch: 4.1,    // 매머드끼리는 상아를 맞댄 거리에서 멈춤
+    selfStretch: 4.05,   // 매머드끼리는 상아를 맞댄 거리에서 멈춤
     bigStretch: 2.6,     // 코뿔소·드래곤과는 머리를 맞댄 거리에서 멈춤
     ring: 0.72,
     mass: 18,
     radius: 0.4,         // ×H
     speed: 46,           // px/s 걷기
     runSpeed: 150,       // px/s 기세가 다 붙었을 때
-    chase: 1.4,          // 흩어진 적이 멀리 있을 때 runSpeed에 곱함
-    moTime: 1.1,         // 초, 기세가 다 붙는 데 걸리는 시간
+    chase: 1.6,          // 흩어진 적이 멀리 있을 때 runSpeed에 곱함
+    moTime: 0.8,         // 초, 기세가 다 붙는 데 걸리는 시간
     rage: { time: 2.2, calm: 3.5 },   // 초, 불붙어 날뛰는 시간 / 그 뒤 다시 날뛰지 않는 시간
     rageSpeed: 88,       // px/s 불붙어 날뛸 때 (ai/Burn.js fireRush가 +70%)
-    accel: 90,
+    accel: 180,
     decel: 170,
+    brake: 560,          // 돌파 뒤 멈추거나 돌아설 때
     knock: 500,          // 독수리를 쳐 냈을 때
     armor: 0.75,         // 휘두르는 공격 피해 배수
     flank: 2.2,          // 옆구리·뒤쪽으로 파고든 공격은 이만큼 더 아픔
     lightArmor: 0.17,    // 총알·화살 피해 배수 (두꺼운 털)
+    thickFur: { from: 3.5, to: 7, min: 0.1 },   // 석궁 화살은 멀리서(석궁 키의 from~to배) 맞을수록 min배까지 약해짐 (core/Bolts.js)
     stunMax: 0.4,        // 초, 아무리 세게 맞아도 이만큼만 비틀거림
     steady: 2,           // 초, 비틀거린 뒤 이 시간 동안은 다시 안 비틀거림
-    cooldown: 0.35,      // 초, 앞에 적이 없을 때
+    cooldown: 0.22,      // 초, 앞에 적이 없을 때
     again: 0.4,          // 초, 적이 아직 앞에 있을 때 다음 공격까지 (이 틈에 옆·뒤로 파고들 수 있음)
     sweep: { windup: 0.4, strike: 0.14, hitAt: 0.03, recover: 0.3, damage: 42, knock: 620, bigKnock: 1.5, stun: 0.5, up: 330, lifts: 3, lunge: 95, shieldTear: 1 },   // up: 퍼 올리는 속도 (떨어질 때 피해는 core/Lift.js)
-    charge: { from: 0.45, first: 0.12, windup: 0.3, strike: 1.15, recover: 0.34, cooldown: 5.5, speed: 255, reach: 3.6, damage: 26, big: 45, up: 300, lifts: 5, knock: 4200, stun: 0.6 },   // 돌파: 기세(from, 첫 번째는 first)가 붙어 있으면 reach(×H) 앞에서부터 무리를 뚫고 지나감. big: 덩치 큰 적을 들이받는 피해
+    charge: { from: 0.45, first: 0.12, windup: 0.3, strike: 1.15, recover: 0.34, cooldown: 2.8, speed: 270, reach: 4, reach0: 5.6, damage: 26, big: 38, up: 300, lifts: 5, knock: 4200, stun: 0.6 },   // 돌파: 기세(from, 첫 번째는 first)가 붙어 있으면 reach(×H) 앞에서부터 무리를 뚫고 지나감. big: 덩치 큰 적을 들이받는 피해
     swat: { strike: 0.1, recover: 0.3, damage: 40 },   // 덮치는 독수리를 코로 쳐 냄
     grab: { near: 0.85, windup: 0.34, strike: 0.06, recover: 0.36, cooldown: 5, slams: 2, up: 0.3, down: 0.13, rest: 0.1, damage: 26, r: 0.75, splash: 18, knock: 260, stun: 0.4 },
     stomp: { windup: 0.62, strike: 0.13, recover: 0.5, cooldown: 7, count: 4, r: 1.9, damage: 58, edge: 24, knock: 620, lunge: 130, stun: 1 },   // count: 이만큼 달라붙으면, r ×H
