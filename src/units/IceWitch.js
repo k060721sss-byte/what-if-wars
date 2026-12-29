@@ -65,7 +65,7 @@ export class IceWitch extends Unit {
     this.engaged = false;
     if (this.state !== 'hit') {
       const dx = t ? t.x - this.x : 0, dy = t ? t.y - this.y : 0, dist = t ? Math.hypot(dx, dy * 1.2) : Infinity, R = d.range * H * this.rangeVar;
-      if (dist > R * 1.15) flee = false;   // 겁이 덜 가셨어도 적이 멀면 다시 다가감
+      if (dist > R * 1.08) flee = false;   // 겁이 덜 가셨어도 적이 멀면 다시 다가감
       const sp1 = Math.hypot(this.vx, this.vy), near = this.backing = dist < (this.backing ? d.nearFar : d.nearR) * H + (t ? t.radius : 0);
       this.closeT = dist < d.tooClose * H + (t ? t.radius : 0) ? this.closeT + dt : 0;
       const sh = flee ? shelter(this, fdir) : null, hidden = sh && sh.safe, sp = this.dashT > 0 ? d.dash : d.nearSpeed;
@@ -121,8 +121,10 @@ export class IceWitch extends Unit {
 
   // 서리 폭발을 쓸 만큼 적이 붙었나 (땅에 있는 적만)
   crowded() {
-    let n = false;
-    this.world.frost.splash(this, this.x, this.y, this.def.nova.from * this.H, null, () => { n = true; });
+    let n = false; const N = this.def.nova, H = this.H;
+    this.world.frost.splash(this, this.x, this.y, N.r * H * 0.95, null, (o, dx, dy) => {
+      if (o.def.bigUnit || Math.hypot(dx, dy) <= N.from * H + o.radius) n = true;   // 큰 적은 몸이 길어 멀리서도 물거나 받으므로 폭발이 닿을 만큼 오면 바로 씀
+    });
     return n;
   }
   nova() {

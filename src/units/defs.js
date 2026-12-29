@@ -446,7 +446,7 @@ export const DEFS = {
     name: '드래곤',
     bigUnit: { y: 2.35, w: 1.2 },   // 빅유닛: 피격 시 머리 위 체력바 (뿔·접은 날개와 안 겹치게)
     height: 62,          // 기준 길이 R (사용자: 78에서 20% 축소). 등 높이 약 0.9R, 몸길이(꼬리 끝~머리) 약 4.5R
-    hp: 700,
+    hp: 620,
     stretchX: 2.2,       // 충돌 타원의 가로 배율 (몸이 길어서 다른 유닛이 몸 밑에 겹치지 않게)
     mass: 25,            // 아주 무거움: 다른 유닛에 밀리지 않고, 맞아도 거의 안 밀림
     speed: 66,           // px/s 걷기 (날지 않음)
@@ -682,7 +682,7 @@ export const DEFS = {
     castMove: 0.25,      // 쏘는 동안 이동 속도 배수
     lance: { windup: 0.42, strike: 0.44, gap: 0.16, recover: 0.3, cooldown: 0.7, grow: 0.65, damage: 21, knock: 45, speed: 520, chill: 0.5, len: 24 },   // 세 개를 gap초 간격으로
     shatter: { damage: 42, splash: 38, r: 86, knock: 130, chill: 0.35, left: 0.35 },   // 다 언 적이 또 맞으면 깨짐. left = 깨진 뒤 남는 냉기
-    nova: { from: 0.75, windup: 0.26, strike: 0.14, recover: 0.2, cooldown: 6.5, r: 1.75, damage: 24, knock: 620, chill: 0.6, dash: 0.55 },   // from·r ×H
+    nova: { from: 0.75, windup: 0.26, strike: 0.14, recover: 0.2, cooldown: 5, r: 1.75, damage: 24, knock: 620, chill: 1, dash: 0.55 },   // from·r ×H
     spring: { f: 2.6, z: 0.6 },
     colors: { robe: '#4d6480', robeFar: '#3c4f66', sleeve: '#5a7391', belt: '#2f3d50', band: '#a3c9d6', hair: '#c3d3d6', skin: '#e6c6ac', hat: '#435872', staff: '#6d5238' },
   },

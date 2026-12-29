@@ -72,6 +72,7 @@ const CLIP = {
   roar: [[.34, 'inhale', 'io'], [.48, 'roar', 'out'], [1.14, 'roar', 'io'], [1.4, 'stand', 'io']],
 };
 // 무는 순간: 목표까지의 거리(가까움·멂)와 높이(낮음·높음)에 맞춰 섞음. 옆의 숫자 = 그 자세에서 입이 가는 앞쪽 거리
+const BLUNT = { swing: 1, stomp: 1, tail: 1 };   // 이빨이 아니라 덩치로 때리는 공격: 돌에도 잘 먹힘 (Matchup의 trexBlunt)
 const BITE = {
   farHi: at({ pitch: -6, hy: -.06, tail: 4, curl: 1, neck: 20, reach: .18, head: -14, jaw: 26, arm: 20, Fx: .4 }),       // 1.70
   nearHi: at({ pitch: -14, hy: -.08, tail: 6, curl: 1, neck: 30, reach: -.12, head: -58, jaw: 26, arm: 20, Fx: .4 }),    // 1.09
@@ -271,6 +272,7 @@ export class Trex extends Unit {
     }
     if (best) {
       this.target = best; if (best.airborne) this.snapCD = 1;
+      if (best.def.stone) { this.start(this.stompCD <= 0 && this.underfoot(best) < 1 ? 'stomp' : 'swing'); return true; }   // 돌은 물지 않고 머리로 들이받고 밟아 부숨
       const small = canLift(best);
       this.start(best.type !== 'chicken' && !best.airborne && this.last !== 'swing' && (front >= 2 || !small && this.last === 'bite') ? 'swing' : 'bite');
       return true;
@@ -347,7 +349,7 @@ export class Trex extends Unit {
   jaws() { const H = this.H, v = this.view, m = this.mouth; return { x: this.x + v.gx(m.x * H, m.s * H), y: this.y + v.gy(m.x * H, m.s * H), z: m.h * H }; }
   // 한 번 때림. 작은 적은 (lx, ly)만큼 날아감
   smash(o, dmg, kx, ky, knock, stun, lx = 0, ly = 0, tf = 0.5) {
-    o.reached = true; o.takeHit(dmg * matchup('trex', o.type) * rnd(0.92, 1.08), kx, ky, knock, false, o.x - this.x, o.y - this.y); o.reached = false;
+    o.reached = true; o.takeHit(dmg * matchup(BLUNT[this.atk] ? 'trexBlunt' : 'trex', o.type) * rnd(0.92, 1.08), kx, ky, knock, false, o.x - this.x, o.y - this.y); o.reached = false;
     if (!o.alive) return;
     if (o.shieldOn && o.blocked) { o.shieldHits += 1; return; }
     if (tf && (lx || ly) && canLift(o)) { knockUp(this, o, lx, ly, tf); return; }
