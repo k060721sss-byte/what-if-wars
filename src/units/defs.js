@@ -458,28 +458,32 @@ export const DEFS = {
     jaws: true,          // 문 유닛을 입에 그림 (core/Lift.js, core/World.js)
     bigUnit: { y: 1.95, w: 1.0 },
     height: 78,          // 기준 길이 H. 서 있는 키 약 1.6H (솔져의 약 2배), 꼬리 끝~주둥이 약 3.6H
-    hp: 780,
+    hp: 640,
     stretchX: 1.5,       // 충돌 타원의 가로 배율
     ring: 0.62,
     mass: 14,
     radius: 0.42,        // ×H
-    speed: 62,           // px/s 걷기
-    runSpeed: 172,
-    runFrom: 1.6,        // ×H, 이보다 멀면 달려감
-    accel: 200,
-    runAccel: 260,
-    decel: 330,
+    speed: 84,           // px/s 걷기
+    runSpeed: 205,
+    runFrom: 1.2,        // ×H, 이보다 멀면 달려감
+    accel: 320,
+    runAccel: 420,
+    decel: 520,
     armor: 0.7,          // 휘두르는 공격 피해 배수
     lightArmor: 0.42,    // 총알·화살 피해 배수
     stunMax: 0.45,       // 초, 아무리 세게 맞아도 이만큼만 비틀거림
     steady: 1.4,         // 초, 비틀거린 뒤 이 시간 동안은 다시 안 비틀거림
     loosen: 50,          // 한 번에 이만큼 아프게 맞으면 물고 있던 적을 놓침
-    cooldown: 0.28,
-    bite: { windup: 0.36, strike: 0.1, recover: 0.42, damage: 90, gnaw: 0.5, knock: 420, stun: 0.45, chicks: 4, shieldTear: 1,
-      shake: 0.5, shakeDamage: 12, coil: 0.24, toss: 0.46, throwSpeed: 800 },   // gnaw: 물어 올릴 때 바로 주는 피해 비율, shake: 물고 흔드는 시간, coil: 던지기 전에 고개를 감는 시간
+    cooldown: 0.07,
+    lunge: 230,          // px/s, 물면서 파고드는 속도
+    snap: { windup: 0.15, strike: 0.08, recover: 0.13, damage: 20, side: 0.6, knock: 300, stun: 0.22 },   // 좌우로 휘둘러 무는 연속 물기, side: 옆에 있다 휩쓸린 적의 피해 비율
+    bite: { windup: 0.24, strike: 0.09, recover: 0.24, damage: 66, gnaw: 0.5, knock: 420, stun: 0.45, chicks: 4, shieldTear: 1,
+      shake: 0.3, shakeDamage: 14, coil: 0.2, toss: 0.34, tear: 0.42, tearDamage: 14, throwSpeed: 800 },   // gnaw: 물어 올릴 때 바로 주는 피해 비율, shake: 물고 흔드는 시간, coil: 던지기 전에 고개를 감는 시간, tear: 큰 적을 물고 늘어지는 시간
     tail: { windup: 0.28, strike: 0.16, recover: 0.36, r: 1.7, damage: 40, knock: 620, stun: 0.75, cooldown: 2.2 },   // r ×H, 엉덩이 둘레
+    stomp: { windup: 0.2, strike: 0.07, recover: 0.2, r: 0.95, damage: 32, crush: 2, wave: 10, knock: 330, stun: 0.35, cooldown: 2.6 },   // 발밑의 적 crush명까지 밟고, 둘레는 밀려남
+    rush: { windup: 0.26, max: 1.5, recover: 0.3, speed: 335, damage: 14, ram: 42, knock: 760, stun: 0.5, cooldown: 5 },   // 무리를 들이받으며 뚫고 지나감, ram: 큰 적과 정면으로 부딪힌 피해
     trample: { damage: 24, knock: 460, stun: 0.6, mass: 2.6 },   // 달리다 부딪힌 적 (이보다 무거우면 안 튕김)
-    roar: { windup: 0.3, strike: 0.85, recover: 0.2, from: 5, r: 5, fear: 32, cooldown: 14 },   // from: 이만큼 가까워지면 포효
+    roar: { windup: 0.22, strike: 0.6, recover: 0.08, from: 5, r: 5, fear: 32, cooldown: 14 },   // from: 이만큼 가까워지면 포효
     iconScale: 0.46,
     colors: { body: '#b5653a', far: '#874a2c', plate: 'rgba(66,20,10,.36)', belly: '#ecd3a4', jaw: '#d9b080', brow: '#8a4a2c', spike: '#4a2620', claw: '#ece0bf', tooth: '#fbf6e8', mouth: '#7d2430', tongue: '#d9707a', eye: '#ffd83d' },
   },

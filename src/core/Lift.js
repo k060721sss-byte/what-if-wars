@@ -54,6 +54,8 @@ export function fling(o, dx, dy, tf) {
   o.vx = dx / tf; o.vy = dy / tf; o.liftV = -up; o.fling = { d, spin: turn / tf, end };
   o.world.particles.spawn({ kind: 'custom', drawFn: drawWake, x: o.x, y: o.y + 1, z: 0, who: o, maxLife: tf, layer: 'top' });
 }
+// 들이받혀 땅에서 튕겨 오름 (티라노 돌진). 던진 것과 달리 떨어지며 다른 적을 밀치지 않음
+export function launch(by, o, dx, dy, tf) { hold(by, o); o.lifted = 1; fling(o, dx, dy, tf); o.dropBy = null; o.fling.stun = 0.5; }
 // 던져진 몸 뒤로 끌리는 속도선 (그림만)
 function drawWake(ctx, p) {
   const o = p.who; if (!o.fling || !(o.lifted > 0)) return;
@@ -129,7 +131,7 @@ function land(o) {
         o.deathA = Math.min(1.5, Math.abs(rot)); o.deathV = 1.2;
         const sx = o.facing * 0.42 * H; o.x += sx; o.prevX = o.x; moveFeet(o, sx, 0);
       }
-    } else o.stun(1.2);
+    } else o.stun(fl && fl.stun || 1.2);
   }
   if (fl) { o.kx += ux * Math.min(sv * 0.75, 460); o.ky += uy * Math.min(sv * 0.75, 460); FX.skid(P, o.x, o.y, fl.d, 1.3); }   // 땅에 닿고도 미끄러짐
   // 떨어진 자리의 다른 적: 깔려서 다침
