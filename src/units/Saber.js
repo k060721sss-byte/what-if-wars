@@ -8,7 +8,7 @@ import { separation, isFoe, effR } from '../ai/Steering.js';
 import { skyWait, swat } from '../ai/Sky.js';
 import { dodge } from '../ai/Dodge.js';
 import { charColors } from '../ai/Burn.js';
-import { canRide, rideable, seatOf, mount, dismount } from '../core/Ride.js';
+import { canRide, rideable, seats, seatOf, mount, dismount } from '../core/Ride.js';
 import { canLift, pinDown, pinDead } from '../core/Lift.js';
 import { matchup } from '../core/Matchup.js';
 import * as FX from '../fx/effects.js';
@@ -32,7 +32,7 @@ export class Saber extends Unit {
   constructor(world, x, y) {
     super(world, 'saber', x, y);
     this.H = this.def.height * this.variance.scale;
-    this.phase = Math.random(); this.runK = 0; this.mv = 0; this.low = 0; this.gallop = false;
+    this.phase = Math.random(); this.runK = 0; this.mv = 0; this.low = 0; this.gallop = false; this.gk = 0;
     this.sBob = new Spring(3.2, 0.45); this.sHead = new Spring(3.4, 0.4); this.sTail = new Spring(2, 0.35);
     this.cooldown = rnd(0.1, 0.35);
     this.springCD = rnd(0, 0.3); this.pounceCD = 0; this.hopCD = 0; this.evadeAt = 0; this.combo = 0; this.hurtAt = -9;
@@ -90,7 +90,7 @@ export class Saber extends Unit {
       if (o === this || !o.alive || !isFoe(this, o)) continue;
       let s = Math.hypot(o.x - this.x, (o.y - this.y) * 1.4);
       if (o.airborne) s += 1e4; else if ((o.alt || 0) > 14) s += 6 * H;
-      else if (rideable(o)) s -= (canRide(this, o) ? 8 : 1) * H;      // 큰 사냥감 먼저. 자리가 찼으면 다른 적도 봄
+      else if (rideable(o)) s -= (this.canSpring(o) ? 8 : 1) * H;      // 큰 사냥감 먼저. 자리가 찼으면 다른 적도 봄
       if (o === this.target) s -= 0.8 * H;
       if (o.shieldOn) s += 1.6 * H;
       if (s < bs) { bs = s; best = o; }
@@ -112,7 +112,7 @@ export class Saber extends Unit {
   choose(t) {
     const d = this.def, H = this.H, dx = t.x - this.x, l = Math.hypot(dx, (t.y - this.y) * 1.2) - t.radius;
     if (t.airborne) return false;
-    if (this.springCD <= 0 && l < d.spring.max * H && canRide(this, t)) { this.start('spring'); return true; }
+    if (this.springCD <= 0 && l < d.spring.max * H && this.canSpring(t)) { this.start('spring'); return true; }
     if (this.pounceCD <= 0 && l > d.pounce.min * H && l < d.pounce.max * H && (t.def.mass ?? 1) <= d.pounce.mass && !t.shieldOn && !((t.alt || 0) > 14)) { this.start('pounce'); return true; }
     if (this.ahead(t)) return false;   // 큰 적의 입·뿔 앞에서는 맞붙지 않고 옆으로 빠짐
     let o = this.inReach(t) ? t : null;
@@ -267,37 +267,52 @@ export class Saber extends Unit {
     const J = this.jump; J.t += dt; const k = clamp(J.t / J.T, 0, 1); let { x, y, z } = J, a = 0;
     if (J.who) {
       if (!canRide(this, J.who)) { J.who = null; J.z = 0; J.apex *= 0.6; }   // 자리가 찼거나 날아오름 → 그 앞 땅에 내림
-      else { const S = this.seat(J.who, this.freeSlot(J.who)); x = J.x = S.x; y = J.y = S.y; z = S.z; a = S.tilt; }
+      else { const S = this.seat(J.who, J.slot), g = 1 - Math.exp(-16 * dt); x = J.x += (S.x - J.x) * g; y = J.y += (S.y - J.y) * g; z = J.z += (S.z - J.z) * g; a = S.tilt; }   // 움직이는 등을 따라감
     }
     const nx = lerp(J.x0, x, k), ny = lerp(J.y0, y, k); this.vx = (nx - this.x) / dt; this.vy = (ny - this.y) / dt;
     this.x = nx; this.y = ny; this.alt = Math.max(0, lerp(J.z0, z, k) + J.apex * 4 * k * (1 - k));
     this.tilt = lerp(J.r0, a, k) + J.spin * (0.5 - 0.5 * Math.cos(Math.PI * k));
     if (k < 1) return;
     this.vx *= 0.15; this.vy *= 0.15; this.jump = null;
-    if (J.who) { this.climbOn(J.who); return; }
+    if (J.who) { this.climbOn(J.who, J.slot); return; }
     this.alt = 0; this.tilt = 0; this.sBob.impulse(0.5);
     if (this.atk === 'pounce') this.pounceLand();
     else { FX.dust(this.world.particles, this.x, this.y, this.atk === 'hop' ? 3 : 6, 0.8); if (this.atk === 'spring') { this.atk = 'fall'; this.at = 0.5; Object.assign(this.from, this.raw); } }
   }
 
   // ---- 등에 매달리기 ----
-  freeSlot(h) { let s = 0; while (h.riders && h.riders.some((o) => o.slot === s)) s++; return s; }
+  // 비어 있는 자리. 이미 매달린 적과 그 자리로 뛰어오르는 중인 검치호를 뺌. 없으면 -1
+  freeSlot(h) {
+    for (let s = 0; s < seats(h); s++) {
+      if (h.riders && h.riders.some((o) => o.slot === s)) continue;
+      if (!this.world.ofType('saber').some((o) => o !== this && o.alive && o.jump && o.jump.who === h && o.jump.slot === s)) return s;
+    }
+    return -1;
+  }
+  // 지금 뛰어오를 만한지: 같은 등에 뛰려고 웅크린 다른 검치호까지 셈
+  canSpring(h) {
+    if (!canRide(this, h)) return false;
+    let n = h.riders ? h.riders.length : 0; for (const o of this.world.ofType('saber')) if (o !== this && o.alive && o.atk === 'spring' && o.target === h) n++;
+    return n < seats(h);
+  }
   seat(h, slot) { const S = seatOf(h, slot); return { x: S.x, y: S.y, z: Math.max(16, S.z - HUG * this.H), tilt: -S.a * Math.PI / 180 * (h.view ? h.view.c : h.facing) }; }
   leapOn(t, T) {
-    if (!t || !canRide(this, t)) { this.finish(); return; }
-    const S = this.seat(t, this.freeSlot(t)), l = Math.hypot(S.x - this.x, S.y - this.y);
-    this.launch(S.x, S.y, S.z, T, Math.max(0.35 * this.H, 0.1 * l), 0, t);
+    const slot = t && canRide(this, t) ? this.freeSlot(t) : -1; if (slot < 0) { this.finish(); return; }
+    const S = this.seat(t, slot), l = Math.hypot(S.x - this.x, S.y - this.y);
+    this.launch(S.x, S.y, S.z, T, Math.max(0.35 * this.H, 0.1 * l), 0, t); this.jump.slot = slot;
     this.setState('strike'); SFX.saberLeap(this.x); FX.skid(this.world.particles, this.x, this.y, this.facing, 1.2); this.world.camera.shake(1);
   }
-  climbOn(h) {
-    mount(this, h); this.start('cling'); this.sit(); this.sBob.impulse(0.4);
+  climbOn(h, slot) {
+    mount(this, h, slot); this.start('cling');
+    const S = this.seat(h, this.slot); this.gap = { x: this.x - S.x, y: this.y - S.y, z: this.alt - S.z };   // 내려앉은 자리에서 제자리로 스르륵
+    this.sit(); this.sBob.impulse(0.4);
     h.rock = (h.rock || 0) + 0.05 * this.facing; h.sBob?.impulse?.(h.type === 'mammoth' ? 0.2 : -0.12); h.showHp();
     this.world.camera.shake(2.5); SFX.bash(this.x); FX.dust(this.world.particles, h.x, h.y, 4, 0.9);
   }
   // 큰 유닛이 움직인 뒤 World가 부름: 자리에 붙음
   sit() {
     const h = this.rideOn; if (!h) return;
-    const S = this.seat(h, this.slot); this.x = S.x; this.y = S.y + this.slot * 0.2; this.alt = S.z; this.tilt += (S.tilt - this.tilt) * 0.35;
+    const S = this.seat(h, this.slot); const g = this.gap; this.x = S.x + g.x; this.y = S.y + this.slot * 0.2 + g.y; this.alt = Math.max(1, S.z + g.z); g.x *= 0.82; g.y *= 0.82; g.z *= 0.82; this.tilt += (S.tilt - this.tilt) * 0.35;
     this.vx = h.vx; this.vy = h.vy; this.kx = this.ky = 0;
   }
   cling(dt) {
@@ -404,6 +419,7 @@ export class Saber extends Unit {
     this.runK = lerp(this.runK, this.atk ? 0 : clamp((sp - d.speed * 1.3) / (d.runSpeed * 0.85 - d.speed * 1.3), 0, 1) * (1 - 0.75 * low), 1 - Math.exp(-7 * dt));
     this.mv = lerp(this.mv, go ? clamp(sp / 34, 0, 1) : 0, 1 - Math.exp(-(go ? 11 : 18) * dt));
     this.gallop = this.gallop ? this.runK > 0.3 : this.runK > 0.42;
+    this.gk = lerp(this.gk, this.gallop ? 1 : 0, 1 - Math.exp(-9 * dt));   // 걷는 순서에서 뛰는 순서로 천천히
     if (sp < 4 || !go) return;
     const p0 = this.phase; this.phase = (p0 + sp / H * duty(this.runK) / (2 * reach(this.runK) * Math.max(0.4, this.mv)) * dt) % 1;
     if (this.runK > 0.5 && this.phase < p0) { FX.dust(this.world.particles, this.x - this.facing * 0.4 * H, this.y, 2, 0.6); SFX.saberStep(this.x); }
@@ -418,7 +434,7 @@ export class Saber extends Unit {
       Object.assign(this.raw, this.pose.to(dt, q, rate));
     }
     for (const i in this.raw) P[i] = this.raw[i];
-    if (st !== 'dying' && mv > 0.01) stepFeet(P, this.phase, this.runK, mv, this.gallop);
+    if (st !== 'dying' && mv > 0.01) stepFeet(P, this.phase, this.runK, mv, this.gk);
     const live = 1 - this.deathK, calm = live * (1 - mv) * (a ? 0 : 1), bob = this.sBob.update(dt, 0), hd = this.sHead.update(dt, 0);
     P.hy += clamp(bob, -0.06, 0.12) * live + Math.sin(this.time * 2.3) * 0.008 * calm;
     P.neck += clamp(hd, -26, 26) * 0.4 * live + Math.sin(this.time * 2.3 - 0.6) * 1.4 * calm; P.head += clamp(hd, -26, 26) * 0.4 * live;

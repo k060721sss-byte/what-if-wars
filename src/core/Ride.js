@@ -27,6 +27,7 @@ export function canRide(u, h) {
   const S = SEAT[h.type];
   return !!S && h.alive && !h.remove && !h.wraith && isFoe(u, h) && !h.airborne && !((h.alt || 0) > 14) && riders(h) < S.max;
 }
+export const seats = (h) => SEAT[h.type]?.max || 0;
 export const rideable = (h) => !!SEAT[h.type] && !h.wraith;
 
 // 등의 자리: 월드 좌표(x, y)와 바닥에서의 높이(z), 기울기(도)
@@ -42,9 +43,9 @@ export function seatOf(h, slot = 0) {
   return OUT;
 }
 
-export function mount(u, h) {
+export function mount(u, h, slot = 0) {
   h.riders ||= [];
-  u.slot = 0; while (h.riders.some((o) => o.slot === u.slot)) u.slot++;
+  u.slot = slot; while (h.riders.some((o) => o.slot === u.slot)) u.slot = (u.slot + 1) % Math.max(seats(h), h.riders.length + 1);
   h.riders.push(u); u.rideOn = h; u.grip = 1;
   if (h.shakeAt == null || h.shakeAt < h.world.clock) h.shakeAt = h.world.clock + 0.75;
 }
@@ -70,8 +71,8 @@ function shakeStep(h, dt) {
       for (const u of L) u.onShake?.(S.shake * (0.85 + 0.3 * Math.random()));
       // 매달린 적밖에 없으면 더 자주 몸부림침
       const alone = !h.target || h.target.rideOn === h;
-      h.shakeAt = w.clock + (alone ? 0.75 : SHAKE_EVERY) * (0.9 + 0.2 * Math.random());
-      h.kx += h.shakeD * 70; h.ky += (Math.random() - 0.5) * 60;
+      h.shakeAt = w.clock + (alone ? 0.68 : SHAKE_EVERY) * (0.9 + 0.2 * Math.random());
+      const push = alone ? 330 : 70; h.kx += h.shakeD * push; h.ky += (Math.random() - 0.5) * push;   // 혼자 남으면 이리저리 날뜀
       FX.dust(w.particles, h.x, h.y, 5, 1); w.camera.shake(1.6);
     }
     return;

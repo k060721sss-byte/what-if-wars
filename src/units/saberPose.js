@@ -78,7 +78,7 @@ const S = (k) => 0.5 - 0.5 * Math.cos(Math.PI * k);
 export function stepFeet(P, phase, r, mv, run) {
   const B = duty(r), A = reach(r) * mv;
   for (const id in HOME) {
-    const ph = (phase - (run ? RUN : WALK)[id] + 1) % 1, F = id[0] === 'F'; let x, l = 0, a = 0;
+    const ph = (phase - lerp(WALK[id], RUN[id], run) + 1) % 1, F = id[0] === 'F'; let x, l = 0, a = 0;
     if (ph < B) { const k = ph / B; x = lerp(A, -A, k); a = -50 * Math.max(0, (k - 0.72) / 0.28) ** 2 * (0.4 + 0.6 * r); }
     else {
       const k = (ph - B) / (1 - B), u = Math.sin(Math.PI * k); x = lerp(-A, A, S(k));

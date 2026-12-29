@@ -177,6 +177,7 @@ export class Trex extends Unit {
     }
     this.target = best;
     if (best) this.won = false;
+    else if (ridden && this.state !== 'hit') this.start(this.tailCD <= 0 ? 'tail' : 'stomp');   // 등에 매달린 적만 남음: 가만히 있지 않고 발을 구르고 몸을 휘둘러 떨어뜨리려 함
     else if (this.last && !this.won && !ridden && this.state !== 'hit') { this.won = true; this.start('roar'); }   // 다 쓰러뜨리면 승리의 포효
   }
   // 좌우로 돌아봄: 방금 돌았으면 잠깐 참음
