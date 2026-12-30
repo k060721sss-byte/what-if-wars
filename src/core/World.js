@@ -89,7 +89,7 @@ export class World {
     this.boulders = new Boulders(this);   // 골렘이 던진 바위
     this.souls = new Souls(this);   // 영혼 주술사: 날아가는 영혼·악령
     this.frost = new Frost(this);   // 얼음마녀: 얼음 창·냉기
-    this.wraiths = [];
+    this.wraiths = []; this.foes = new Map(); this.foeN = -1;
     this.midX = 400;          // 팀 경계선 (main에서 화면 가운데로 갱신)
     this.battle = false;      // 양팀 모두 살아있는 상태를 한 번이라도 거쳤는지
     this.groundA = 1;         // 팀 바닥색 투명도
@@ -158,7 +158,15 @@ export class World {
   teamCount(team, type) { let n = 0; for (const u of this.units) if (u.team === team && u.alive && !u.wraith && (!type || u.type === type)) n++; return n; }
   count(type) { let n = 0; for (const u of this.units) if (u.type === type && u.alive && !u.wraith) n++; return n; }
 
+  // u의 적 목록 (죽은 유닛도 섞여 있음, 순서는 units와 같음). 편마다 한 번만 만들어 한 걸음 동안 같이 씀 → 유닛마다 전체를 훑으며 적인지 묻지 않게
+  foesOf(u) {
+    if (this.foeN !== this.units.length) { this.foes.clear(); this.foeN = this.units.length; }   // 도중에 유닛이 생김
+    const k = u.team != null ? u.team : faction(u); let l = this.foes.get(k);
+    if (!l) { l = []; for (const o of this.units) if (isFoe(u, o)) l.push(o); this.foes.set(k, l); }
+    return l;
+  }
   update(dt) {
+    this.foeN = -1;
     this.clock += dt;   // 항상 흐르는 시계 (체력바 표시 시간 등)
     // 살아있는 유닛 종류별 목록 (특정 종류만 찾는 AI가 전체 유닛을 돌지 않게)
     const bt = this.byType; for (const k in bt) bt[k].length = 0;
@@ -313,11 +321,11 @@ export class World {
   render(ctx, a, debug) {
     ctx.save();
     ctx.translate(this.camera.ox, this.camera.oy);
-    const pool = this.particles.pool, wr = this.wraiths; wr.length = 0;
+    const P = this.particles, pool = P.pool, wr = this.wraiths; wr.length = 0;
     for (const u of this.units) if (u.wraith) wr.push(u);
     if (wr.length) prepareWraiths(ctx, wr, a);   // 화면에 아무것도 안 그렸을 때 먼저
     if (this.teamMode) this.drawMidLine(ctx);
-    for (const p of pool) if (p.on && p.layer === 'ground') drawParticle(ctx, p);
+    for (let i = 0; i < P.top; i++) { const p = pool[i]; if (p.on && p.layer === 'ground') drawParticle(ctx, p); }
     for (const u of this.units) if (!u.wraith && (!this.manyChick || u.type !== 'chicken') && !u.heldBy) u.drawShadow(ctx, a);
     if (this.manyChick) drawChickShadows(ctx, this.units, a);
     this.boulders.drawShadows(ctx);
@@ -334,7 +342,7 @@ export class World {
     this.grenades.draw(ctx);
     this.souls.draw(ctx, a);
     this.frost.draw(ctx, a);
-    for (const p of pool) if (p.on && p.layer !== 'ground') drawParticle(ctx, p);
+    for (let i = 0; i < P.top; i++) { const p = pool[i]; if (p.on && p.layer !== 'ground') drawParticle(ctx, p); }
     for (const u of this.units) if (u.def.bigUnit && u.hpShowAt != null) this.drawHpBar(ctx, u, a);
     ctx.restore();
   }

@@ -27,7 +27,7 @@ class IceCtx extends GhostCtx {
   set fillStyle(v) { this.c.fillStyle = icy(v, this.k); }
   get strokeStyle() { return this.c.strokeStyle; }
   set strokeStyle(v) { this.c.strokeStyle = icy(v, this.k); }
-  fill(...a) { this.c.fill(...a); }
+  fill(p, r) { if (r !== undefined) this.c.fill(p, r); else if (p !== undefined) this.c.fill(p); else this.c.fill(); }
 }
 const IC = new IceCtx();
 // 푸르게 물들인 ctx. k 0~1

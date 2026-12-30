@@ -6,8 +6,8 @@ const LIGHT = { dust: 1, pebble: 1, streak: 1 };
 export class Particles {
   constructor() {
     this.pool = [];
-    for (let i = 0; i < MAX; i++) this.pool.push({ on: false });
-    this.cursor = 0;
+    for (let i = 0; i < MAX; i++) this.pool.push(Object.assign({ on: false, life: 0 }, DEFAULTS));   // 처음부터 같은 칸을 갖게 (읽기가 빨라짐)
+    this.cursor = 0; this.top = 0;   // top: 켜진 칸은 모두 이 번호보다 앞에 있음
     this.count = 0;
     this.free = [];   // 빈 칸 번호 (update 때 다시 모음) — 매번 2000칸을 훑지 않게
     for (let i = MAX - 1; i >= 0; i--) this.free.push(i);
@@ -16,8 +16,8 @@ export class Particles {
     // 파티클이 아주 많을 땐(유닛 수백 마리) 먼지·자갈·속도선 같은 잔효과를 솎아냄 — 눈에 거의 안 띄고 그리기 부담이 큼
     if (this.count > LOD0 && LIGHT[p.kind] && nativeRandom() < (this.count - LOD0) / (MAX - LOD0)) return undefined;
     let q = null;
-    while (this.free.length) { const c = this.pool[this.free.pop()]; if (!c.on) { q = c; break; } }
-    if (!q) {   // 빈 칸 없으면 오래된 것부터 덮어씀
+    while (this.free.length) { const i = this.free.pop(), c = this.pool[i]; if (!c.on) { q = c; if (i >= this.top) this.top = i + 1; break; } }
+    if (!q) { this.top = MAX;   // 빈 칸 없으면 오래된 것부터 덮어씀
       // 주인이 있는 소품(버린 방패: 유닛 AI가 참조)은 덮어쓰지 않음 → 온라인 대전에서 양쪽 결과가 갈리지 않게
       for (let n = 0; n < MAX; n++) {
         q = this.pool[this.cursor];
@@ -29,17 +29,17 @@ export class Particles {
     this.count++;
     return q;
   }
-  clear() { for (const p of this.pool) p.on = false; this.free.length = 0; for (let i = MAX - 1; i >= 0; i--) this.free.push(i); this.count = 0; }
+  clear() { for (const p of this.pool) p.on = false; this.free.length = 0; for (let i = MAX - 1; i >= 0; i--) this.free.push(i); this.count = this.top = 0; }
   update(dt) {
-    let c = 0;
-    const pool = this.pool, free = this.free;
-    free.length = 0;
-    for (let i = MAX - 1; i >= 0; i--) {
+    let c = 0, top = 0;
+    const pool = this.pool, free = this.free, end = this.top;
+    free.length = MAX - end;   // end 뒤는 모두 빈칸이라 목록도 그대로
+    for (let i = end - 1; i >= 0; i--) {
       const p = pool[i];
       if (!p.on) { free.push(i); continue; }
       p.life += dt;
       if (p.life >= p.maxLife) { p.on = false; free.push(i); continue; }
-      c++;
+      c++; if (i >= top) top = i + 1;
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
       p.size += p.sizeVel * dt;
       p.rot += p.rotVel * dt;
@@ -55,7 +55,7 @@ export class Particles {
       }
       if (p.drag) { const f = Math.exp(-p.drag * dt); p.vx *= f; p.vy *= f; p.vz *= f; }
     }
-    this.count = c;
+    this.count = c; this.top = top;
   }
 }
 const DEFAULTS = {

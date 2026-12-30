@@ -2,7 +2,7 @@ import { Unit } from './Unit.js';
 import { charColors } from '../ai/Burn.js';
 import { Spring } from '../anim/Spring.js';
 import { View, PoseMix, K } from '../anim/View.js';
-import { hull, even } from '../anim/Hull.js';
+import { hullEven } from '../anim/Hull.js';
 import { OUT, OW } from './parts.js';
 import { clamp, lerp } from '../anim/Ease.js';
 import { findTarget, separation } from '../ai/Steering.js';
@@ -376,7 +376,7 @@ function drawSkull(ctx, H, v, bx, by, pitch, col, mode, time) {
   if (n > -0.45) antlers();
   const pts = [];
   for (const [x, y, w, h] of SNOUT) for (let i = 0; i < RINGS; i++) { const a = i / RINGS * TAU; pts.push(at(x + (1 - lat) * Math.cos(a) * h * 0.8, y + Math.sin(a) * h, Math.cos(a) * w * lat)); }
-  const sn = even(hull(pts), 14), cr = at(-0.02, -0.035, 0), r = 0.108 * H;
+  const sn = hullEven(pts, 14), cr = at(-0.02, -0.035, 0), r = 0.108 * H;
   const snout = () => { ctx.beginPath(); const m = sn.length; ctx.moveTo((sn[m - 1][0] + sn[0][0]) / 2, (sn[m - 1][1] + sn[0][1]) / 2); for (let i = 0; i < m; i++) { const p = sn[i], q = sn[(i + 1) % m]; ctx.quadraticCurveTo(p[0], p[1], (p[0] + q[0]) / 2, (p[1] + q[1]) / 2); } ctx.closePath(); };
   const cran = () => { ctx.beginPath(); ctx.arc(cr[0], cr[1], r, 0, TAU); };
   ctx.lineWidth = OW; ctx.strokeStyle = OUT; snout(); ctx.stroke(); cran(); ctx.stroke();

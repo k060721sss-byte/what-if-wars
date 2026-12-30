@@ -9,6 +9,14 @@ const AHEAD = 2;            // 아직 안 끝난 장면이 이만큼이면 새 �
 const SPARE = 1 << 14;      // 한 번에 적는 양보다 넉넉한 여유
 const CAPS = { butt: 0, round: 1, square: 2 }, JOINS = { miter: 0, round: 1, bevel: 2 };
 
+// 색 글자 → 숫자. whole = 진하기 1일 때 바로 쓰는 값
+const INKS = new Map();
+function shade(s) {
+  let c = INKS.get(s); if (c !== undefined) return c;
+  const [r, g, b, a] = parse(s); c = { r, g, b, a, whole: ((a * 255 + 0.5) << 24 | (b * a + 0.5) << 16 | (g * a + 0.5) << 8 | (r * a + 0.5)) >>> 0 };
+  if (INKS.size > 6000) INKS.clear(); INKS.set(s, c); return c;
+}
+
 class State {
   constructor() { this.a = this.d = 1; this.b = this.c = this.e = this.f = 0; this.alpha = 1; this.fill = this.stroke = '#000'; this.lw = 1; this.cap = 'butt'; this.join = 'miter'; this.ml = 10; this.dash = null; this.sent = false; }
   copy(o) { this.a = o.a; this.b = o.b; this.c = o.c; this.d = o.d; this.e = o.e; this.f = o.f; this.alpha = o.alpha; this.fill = o.fill; this.stroke = o.stroke; this.lw = o.lw; this.cap = o.cap; this.join = o.join; this.ml = o.ml; this.dash = o.dash; }
@@ -77,8 +85,8 @@ export class Tape {
   mat() { this.moved = false; const B = this.B, s = this.st, n = this.n; B[n] = MAT; B[n + 1] = s.a; B[n + 2] = s.b; B[n + 3] = s.c; B[n + 4] = s.d; B[n + 5] = s.e; B[n + 6] = s.f; this.n = n + 7; }
   // 색 숫자와 진하기를 적음 (GL2D.color와 같은 계산)
   ink(str) {
-    const c = str === this.cs ? this.cc : (this.cc = parse(this.cs = str)), a = c[3] * this.st.alpha, n = this.n;
-    this.B[n] = ((a * 255 + 0.5) << 24 | (c[2] * a + 0.5) << 16 | (c[1] * a + 0.5) << 8 | (c[0] * a + 0.5)) >>> 0; this.B[n + 1] = a; this.n = n + 2;
+    const c = str === this.cs ? this.cc : (this.cc = shade(this.cs = str)), al = this.st.alpha, n = this.n; if (al === 1) { this.B[n] = c.whole; this.B[n + 1] = c.a; this.n = n + 2; return; }
+    const a = c.a * al; this.B[n] = ((a * 255 + 0.5) << 24 | (c.b * a + 0.5) << 16 | (c.g * a + 0.5) << 8 | (c.r * a + 0.5)) >>> 0; this.B[n + 1] = a; this.n = n + 2;
   }
 
   // ---- 경로 ----

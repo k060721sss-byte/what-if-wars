@@ -5,7 +5,7 @@ import { Spring } from '../anim/Spring.js';
 import { solve2 } from '../anim/IK.js';
 import { Gait } from '../anim/Gait.js';
 import { View, K } from '../anim/View.js';
-import { sample, bodyHull, hull, even } from '../anim/Hull.js';
+import { sample, bodyHull, hullEven } from '../anim/Hull.js';
 import { Ease, clamp, lerp } from '../anim/Ease.js';
 import { findTarget, separation, isFoe } from '../ai/Steering.js';
 import { skyWait, swat } from '../ai/Sky.js';
@@ -788,7 +788,7 @@ export class Ape extends Unit {
     } else {
       const pts = [];
       for (const [x, y, w] of FACE) for (const sd of [-1, 1]) { const o = at(x, y, w * sd); pts.push([o.x, o.y]); }
-      smoothPath(ctx, even(hull(pts), 14));
+      smoothPath(ctx, hullEven(pts, 14));
     }
     ctx.fill(); ctx.stroke();
     if (n < -0.55) return;

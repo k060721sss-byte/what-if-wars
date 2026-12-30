@@ -1,6 +1,5 @@
 import { K } from '../anim/View.js';
 import { quadProj } from '../anim/Quad.js';
-import { hull, even } from '../anim/Hull.js';
 import { clamp, lerp } from '../anim/Ease.js';
 import { loop, smoothPath as smooth } from '../gfx/curve.js';
 

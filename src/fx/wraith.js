@@ -40,13 +40,16 @@ export class GhostCtx {
   arc(x, y, r, a, b, d) { this.px = x; this.py = y; this.pr = r; this.c.arc(x, y, r, a, b, d); }
   ellipse(x, y, r, q, t, a, b, d) { this.px = x; this.py = y; this.pr = r; this.c.ellipse(x, y, r, q, t, a, b, d); }
   rect(x, y, w, h) { this.px = x + w / 2; this.py = y + h / 2; this.pr = Math.abs(w) * 0.6; this.c.rect(x, y, w, h); }
-  fill(...a) {
-    this.c.fill(...a);
+  fill(p, r) {
+    if (r !== undefined) this.c.fill(p, r); else if (p !== undefined) this.c.fill(p); else this.c.fill();
     if (this.eye) { const m = this.c.getTransform(); this.eyes.push(m.a * this.px + m.c * this.py + m.e, m.b * this.px + m.d * this.py + m.f, this.pr * Math.hypot(m.a, m.b)); }
     if (this.pupil === 1) this.pupil = 2;
   }
 }
-for (const m of ['save', 'restore', 'translate', 'rotate', 'scale', 'transform', 'setTransform', 'getTransform', 'beginPath', 'closePath', 'moveTo', 'lineTo', 'quadraticCurveTo', 'bezierCurveTo',
+for (const m of ['save', 'restore', 'getTransform', 'beginPath', 'closePath']) GhostCtx.prototype[m] = function () { return this.c[m](); };   // 자주 불리는 것은 인자를 묶지 않고 바로 넘김
+for (const m of ['translate', 'scale', 'moveTo', 'lineTo']) GhostCtx.prototype[m] = function (x, y) { this.c[m](x, y); };
+Object.assign(GhostCtx.prototype, { rotate(t) { this.c.rotate(t); }, quadraticCurveTo(a, b, x, y) { this.c.quadraticCurveTo(a, b, x, y); }, bezierCurveTo(a, b, c, d, x, y) { this.c.bezierCurveTo(a, b, c, d, x, y); } });
+for (const m of ['transform', 'setTransform',
   'arcTo', 'roundRect', 'clip', 'stroke', 'fillRect', 'strokeRect', 'clearRect', 'setLineDash', 'drawImage', 'fillText', 'strokeText']) GhostCtx.prototype[m] = function (...a) { return this.c[m](...a); };
 for (const k of ['lineWidth', 'lineCap', 'lineJoin', 'miterLimit', 'globalAlpha', 'globalCompositeOperation', 'font', 'textAlign', 'textBaseline'])
   Object.defineProperty(GhostCtx.prototype, k, { set(v) { this.c[k] = v; }, get() { return this.c[k]; } });

@@ -27,7 +27,7 @@ export function taunter(u) {
 export function findTarget(u, units) {
   const tb = taunter(u); if (tb) return tb;
   const low = !u.def.ranged || u.type === 'grenadier';   // 하늘에 뜬 독수리(와 끌려간 유닛)를 못 때림 → 땅에 있는 적 먼저
-  let best = null, bd = Infinity;
+  let best = null, bd = Infinity; if (units === u.world.units) units = u.world.foesOf(u);
   for (const o of units) {
     if (o === u || !o.alive || o.rideOn === u || !isFoe(u, o)) continue;   // 등에 매달린 적은 못 때림 (몸부림쳐 떨어뜨림: core/Ride.js)
     const d = (o.x - u.x) ** 2 + ((o.y - u.y) * 1.4) ** 2 + (low && o.airborne ? 1e8 : 0);
