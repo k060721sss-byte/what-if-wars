@@ -1,4 +1,4 @@
-import { trueRandom as nativeRandom } from '../core/rng.js';   // 소리 전용 난수 (온라인 대전 결과에 영향 X)
+import { nativeRandom } from '../core/rng.js';   // 그림·소리 전용 난수 (온라인 대전 결과에 영향 X)
 // 효과음: Web Audio로 코드에서 직접 합성 (외부 음원 파일 없음)
 // 첫 클릭/키 입력 때 AudioContext 생성 (브라우저 자동재생 정책)
 
@@ -27,7 +27,7 @@ for (const [p, url] of Object.entries(import.meta.glob('./samples/*.{mp3,ogg,wav
 const samples = {};
 // 파일은 페이지 열자마자 미리 받아둠 (첫 터치 후에 받기 시작하면 몇 초간 소리가 안 났음). 해독만 첫 터치 때
 const RAW = {};
-if (typeof window !== 'undefined') for (const urls of Object.values(SAMPLE_URLS)) for (const u of urls) RAW[u] = fetch(u).then((r) => r.arrayBuffer()).catch(() => null);
+for (const urls of Object.values(SAMPLE_URLS)) for (const u of urls) RAW[u] = fetch(u).then((r) => r.arrayBuffer()).catch(() => null);
 function loadSamples() {
   for (const [name, urls] of Object.entries(SAMPLE_URLS)) {
     samples[name] = [];

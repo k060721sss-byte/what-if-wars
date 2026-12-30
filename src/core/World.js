@@ -1,3 +1,4 @@
+import { settle } from '../units/fields.js';
 import { Particles } from '../fx/Particles.js';
 import { drawParticle } from '../fx/effects.js';
 import { Camera } from './Camera.js';
@@ -96,7 +97,6 @@ export class World {
     this.phase = 'fight';     // 팀전: 'prep'(배치 중, 시작 버튼 대기) → 'fight'
     this.autoStart = false;   // 개발 모드: 시작 버튼 없이 바로 전투
     this.time = 0;            // 전투 시간(초)
-    this.tap = null;          // 나눠 그리기(gfx/Twin.js): 밖에서 부른 배치·시작·비우기를 일꾼들에게도 알림
     this.byType = {};         // 이번 프레임 시작 때 살아있던 유닛, 종류별
   }
   ofType(t) { return this.byType[t] || NONE; }
@@ -106,13 +106,9 @@ export class World {
     this.grid.query(x, y, r, (o) => { out.push(o); });
     return out.sort(byId);
   }
-  spawn(type, x, y, team = this.teamMode ? (x < this.midX ? 0 : 1) : null) { return this.tap ? this.tap.call('_spawn', [type, x, y, team]) : this._spawn(type, x, y, team); }
-  setTeamMode(on) { if (this.tap) this.tap.call('_setTeamMode', [on]); else this._setTeamMode(on); }
-  start() { if (this.tap) this.tap.call('_start', []); else this._start(); }
-  clear() { if (this.tap) this.tap.call('_clear', []); else this._clear(); }
-  _spawn(type, x, y, team) {
+  spawn(type, x, y, team = this.teamMode ? (x < this.midX ? 0 : 1) : null) {
     Unit.nextFacing = team == null ? 0 : team === 0 ? 1 : -1;
-    const u = new TYPES[type](this, x, y);
+    const u = new TYPES[type](this, x, y); settle(u);
     Unit.nextFacing = 0;
     u.team = team;
     this.faceTeam(u);
@@ -138,7 +134,7 @@ export class World {
     if (u.heading !== undefined) u.heading = u.facing > 0 ? 0 : Math.PI;
   }
   // 팀전 on/off: 기존 유닛도 위치 기준으로 팀 재지정 (off면 팀 없음)
-  _setTeamMode(on) {
+  setTeamMode(on) {
     this.teamMode = on; this.battle = false; this.time = 0;
     this.phase = on && !this.autoStart ? 'prep' : 'fight';
     // 방향이 바뀌는 유닛은 새로 만들어 자세를 새 방향에 맞춤 (배치 중엔 update가 없어 자세가 안 갱신됨)
@@ -148,16 +144,16 @@ export class World {
       const team = on ? (u.x < this.midX ? 0 : 1) : null;
       if (team == null || !u.alive || u.facing === (team === 0 ? 1 : -1)) { u.team = team; this.faceTeam(u); return u; }
       Unit.nextFacing = team === 0 ? 1 : -1; u.remove = true;   // 새로 만든 유닛으로 바뀜 (옛 유닛을 노리던 검치호가 올라타지 않게)
-      const n = new TYPES[u.type](this, u.x, u.y);
+      const n = new TYPES[u.type](this, u.x, u.y); settle(n);
       Unit.nextFacing = 0;
       n.team = team; this.faceTeam(n);
       if (n.popT !== undefined) n.popT = 9;   // 팀 전환으로 다시 만든 유닛은 등장 연출 생략
       return n;
     });
   }
-  _start() { this.phase = 'fight'; this.time = 0; }
+  start() { this.phase = 'fight'; this.time = 0; }
   get canStart() { return this.teamMode && this.phase === 'prep' && this.teamCount(0) > 0 && this.teamCount(1) > 0; }
-  _clear() { this.battle = false; this.time = 0; if (this.teamMode && !this.autoStart) this.phase = 'prep'; this.units.length = 0; this.particles.clear(); this.bullets.clear(); this.bolts.clear(); this.grenades.clear(); this.boulders.clear(); this.souls.clear(); this.frost.clear(); }
+  clear() { this.battle = false; this.time = 0; if (this.teamMode && !this.autoStart) this.phase = 'prep'; this.units.length = 0; this.particles.clear(); this.bullets.clear(); this.bolts.clear(); this.grenades.clear(); this.boulders.clear(); this.souls.clear(); this.frost.clear(); }
   // 마릿수엔 악령을 넣지 않음 (주인 영혼 주술사가 죽으면 함께 사라지므로 승패는 본체로 판정)
   teamCount(team, type) { let n = 0; for (const u of this.units) if (u.team === team && u.alive && !u.wraith && (!type || u.type === type)) n++; return n; }
   count(type) { let n = 0; for (const u of this.units) if (u.type === type && u.alive && !u.wraith) n++; return n; }
@@ -314,49 +310,32 @@ export class World {
     else u.draw(ctx, a);
   }
 
-  // y 정렬: 아래쪽이 앞
-  order() {
-    const s = this.sorted; s.length = 0;
-    for (const u of this.units) { s.push(u); if (u.looseCart) s.push(u.looseCart); }   // 두고 내린 석궁은 제 위치 순서로 그림
-    for (const b of this.boulders.list) s.push(b);
-    return s.sort((p, q) => p.y - q.y);
-  }
-  // part: 둘이 나눠 그릴 때 맡은 몫 (gfx/Twin.js). from·to = 정렬 순서로 맡은 유닛들, base = 바닥·악령·체력바(본체), top = 맨 위 효과(쌍둥이). 없으면 전부
-  render(ctx, a, debug, part = null) {
+  render(ctx, a, debug) {
     ctx.save();
     ctx.translate(this.camera.ox, this.camera.oy);
-    const base = !part || part.base, from = part ? part.from : 0, to = part ? part.to : 1e9;
-    if (part) for (const u of this.units) u.interp(a);   // 다른 유닛의 그리는 위치(drawX)를 읽는 유닛이 있어 모두 먼저 계산
-    if (base) this.drawBase(ctx, a);
-    const s = this.order(); let last = -9;
-    for (let i = base ? 0 : from; i < s.length && (base || i < to); i++) {
-      const u = s[i];
-      if (part) { if (u.wraith ? !base : i < from || i >= to) continue; if (last !== i - 1) ctx.mark(i); last = i; }
-      if (!(u.heldBy && u.heldBy.def.jaws && u.heldBy.holding === u)) this.drawUnit(ctx, u, a);   // 매머드가 감은 유닛은 코에, 티라노가 문 유닛은 입 안에 직접 그림
-      if (part) part.lap(u);
-    }
-    if (debug) for (const u of this.units) u.drawDebug(ctx);
-    if (!part || part.top) { if (part) ctx.mark(1e6); this.drawTop(ctx, a); }
-    if (base) { if (part) ctx.mark(2e6); for (const u of this.units) if (u.def.bigUnit && u.hpShowAt != null) this.drawHpBar(ctx, u, a); }
-    ctx.restore();
-  }
-  // 바닥에 깔리는 것
-  drawBase(ctx, a) {
+    const pool = this.particles.pool;
     if (this.teamMode) this.drawMidLine(ctx);
-    for (const p of this.particles.pool) if (p.on && p.layer === 'ground') drawParticle(ctx, p);
+    for (const p of pool) if (p.on && p.layer === 'ground') drawParticle(ctx, p);
     const wr = this.wraiths; wr.length = 0;
     for (const u of this.units) if (u.wraith) wr.push(u); else if ((!this.manyChick || u.type !== 'chicken') && !u.heldBy) u.drawShadow(ctx, a);
     if (this.manyChick) drawChickShadows(ctx, this.units, a);
     if (wr.length) prepareWraiths(ctx, wr, a);
     this.boulders.drawShadows(ctx);
     this.drawTeamRings(ctx, a);
-  }
-  drawTop(ctx, a) {
+    // y 정렬: 아래쪽이 앞
+    const s = this.sorted; s.length = 0;
+    for (const u of this.units) { s.push(u); if (u.looseCart) s.push(u.looseCart); }   // 두고 내린 석궁은 제 위치 순서로 그림
+    for (const b of this.boulders.list) s.push(b);
+    s.sort((p, q) => p.y - q.y);
+    for (const u of s) if (!(u.heldBy && u.heldBy.def.jaws && u.heldBy.holding === u)) this.drawUnit(ctx, u, a);   // 매머드가 감은 유닛은 코에, 티라노가 문 유닛은 입 안에 직접 그림
+    if (debug) for (const u of this.units) u.drawDebug(ctx);
     this.bullets.draw(ctx);
     this.bolts.draw(ctx);
     this.grenades.draw(ctx);
     this.souls.draw(ctx, a);
     this.frost.draw(ctx, a);
-    for (const p of this.particles.pool) if (p.on && p.layer !== 'ground') drawParticle(ctx, p);
+    for (const p of pool) if (p.on && p.layer !== 'ground') drawParticle(ctx, p);
+    for (const u of this.units) if (u.def.bigUnit && u.hpShowAt != null) this.drawHpBar(ctx, u, a);
+    ctx.restore();
   }
 }

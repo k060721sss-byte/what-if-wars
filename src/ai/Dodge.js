@@ -15,8 +15,7 @@ export const DODGE = {
 };
 
 let _id = 0;
-export function resetDodgeIds(n = 0) { _id = n; }
-export const dodgeId = () => _id;
+export function resetDodgeIds() { _id = 0; }
 export function dodge(u, dt, out) {
   const M = DODGE, H = u.H;
   let r = null;
