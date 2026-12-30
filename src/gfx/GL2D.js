@@ -73,7 +73,7 @@ void main(){
 // ---- 색 ----
 const COLORS = new Map();
 let probe = null;
-function parse(s) {
+export function parse(s) {
   let c = COLORS.get(s);
   if (c) return c;
   let m = /^#([0-9a-f]{3,8})$/i.exec(s);
@@ -333,16 +333,20 @@ export class GL2D {
   // 닫힌 도형 하나를 한 번에 더함 (gfx/curve.js): ring = 다각형, loop = 각 변의 중점을 지나는 2차 곡선 고리
   sub(n) { if (this.circ) this.spread(); if (this.open && this.pn === this.ss[this.sn - 1] + 1 && !this.sc[this.sn - 1]) this.pn--, this.sn--; while (this.pn + n >= this.px.length) this.more(); if (this.sn === 4096 && this.K && this.ss === this.K.ss) this.moreS(); const k = this.pn; this.ss[this.sn] = k; this.sc[this.sn++] = 1; this.open = true; return k; }
   shut(k, i) { this.pn = k; this.mx = this.px[i]; this.my = this.py[i]; if (k - i < 2) this.sc[this.sn - 1] = 0; }
-  ring(q) {
-    const s = this.st, n = q.length, { a, b, c, d, e, f } = s, i0 = this.sub(n), X = this.px, Y = this.py; let k = i0, u = 1e9, v = 1e9;
-    for (let i = 0; i < n; i++) { const p = q[i], x = a * p[0] + c * p[1] + e, y = b * p[0] + d * p[1] + f, dx = x - u, dy = y - v; if (dx * dx + dy * dy < 1e-4) continue; X[k] = u = x; Y[k++] = v = y; }
+  // q = [[x, y]…]. ringAt·loopAt은 숫자 배열 B의 i번부터 x, y가 이어진 것 (gfx/Player.js)
+  flat(q) { const n = q.length; let B = this.fl; if (!B || B.length < n * 2) B = this.fl = new Float64Array(n * 2 + 256); for (let i = 0, k = 0; i < n; i++) { const p = q[i]; B[k++] = p[0]; B[k++] = p[1]; } return B; }
+  ring(q) { this.ringAt(this.flat(q), 0, q.length); }
+  loop(q) { this.loopAt(this.flat(q), 0, q.length); }
+  ringAt(B, o, n) {
+    const { a, b, c, d, e, f } = this.st, i0 = this.sub(n), X = this.px, Y = this.py; let k = i0, u = 1e9, v = 1e9;
+    for (let i = 0; i < n; i++, o += 2) { const p = B[o], q = B[o + 1], x = a * p + c * q + e, y = b * p + d * q + f, dx = x - u, dy = y - v; if (dx * dx + dy * dy < 1e-4) continue; X[k] = u = x; Y[k++] = v = y; }
     this.shut(k, i0);
   }
-  loop(q) {
-    const s = this.st, n = q.length, { a, b, c, d, e, f } = s, i0 = this.sub(n * 8), z = q[n - 1]; let k = i0, X = this.px, Y = this.py;
-    let ox = a * z[0] + c * z[1] + e, oy = b * z[0] + d * z[1] + f, p = q[0], x = a * p[0] + c * p[1] + e, y = b * p[0] + d * p[1] + f, sx = (ox + x) / 2, sy = (oy + y) / 2;   // (sx, sy) = 조각의 시작점
+  loopAt(B, o, n) {
+    const { a, b, c, d, e, f } = this.st, i0 = this.sub(n * 8), z = o + n * 2 - 2; let k = i0, X = this.px, Y = this.py;
+    let ox = a * B[z] + c * B[z + 1] + e, oy = b * B[z] + d * B[z + 1] + f, p = B[o], q = B[o + 1], x = a * p + c * q + e, y = b * p + d * q + f, sx = (ox + x) / 2, sy = (oy + y) / 2;   // (sx, sy) = 조각의 시작점
     for (let i = 1; i <= n; i++) {
-      p = q[i < n ? i : 0]; const nx = a * p[0] + c * p[1] + e, ny = b * p[0] + d * p[1] + f, tx = (x + nx) / 2, ty = (y + ny) / 2, ex = sx - 2 * x + tx, ey = sy - 2 * y + ty, m2 = ex * ex + ey * ey;
+      const h = i < n ? o + i * 2 : o; p = B[h]; q = B[h + 1]; const nx = a * p + c * q + e, ny = b * p + d * q + f, tx = (x + nx) / 2, ty = (y + ny) / 2, ex = sx - 2 * x + tx, ey = sy - 2 * y + ty, m2 = ex * ex + ey * ey;
       X[k] = sx; Y[k++] = sy;
       if (m2 > 16 * TOL * TOL) {
         const m = Math.min(60, Math.ceil(Math.sqrt(Math.sqrt(m2) / (4 * TOL)))), t = 1 / m, gx = ex * t * t, gy = ey * t * t; let dx = 2 * (x - sx) * t + gx, dy = 2 * (y - sy) * t + gy, u = sx, v = sy;
@@ -723,7 +727,7 @@ export class GL2D {
     if (W > BIG || H > BIG || img.ver) {
       let b = this.big.get(img);
       if (!b) { b = { t: this.tex(img.crisp ? gl.NEAREST : gl.LINEAR), ver: -1, x: 0, y: 0 }; this.big.set(img, b); }
-      if (b.ver !== ver) { gl.bindTexture(gl.TEXTURE_2D, b.t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img); b.ver = ver; }
+      if (b.ver !== ver) { gl.bindTexture(gl.TEXTURE_2D, b.t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img.bmp || img); b.ver = ver; }
       b.w = W; b.h = H; return b;
     }
     let q = this.slots.get(img);
@@ -731,7 +735,7 @@ export class GL2D {
       if (this.ax + W + 2 > ATLAS) { this.ax = 0; this.ay += this.ah; this.ah = 0; }
       if (this.ay + H + 2 > ATLAS) { this.flush(); this.resetAtlas(); }
       q = { t: this.atlas, x: this.ax + 1, y: this.ay + 1, w: ATLAS, h: ATLAS }; this.ax += W + 2; this.ah = Math.max(this.ah, H + 2);
-      gl.bindTexture(gl.TEXTURE_2D, this.atlas); gl.texSubImage2D(gl.TEXTURE_2D, 0, q.x, q.y, gl.RGBA, gl.UNSIGNED_BYTE, img); this.slots.set(img, q);
+      gl.bindTexture(gl.TEXTURE_2D, this.atlas); gl.texSubImage2D(gl.TEXTURE_2D, 0, q.x, q.y, gl.RGBA, gl.UNSIGNED_BYTE, img.bmp || img); this.slots.set(img, q);
     }
     return q;
   }

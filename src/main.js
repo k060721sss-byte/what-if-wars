@@ -7,6 +7,7 @@ import { tr, applyStaticLang } from './lang.js';
 applyStaticLang();   // index.html의 고정 글자를 현재 언어로
 import * as SFX from './audio/Sfx.js';
 import { GL2D } from './gfx/GL2D.js';
+import { openTape } from './gfx/Tape.js';
 import { createCost } from './mode/cost.js';
 import { createResult } from './mode/result.js';
 import { linkFor, readHash, shareLink, toast } from './mode/share.js';
@@ -18,8 +19,13 @@ const ctx = canvas.getContext('2d');
 // 전투 그림은 그래픽카드로 한꺼번에 그리는 캔버스(glCanvas, gfx/GL2D.js)에. #game은 그 위에 투명하게 겹쳐 입력과 글자(온라인 가림막·점수 배지)만 맡음
 //  WebGL을 못 쓰는 기기이거나 도중에 끊기면 예전처럼 #game에 전부 그림 (주소에 ?2d를 붙이면 일부러 예전 방식)
 const glCanvas = document.createElement('canvas'); glCanvas.id = 'gl'; canvas.before(glCanvas);
-let gfx = null;
-if (!new URLSearchParams(location.search).has('2d')) try { gfx = new GL2D(glCanvas); if (!new URLSearchParams(location.search).has('js')) gfx.boost(); } catch (e) { console.warn('캔버스 2D로 그림:', e.message); }
+//  되도록 그리기는 일꾼(gfx/Tape.js)에게 맡기고, 일꾼이 WebGL을 못 쓰거나 코어가 적으면 여기서 바로 그림 (?1t면 일부러 여기서)
+let gfx = null, tape = false;
+const query = new URLSearchParams(location.search);
+if (!query.has('2d')) (query.has('1t') || (navigator.hardwareConcurrency || 4) < 4 ? Promise.resolve(null) : openTape(glCanvas, { js: query.has('js') })).then((t) => {
+  if (t) { gfx = t; tape = true; } else try { gfx = new GL2D(glCanvas); if (!query.has('js')) gfx.boost(); } catch (e) { console.warn('캔버스 2D로 그림:', e.message); }
+  window.__gfx = gfx;
+});
 let glOn = null, overDirty = false;
 const world = new World();
 let W = 0, H = 0, dpr = 1;
@@ -38,7 +44,7 @@ function resize() {
   // 캔버스가 실제로 보이는 크기 기준. (폰에선 100vh가 주소창 높이만큼 innerHeight보다 커서, 섞어 쓰면 그림이 늘어나 터치 위치와 어긋남)
   SW = canvas.clientWidth || window.innerWidth; SH = canvas.clientHeight || window.innerHeight;
   canvas.width = SW * dpr; canvas.height = SH * dpr;
-  if (gfx) { glCanvas.width = canvas.width; glCanvas.height = canvas.height; }
+  if (tape) gfx.size(canvas.width, canvas.height); else { glCanvas.width = canvas.width; glCanvas.height = canvas.height; }
   W = SW / ZOOM; H = SH / ZOOM;
   // 노치/다이내믹 아일랜드/홈바 안전영역만큼 전투 영역을 안쪽으로 (모바일은 카운터 줄도 상단에 있음)
   const si = safeInsets();
@@ -407,7 +413,7 @@ let hudT = 0;
 const STEP = 1 / 60;
 let acc = 0, last = performance.now(), fps = 60, fpsAcc = 0, fpsN = 0;
 // 프레임 간격 평균을 보고 해상도 조절 (그리기 비용은 픽셀 수에 비례하는 부분이 커서)
-let ftAvg = 1 / 60, slowT = 0, fastT = 0, upWait = 4, sinceUp = 99;
+let drawT = 0, ftAvg = 1 / 60, slowT = 0, fastT = 0, upWait = 4, sinceUp = 99;
 function adaptQuality(real) {
   if (real > 0.24 || document.hidden) return;   // 탭 전환 등 튀는 값 무시
   if (quality >= 1 && (performance.now() < 3000 || world.units.length < 60)) { slowT = 0; return; }   // 시작 직후·유닛 적을 땐 화질 그대로
@@ -426,22 +432,26 @@ function adaptQuality(real) {
 // 한 장면 그리기
 function draw(a) {
   const on = !!gfx && !gfx.lost && !opts.debug, k = dpr * ZOOM, vx = view.x * ZOOM * dpr, vy = view.y * ZOOM * dpr;
+  const both = on && tape && !gfx.seen;   // 그림 일꾼의 첫 장면이 나올 때까지는 여기서도 그려 빈 화면이 안 보이게
   if (on !== glOn) { glOn = on; glCanvas.style.display = on ? '' : 'none'; overDirty = true; }
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   if (on) {
     gfx.begin();
     try { gfx.drawImage(paper, 0, 0); gfx.setTransform(k, 0, 0, k, vx, vy); world.render(gfx, a, false); } finally { gfx.end(); }
+  }
+  if (on && !both) {
     const over = online.active || result.drawing;
-    if (over || overDirty) ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (over || overDirty) { ctx.clearRect(0, 0, canvas.width, canvas.height); canvas.style.opacity = over ? '' : 0; }   // 빈 캔버스를 겹치는 일도 없앰 (클릭은 그대로 받음)
     overDirty = over;
     if (!over) return;
   } else {
+    if (canvas.style.opacity) canvas.style.opacity = ''; overDirty = true;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = '#f4f0e6'; ctx.fillRect(0, 0, SW, SH);   // 바닥 이미지가 비어도 매 프레임 지워지게
     ctx.drawImage(paper, 0, 0, SW, SH);
   }
   ctx.setTransform(k, 0, 0, k, vx, vy);
-  if (!on) world.render(ctx, a, opts.debug);
+  if (!on || both) world.render(ctx, a, opts.debug);
   online.drawOverlay(ctx);
   result.draw(ctx);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -463,9 +473,9 @@ function step(now) {
     // 결과 판정(result.tick)도 스텝마다: 시간 종료 순간에 멈춰야 온라인 양쪽 결과가 같음
     while (acc >= STEP && !result.frozen) { simRun(() => world.update(STEP)); acc -= STEP; result.tick(); online.onStep(); }
   }
-  adaptQuality(real);
-
-  draw(acc / STEP);
+  // 그림 일꾼이 밀려 있으면 이번 장면은 건너뜀 (전투는 그대로 진행). 해상도 조절은 실제로 그린 간격으로 봄
+  drawT += real;
+  if (!tape || !gfx.busy) { adaptQuality(Math.min(0.25, drawT)); drawT = 0; draw(acc / STEP); }
   if (hudT++ % 10 === 0) hud(fps);
   updateTimer();
   cost.update();
@@ -473,7 +483,7 @@ function step(now) {
   if (!paused) result.update(real);
 }
 if (DEV) scene1();
-window.__world = world; window.__gfx = gfx; window.__online = online; window.__scenes = { scene1, sceneSoldier, sceneN, sceneTanker }; window.__zoom = ZOOM;
+window.__world = world; window.__online = online; window.__scenes = { scene1, sceneSoldier, sceneN, sceneTanker }; window.__zoom = ZOOM;
 requestAnimationFrame(frame);
 
 // 모바일 확대 방지 (iOS 핀치/더블탭)
