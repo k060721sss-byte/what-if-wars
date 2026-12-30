@@ -2,15 +2,16 @@ import { Unit } from './Unit.js';
 import { charColors } from '../ai/Burn.js';
 import { Spring } from '../anim/Spring.js';
 import { View, PoseMix, K } from '../anim/View.js';
-import { hull, even } from '../anim/Hull.js';
+import { hullEven } from '../anim/Hull.js';
 import { OUT, OW } from './parts.js';
 import { clamp, lerp } from '../anim/Ease.js';
 import { findTarget, separation } from '../ai/Steering.js';
 import { dodge } from '../ai/Dodge.js';
 import { shelter } from '../ai/Guard.js';
+import { backOff } from '../ai/BackOff.js';
 import { initMorale, updateMorale, addFear, scareAllies, MORALE } from '../ai/Morale.js';
-import { soulNeed } from '../core/Souls.js';
-import { glow, spiritBurst } from '../fx/wraith.js';
+import { DEFS } from './defs.js';
+import { glow, drawSoul, spiritBurst, soulWave } from '../fx/wraith.js';
 import * as FX from '../fx/effects.js';
 import * as SFX from '../audio/Sfx.js';
 
@@ -23,8 +24,9 @@ const POSE = {
   idle: { rx: 0.35, ry: -0.47, lx: 0.12, ly: -0.38, sa: 0.04, lean: 0.03, head: 0 },
   move: { rx: 0.35, ry: -0.43, lx: 0.04, ly: -0.34, sa: 0.2, lean: 0.14, head: 0.04 },
   absorb: { rx: 0.37, ry: -0.46, lx: 0.38, ly: -0.36, sa: 0.32, lean: -0.03, head: -0.1 },
-  gather: { rx: 0.34, ry: -0.38, lx: 0.24, ly: -0.3, sa: -0.02, lean: 0.12, head: 0.2 },
-  raise: { rx: 0.38, ry: -0.74, lx: 0.36, ly: -0.56, sa: 0.08, lean: -0.08, head: -0.2 },
+  gather: { rx: 0.34, ry: -0.38, lx: 0.24, ly: -0.3, sa: -0.02, lean: 0.14, head: 0.24 },     // 의식 1: 웅크려 힘을 모음
+  lift: { rx: 0.3, ry: -0.8, lx: 0.3, ly: -0.72, sa: 0.02, lean: -0.1, head: -0.26 },           // 의식 2: 떠오르며 지팡이를 치켜듦
+  slam: { rx: 0.42, ry: -0.41, lx: 0.4, ly: -0.36, sa: 0.04, lean: 0.24, head: 0.12 },          // 의식 3: 지팡이로 땅을 찍음
   draw: { rx: 0.31, ry: -0.48, lx: 0.2, ly: -0.42, sa: -0.08, lean: -0.05, head: -0.05 },
   cast: { rx: 0.44, ry: -0.52, lx: 0.1, ly: -0.36, sa: 0.62, lean: 0.12, head: 0.06 },
   flee: { rx: 0.3, ry: -0.4, lx: 0.16, ly: -0.42, sa: 0.42, lean: 0.27, head: -0.12 },
@@ -32,9 +34,11 @@ const POSE = {
   stun: { rx: 0.3, ry: -0.36, lx: 0.1, ly: -0.28, sa: 0.24, lean: 0.17, head: 0.4 },
 };
 const LEN = 0.46, TAIL = 0.42;   // 손에서 지팡이 끝까지 위·아래 (×H)
+const CROUCH = 0.25, DIVE = 0.24, SLAM = 0.1;   // 의식(raise.windup) 안의 때(초): 처음 웅크리는 시간 / 끝나기 전 영혼이 땅으로 내리꽂히는 시간 / 끝나기 전 내려찍는 시간
+const SHOWN = 24;                               // 몸 둘레에 도는 영혼을 그리는 최대 수
 
 // 영혼 주술사: 사슴 머리뼈를 쓴 주술사. 아군 뒤에 떠다니며 죽은 아군의 영혼을 모아 악령으로 되살림 (영혼·악령은 core/Souls.js).
-//  영혼이 없을 땐 약한 혼불을 쏨. 본체는 약하고 느려서 적이 붙으면 물러남
+//  모은 영혼은 몸 둘레를 돌다가, 의식(떠오름 → 지팡이로 땅 찍기) 한 번에 모두 악령이 됨. 영혼이 없을 땐 약한 혼불을 쏨. 본체는 약하고 느려서 적이 붙으면 물러남
 export class Soulmage extends Unit {
   constructor(world, x, y) {
     super(world, 'soulmage', x, y);
@@ -46,9 +50,11 @@ export class Soulmage extends Unit {
     this.rangeVar = rnd(0.92, 1.08);
     this.cooldown = rnd(0.2, 1.2);
     this.bank = [];          // 되살릴 차례를 기다리는 유닛 종류
-    this.part = {};          // 여러 영혼이 모여야 하는 종류(닭)가 모인 수
+    this.bankT = 0; this.quietT = 0;   // 첫 영혼을 모은 뒤 / 마지막 영혼을 모은 뒤 지난 시간
+    this.spots = null;       // 의식 끝에 악령이 솟을 자리 [{ type, x, y }]
+    this.orbA = 0; this.riteZ = 0;     // 도는 영혼의 각도, 의식 중 떠오른 높이(×H)
     this.incoming = 0;       // 날아오는 중인 영혼 수
-    this.raiseCD = 0; this.absorbT = 0; this.raiseN = 0;
+    this.raiseCD = 0; this.absorbT = 0;
     this.act = '';           // 'raise' 되살리기 / 'bolt' 혼불
     this.engaged = false; this.backing = false; this.closeT = 0;
     this.orb = { x: 0, y: 0, z: H };   // 지팡이 끝 (유닛 기준 바닥 위치와 높이): 영혼이 빨려 드는 곳
@@ -61,10 +67,16 @@ export class Soulmage extends Unit {
 
   // 영혼이 지팡이에 닿음
   takeSoul(type) {
-    const need = soulNeed(type), n = (this.part[type] || 0) + 1;
-    if (n >= need) { this.bank.push(type); this.part[type] = 0; } else this.part[type] = n;
+    if (!this.bank.length) this.bankT = 0;
+    this.bank.push(type); this.quietT = 0;
     this.glowK = Math.min(1.3, this.glowK + 0.5); this.absorbT = 0.35;
     SFX.soulAbsorb(this.x);
+  }
+
+  // 의식을 시작할 만큼 모였나: 많이 모였거나, 더 올 영혼이 없거나, 오래 기다렸을 때
+  get ready() {
+    const g = this.def.raise.gather, n = this.bank.length;
+    return n > 0 && this.raiseCD <= 0 && (n >= g.full || this.bankT >= g.max || (!this.incoming && this.quietT >= g.quiet));
   }
 
   update(dt) {
@@ -76,7 +88,7 @@ export class Soulmage extends Unit {
     const d = this.def, H = this.H, maxS = d.speed * this.variance.speed, w = this.world;
     this.retarget -= dt;
     if (this.retarget <= 0 || (this.target && !this.target.alive)) { this.retarget = 0.4; this.target = findTarget(this, w.units); }
-    this.cooldown -= dt; this.raiseCD -= dt; this.absorbT -= dt;
+    this.cooldown -= dt; this.raiseCD -= dt; this.absorbT -= dt; this.bankT += dt; this.quietT += dt;
 
     // --- 판단: 사거리까지만 다가가고, 적이 붙으면 물러남 ---
     let dvx = 0, dvy = 0;
@@ -88,11 +100,11 @@ export class Soulmage extends Unit {
       this.closeT = dist < d.tooClose * H ? this.closeT + dt : 0;
       const sh = flee ? shelter(this, fdir) : null, hidden = sh && sh.safe;
       if (flee && !hidden) { dvx = (sh ? sh.x : fdir.x) * maxS * MORALE.fleeSpeed; dvy = (sh ? sh.y : fdir.y) * maxS * MORALE.fleeSpeed; }
-      else if (near && !hidden) { this.backOff(t); dvx = fdir.x * maxS * d.nearSpeed; dvy = fdir.y * maxS * d.nearSpeed; }
+      else if (near && !hidden) { backOff(this, t, fdir); dvx = fdir.x * maxS * d.nearSpeed; dvy = fdir.y * maxS * d.nearSpeed; }
       else if (t && dist > R) { const l = Math.hypot(dx, dy) || 1; dvx = dx / l * maxS; dvy = dy / l * maxS; }
       else if (t) this.engaged = true;
       if (!this.attacking) {
-        if (this.bank.length && this.raiseCD <= 0 && t) this.begin('raise');
+        if (t && this.ready) this.begin('raise');
         else if (t && dist < R * 1.1 && this.cooldown <= 0 && (this.engaged || this.closeT > d.closeMax)) { this.begin('bolt'); this.aimAt = t; }
       }
       if (this.attacking) { const k = this.act === 'raise' ? d.raiseMove : 0; dvx *= k; dvy *= k; }   // 되살리는 동안엔 느리게만 움직임
@@ -112,6 +124,7 @@ export class Soulmage extends Unit {
 
     // --- 상태 ---
     const st = this.state, ts = this.stateTime, T = this.act === 'raise' ? d.raise : d.bolt;
+    if (st === 'windup' && this.act === 'raise' && !this.spots && ts >= T.windup - DIVE) this.spots = this.layout();
     if (st === 'windup' && ts >= T.windup) { if (this.act === 'raise') this.raise(); else this.fire(); this.setState('strike'); }
     else if (st === 'strike' && ts >= T.strike) this.setState('recover');
     else if (st === 'recover' && ts >= T.recover) {
@@ -129,33 +142,44 @@ export class Soulmage extends Unit {
     this.computePose(dt);
   }
 
-  begin(act) { this.act = act; this.setState('windup'); if (act === 'raise') SFX.soulRaise(this.x); }
-
-  // 적 반대쪽으로, 벽에 닿으면 벽을 따라 물러남
-  backOff(t) {
-    let ax = this.x - t.x, ay = this.y - t.y; const l = Math.hypot(ax, ay) || 1; ax /= l; ay /= l;
-    const b = this.world.bounds, m = 0.6 * this.H;
-    if ((this.x < b.x0 + m && ax < 0) || (this.x > b.x1 - m && ax > 0)) { ax = 0; ay = Math.sign(ay) || (this.id % 2 ? 1 : -1); }
-    if ((this.y < b.y0 + m && ay < 0) || (this.y > b.y1 - m && ay > 0)) { ay = 0; ax = Math.sign(ax) || (this.x < (b.x0 + b.x1) / 2 ? 1 : -1); }
-    fdir.x = ax; fdir.y = ay;
+  get riteStep() {
+    const t = this.stateTime, T = this.def.raise.windup;
+    return this.state !== 'windup' || t >= T - SLAM ? 'slam' : t < CROUCH ? 'gather' : 'lift';
   }
+  begin(act) { this.act = act; this.spots = null; this.setState('windup'); if (act === 'raise') SFX.soulRaise(this.x); }
 
-  // 모아 둔 영혼을 악령으로: 한 번에 raise.load만큼 (작은 유닛은 여럿, 큰 유닛은 하나)
-  raise() {
-    const w = this.world, H = this.H, t = this.target, cap = this.def.raise.load;
-    let load = 0, i = 0, tx = t ? t.x - this.x : this.facing, ty = t ? t.y - this.y : 0;
-    const l = Math.hypot(tx, ty) || 1; tx /= l; ty /= l;
-    while (this.bank.length) {
-      const type = this.bank[0], k = this.def.raise.weight[type] ?? 1;
-      if (i > 0 && load + k > cap + 0.001) break;
-      this.bank.shift(); load += k;
-      const sd = ((i + this.raiseN) % 2 ? 1 : -1) * Math.ceil(i / 2 + 0.5) * 0.55, fw = 1.15 + (type === 'rhino' || type === 'ape' || type === 'ballista' ? 0.5 : 0);   // 적 쪽 앞에 옆으로 벌려서
-      w.souls.raise(this, type, this.x + (tx * fw - ty * sd) * H, this.y + (ty * fw + tx * sd) * H * 0.8);
-      i++;
+  // 악령이 솟을 자리: 적 쪽부터 부채꼴로 여러 줄. 원거리 유닛은 안쪽 줄, 자리가 모자라면 바깥 줄로 이어짐
+  layout() {
+    const w = this.world, H = this.H, b = w.bounds, t = this.target, dir = t ? Math.atan2((t.y - this.y) * 1.25, t.x - this.x) : this.facing > 0 ? 0 : Math.PI;
+    const list = this.bank.map((type) => { const d = DEFS[type]; return { type, r: Math.max(9, d.radius * d.height * (d.stretchX ? 2 : 1.6)), far: d.ranged ? 0 : 1 }; });
+    list.sort((p, q) => p.far - q.far || p.r - q.r);   // sort는 순서를 지키므로 온라인에서도 결과가 같음
+    let R = 0.75 * H, i = 0;
+    for (let row = 0; i < list.length && row < 40; row++) {
+      R += list[i].r;
+      const half = Math.min(Math.PI * 0.95, 1.15 + row * 0.12); let depth = 0;
+      for (let a = 0, k = 0; i < list.length;) {   // 가운데에서 양옆으로 번갈아
+        const o = list[i], step = 2 * o.r / R;
+        const at = k === 0 ? 0 : (k % 2 ? 1 : -1) * (a + step / 2);
+        if (Math.abs(at) + step / 2 > half && k > 0) break;
+        if (k === 0) a = step / 2; else if (k % 2 === 0) a += step;
+        k++;
+        const x = this.x + Math.cos(dir + at) * R, y = this.y + Math.sin(dir + at) * R * 0.8;
+        if (x < b.x0 || x > b.x1 || y < b.y0 || y > b.y1) continue;   // 화면 밖 자리는 건너뜀
+        o.x = x; o.y = y; depth = Math.max(depth, o.r); i++;
+      }
+      R += depth || 10;
     }
-    this.raiseN++;
+    for (; i < list.length; i++) { list[i].x = this.x; list[i].y = this.y; }
+    return list;
+  }
+  // 의식의 끝: 지팡이가 땅을 찍는 순간 모은 영혼을 모두 한꺼번에 악령으로. (내리꽂히는 사이 새로 온 영혼은 다음 의식에)
+  raise() {
+    const w = this.world, H = this.H, s = this.spots || this.layout();
+    this.bank.splice(0, s.length); this.spots = null; this.bankT = 0;
+    for (const o of s) w.souls.raise(this, o.type, o.x, o.y, s.length);
     this.glowK = 1.3; this.sKick.impulse(3);
-    FX.slamRing(w.particles, this.x, this.y, 0.7 * H);
+    soulWave(w.particles, this.x, this.y, (1.6 + Math.min(2, s.length * 0.12)) * H);
+    SFX.soulSlam(this.x);
   }
 
   // 혼불: 약하지만 끝까지 따라감
@@ -177,7 +201,7 @@ export class Soulmage extends Unit {
   onDie(dx, k) {
     scareAllies(this);
     const H = this.H, P = this.world.particles, z = -this.P.head.y, v = this.view;
-    this.flash = 3; this.target = null; this.bank.length = 0;
+    this.flash = 3; this.target = null; this.bank.length = 0; this.spots = null;
     spiritBurst(P, this.x, this.y, H, 10, 1.6);
     // 머리뼈와 지팡이는 떨어져 바닥에 남음
     P.spawn({ kind: 'custom', drawFn: drawSkullProp, x: this.x + this.P.head.x, y: this.y + 1, z, vx: Math.sign(dx) * (40 + Math.min(500, k) * 0.25), vy: rnd(-10, 10), vz: 150, gravity: 900, bounce: 0.3, rot: 0, rotVel: Math.sign(dx) * 5, maxLife: 1e9, size: H, dir: v.f, colors: this.def.colors, layer: 'ground' });
@@ -199,15 +223,18 @@ export class Soulmage extends Unit {
     const sp = Math.hypot(this.vx, this.vy), mk = clamp(sp / maxS, 0, 1), stun = st === 'hit' && this.stunDur > 0;
     let name = sp > maxS * 1.15 ? 'flee' : sp > 12 ? 'move' : 'idle';
     if (stun) name = 'stun'; else if (st === 'hit') name = 'hit';
-    else if (this.attacking) name = this.act === 'raise' ? (st === 'windup' ? 'gather' : 'raise') : st === 'windup' ? 'draw' : 'cast';
+    else if (this.attacking) name = this.act === 'raise' ? this.riteStep : st === 'windup' ? 'draw' : 'cast';
     else if (this.absorbT > 0) name = 'absorb';
-    const q = this.pose.to(dt, POSE[name], st === 'strike' ? 24 : 10);
+    const q = this.pose.to(dt, POSE[name], st === 'strike' || name === 'slam' ? 24 : 10);
+    const rite = this.attacking && this.act === 'raise';
+    this.riteZ += ((name === 'lift' ? this.def.raise.float : 0) - this.riteZ) * Math.min(1, dt * (name === 'slam' ? 30 : 5));
+    this.orbA += dt * (rite && st === 'windup' ? 3 + 11 * clamp(this.stateTime / this.def.raise.windup, 0, 1) : 2.2);
     this.glowK += ((this.attacking && st === 'windup' ? 1.1 : Math.min(1, 0.25 + this.bank.length * 0.15)) - this.glowK) * Math.min(1, dt * 4);
     const kick = this.sKick.update(dt, 0), lean = this.sLean.update(dt, q.lean + (stun ? Math.sin(this.time * 4.5) * 0.08 : 0)) - kick * 0.03;
     const head = this.sHead.update(dt, lean + q.head);
     const hem = Math.min(1, maxS / 60);
     P.hemX = this.sHemX.update(dt, -this.vx / maxS * 0.15 * hem); P.hemY = this.sHemY.update(dt, -this.vy / maxS * 0.035 * hem);
-    const fl = this.def.hover * H * (1 + 0.25 * Math.sin(this.time * 2.6)) * (1 - this.deathK);   // 살짝 떠 있음
+    const fl = this.def.hover * H * (1 + 0.25 * Math.sin(this.time * 2.6)) * (1 - this.deathK) + this.riteZ * H;   // 살짝 떠 있음 + 의식 때 떠오름
     P.lift = fl; P.lean = lean; P.headA = head; P.mk = mk;
     P.base = v.p((lean * 0.62 + 0.05) * H, -0.79 * H - fl);
     P.head = v.p((lean * 0.62 + 0.05) * H, -0.85 * H - fl);
@@ -244,6 +271,7 @@ export class Soulmage extends Unit {
     glow(ctx, P.top.x, P.top.y - 0.06 * H, (0.2 + 0.17 * g) * H, 0.75 + 0.2 * Math.sin(this.time * 5));
     glow(ctx, 0, -0.01 * H, 0.3 * H, 0.5, undefined, 0.07 * H);
     if (this.attacking && this.act === 'raise') glow(ctx, 0, 0, 0.75 * H, this.state === 'windup' ? clamp(this.stateTime / this.def.raise.windup, 0, 1) * 0.8 : 0.8 * (1 - (this.state === 'recover' ? this.stateTime / this.def.raise.recover : 0)), undefined, 0.24 * H);
+    this.drawBank(ctx, ox, oy, -1);
     const back = v.n < -0.35, front = v.n > 0.5, even2 = Math.abs(v.c) < 0.45, rNear = v.c >= 0;
     const staff = () => drawStaff(ctx, H, P.bot, P.top, col, W);
     const right = (far) => { staff(); drawSleeve(ctx, H, P.shR, P.R, col(far ? 'robeFar' : 'sleeve'), col(far ? 'handFar' : 'hand')); };
@@ -256,7 +284,26 @@ export class Soulmage extends Unit {
     if (front) { left(false); right(false); }
     else if (!back) { if (rNear) right(false); else left(false); }
     else if (!even2) { if (rNear) drawSleeve(ctx, H, P.shR, P.R, col('sleeve'), col('hand')); else left(false); }
+    this.drawBank(ctx, ox, oy, 1);
     ctx.restore();
+  }
+  // 모은 영혼: 몸 둘레를 돌다가 의식 때 빨라지며 지팡이 위로 모이고, 마지막에 악령이 솟을 자리로 내리꽂힘. half -1 = 몸 뒤, 1 = 몸 앞
+  drawBank(ctx, ox, oy, half) {
+    const n = Math.min(SHOWN, this.bank.length);
+    if (!n) return;
+    const H = this.H, T = this.def.raise.windup, rite = this.attacking && this.act === 'raise' && this.state === 'windup', ts = this.stateTime;
+    const up = rite ? clamp((ts - CROUCH) / 0.5, 0, 1) : 0, k = up * up * (3 - 2 * up), dive = rite && this.spots ? clamp((ts - T + DIVE) / DIVE, 0, 1) : 0;
+    const sz = 0.075 * H * (n > 10 ? 0.8 : 1), spots = rite ? this.spots : null, total = spots ? spots.length : 0;
+    for (let i = 0; i < Math.max(n, total); i++) {
+      const ring = i % 2, a = this.orbA * (ring ? 0.85 : 1) + (i % n) / n * TAU, s = Math.sin(a), c = Math.cos(a);
+      if ((s < 0 ? -1 : 1) !== half) continue;
+      const rx = lerp(0.46 + 0.12 * ring, 0.3 + 0.14 * ring, k) * H, h = lerp(0.42 + 0.16 * ring, 1.42 + 0.14 * ring, k) * H + this.riteZ * H * 0.6;
+      let x = c * rx, y = s * rx * 0.34 - h, dx = -s * 160, dy = c * 50;
+      const o = spots && spots[i];
+      if (o) { const e = dive * dive, X = o.x - this.x - ox, Y = o.y - this.y - oy; dx = (X - x) * 6; dy = (Y - y) * 6; x += (X - x) * dive; y += (Y - y) * e - Math.sin(dive * Math.PI) * 0.25 * H; }
+      else if (i >= n) continue;
+      drawSoul(ctx, x, y, sz * (1 + 0.25 * k), dx, dy, this.time * 9 + i * 1.7, 1);
+    }
   }
   drawDebug(ctx) { ctx.fillStyle = '#333'; ctx.font = '10px system-ui'; ctx.fillText(`${Math.ceil(this.hp)} ${this.state} 영혼${this.bank.length}+${this.incoming}`, this.x - 16, this.y + 14); }
 }
@@ -329,7 +376,7 @@ function drawSkull(ctx, H, v, bx, by, pitch, col, mode, time) {
   if (n > -0.45) antlers();
   const pts = [];
   for (const [x, y, w, h] of SNOUT) for (let i = 0; i < RINGS; i++) { const a = i / RINGS * TAU; pts.push(at(x + (1 - lat) * Math.cos(a) * h * 0.8, y + Math.sin(a) * h, Math.cos(a) * w * lat)); }
-  const sn = even(hull(pts), 14), cr = at(-0.02, -0.035, 0), r = 0.108 * H;
+  const sn = hullEven(pts, 14), cr = at(-0.02, -0.035, 0), r = 0.108 * H;
   const snout = () => { ctx.beginPath(); const m = sn.length; ctx.moveTo((sn[m - 1][0] + sn[0][0]) / 2, (sn[m - 1][1] + sn[0][1]) / 2); for (let i = 0; i < m; i++) { const p = sn[i], q = sn[(i + 1) % m]; ctx.quadraticCurveTo(p[0], p[1], (p[0] + q[0]) / 2, (p[1] + q[1]) / 2); } ctx.closePath(); };
   const cran = () => { ctx.beginPath(); ctx.arc(cr[0], cr[1], r, 0, TAU); };
   ctx.lineWidth = OW; ctx.strokeStyle = OUT; snout(); ctx.stroke(); cran(); ctx.stroke();

@@ -35,7 +35,7 @@ export function fireHit(o, f, src) {
   // 불줄기에 0.7초 이상 이어서 닿아야 불이 붙음 (끊기면 0.3초 뒤 처음부터)
   const now = o.world.clock;
   o.fireExp = now - (o.fireLast ?? -9) > 0.3 ? 0.1 : o.fireExp + 0.1;
-  o.fireLast = now;
+  o.fireLast = now; o.fireSrc = src;
   if (o.fireExp >= IGNITE_TIME - 0.001) ignite(o);
 }
 
@@ -53,7 +53,7 @@ export function ignite(o) {
 }
 
 // 불에 타거나 불이 무서워 도망치는 유닛은 평소보다 빠르게 뜀 (World.update에서 유닛 update 직후 호출: 이번 프레임 이동량을 늘려 줌)
-const RUSH = 0.7;   // 이동량 +70%
+export const RUSH = 0.7;   // 이동량 +70%
 export function fireRush(u) {
   const w = u.world;
   if (!(u.burnT > 0 || (u.fleeing && u.fireScareT > w.clock)) || u.state === 'hit' || u.state === 'dying') return;

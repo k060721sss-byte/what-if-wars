@@ -4,7 +4,7 @@ import { tr } from '../lang.js';
 import * as SFX from '../audio/Sfx.js';
 
 export const TIME_LIMIT = 180;
-const KINDS = ['ape', 'rhino', 'viking', 'tanker', 'soldier', 'grenadier', 'ballista', 'dog', 'chicken', 'eagle', 'dragon', 'soulmage'];
+const KINDS = ['ape', 'rhino', 'viking', 'tanker', 'soldier', 'grenadier', 'ballista', 'dog', 'chicken', 'eagle', 'dragon', 'soulmage', 'icewitch', 'golem', 'golemkin', 'mammoth', 'trex', 'saber'];
 
 export function createResult(world, { el, teams, isOn, onReplay, onEdit, onNew, onShare, online = () => null, onNext, onLeave }) {
   const res = { frozen: false, snapshot: null };
@@ -148,6 +148,7 @@ export function createResult(world, { el, teams, isOn, onReplay, onEdit, onNew, 
   res.timeLeft = () => (isOn() ? Math.max(0, TIME_LIMIT - world.time) : null);
 
   // 셀 때 유닛 머리 위 번호 배지 (월드 좌표계에서 호출)
+  Object.defineProperty(res, 'drawing', { get: () => badge.size > 0 });   // 그릴 배지가 있는지
   res.draw = (ctx) => {
     if (!badge.size) return;
     ctx.save();

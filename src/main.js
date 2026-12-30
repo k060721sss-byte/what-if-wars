@@ -6,6 +6,8 @@ import { createHud } from './ui/Counter.js';
 import { tr, applyStaticLang } from './lang.js';
 applyStaticLang();   // index.html의 고정 글자를 현재 언어로
 import * as SFX from './audio/Sfx.js';
+import { GL2D } from './gfx/GL2D.js';
+import { openTape } from './gfx/Tape.js';
 import { createCost } from './mode/cost.js';
 import { createResult } from './mode/result.js';
 import { linkFor, readHash, shareLink, toast } from './mode/share.js';
@@ -14,6 +16,17 @@ import { simRun } from './core/rng.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
+// 전투 그림은 그래픽카드로 한꺼번에 그리는 캔버스(glCanvas, gfx/GL2D.js)에. #game은 그 위에 투명하게 겹쳐 입력과 글자(온라인 가림막·점수 배지)만 맡음
+//  WebGL을 못 쓰는 기기이거나 도중에 끊기면 예전처럼 #game에 전부 그림 (주소에 ?2d를 붙이면 일부러 예전 방식)
+const glCanvas = document.createElement('canvas'); glCanvas.id = 'gl'; canvas.before(glCanvas);
+//  되도록 그리기는 일꾼(gfx/Tape.js)에게 맡기고, 일꾼이 WebGL을 못 쓰거나 코어가 적으면 여기서 바로 그림 (?1t면 일부러 여기서)
+let gfx = null, tape = false;
+const query = new URLSearchParams(location.search);
+if (!query.has('2d')) (query.has('1t') || (navigator.hardwareConcurrency || 4) < 4 ? Promise.resolve(null) : openTape(glCanvas, { js: query.has('js') })).then((t) => {
+  if (t) { gfx = t; tape = true; } else try { gfx = new GL2D(glCanvas); if (!query.has('js')) gfx.boost(); } catch (e) { console.warn('캔버스 2D로 그림:', e.message); }
+  window.__gfx = gfx;
+});
+let glOn = null, overDirty = false;
 const world = new World();
 let W = 0, H = 0, dpr = 1;
 // 그림 해상도: 기기 배율 그대로(최대 3). 렉이 생길 때만 자동으로 낮추고 여유 생기면 되돌림
@@ -31,6 +44,7 @@ function resize() {
   // 캔버스가 실제로 보이는 크기 기준. (폰에선 100vh가 주소창 높이만큼 innerHeight보다 커서, 섞어 쓰면 그림이 늘어나 터치 위치와 어긋남)
   SW = canvas.clientWidth || window.innerWidth; SH = canvas.clientHeight || window.innerHeight;
   canvas.width = SW * dpr; canvas.height = SH * dpr;
+  if (tape) gfx.size(canvas.width, canvas.height); else { glCanvas.width = canvas.width; glCanvas.height = canvas.height; }
   W = SW / ZOOM; H = SH / ZOOM;
   // 노치/다이내믹 아일랜드/홈바 안전영역만큼 전투 영역을 안쪽으로 (모바일은 카운터 줄도 상단에 있음)
   const si = safeInsets();
@@ -70,6 +84,7 @@ function buildPaper() {
   const v = g.createRadialGradient(SW / 2, SH / 2, Math.min(SW, SH) * .35, SW / 2, SH / 2, Math.max(SW, SH) * .75);
   v.addColorStop(0, 'rgba(120,100,60,0)'); v.addColorStop(1, 'rgba(120,100,60,.2)');
   g.fillStyle = v; g.fillRect(0, 0, SW, SH);
+  paper.crisp = true; paper.ver = (paper.ver || 0) + 1;   // GL2D에 다시 올리라고 알림
 }
 window.addEventListener('resize', () => { resize(); buildPaper(); });
 // 주소창이 접히거나 펴질 때 resize 이벤트 없이 캔버스 크기만 바뀌는 경우도 따라감
@@ -89,7 +104,8 @@ let tool = 'soldier', prevTool = 'soldier', eraseBtn = null, palEl = null;
 createPalette(document.getElementById('palette'), [
   { label: tr('사람'), items: [{ id: 'soldier', label: tr('솔져'), icon: unitIcon('soldier', 40) }, { id: 'tanker', label: tr('방패병'), icon: unitIcon('tanker', 40) }, { id: 'grenadier', label: tr('수류탄병'), icon: unitIcon('grenadier', 40) }, { id: 'viking', label: tr('바이킹'), icon: unitIcon('viking', 40) }, { id: 'ballista', label: tr('대형 석궁병'), icon: unitIcon('ballista', 40) }] },
   { label: tr('동물'), items: [{ id: 'ape', label: tr('고릴라'), icon: unitIcon('ape', 40) }, { id: 'rhino', label: tr('코뿔소'), icon: unitIcon('rhino', 40) }, { id: 'dog', label: tr('들개'), icon: unitIcon('dog', 40) }, { id: 'chicken', label: tr('닭'), icon: unitIcon('chicken', 40) }, { id: 'eagle', label: tr('독수리'), icon: unitIcon('eagle', 40) }] },
-  { label: tr('신화'), items: [{ id: 'dragon', label: tr('드래곤'), icon: unitIcon('dragon', 40) }, { id: 'soulmage', label: tr('영혼 주술사'), icon: unitIcon('soulmage', 40) }] },
+  { label: tr('신화'), items: [{ id: 'dragon', label: tr('드래곤'), icon: unitIcon('dragon', 40) }, { id: 'soulmage', label: tr('영혼 주술사'), icon: unitIcon('soulmage', 40) }, { id: 'icewitch', label: tr('얼음마녀'), icon: unitIcon('icewitch', 40) }, { id: 'golem', label: tr('골렘'), icon: unitIcon('golem', 40) }] },
+  { label: tr('고대'), items: [{ id: 'trex', label: tr('티라노'), icon: unitIcon('trex', 40) }, { id: 'saber', label: tr('검치호'), icon: unitIcon('saber', 40) }, { id: 'mammoth', label: tr('매머드'), icon: unitIcon('mammoth', 40) }] },
   ...(DEV ? [{ label: tr('도구'), items: [{ id: 'dummy', label: tr('허수아비') }, { id: 'hit', label: tr('때리기') }] }] : []),
 ], (id) => { tool = id; prevTool = id; setErase(false); });
 
@@ -134,7 +150,7 @@ dbg.innerHTML = `
   <label>스프링 f <span id="v-f"></span><input type="range" id="o-f" min="0.5" max="6" step="0.1"></label>
   <label>스프링 z <span id="v-z"></span><input type="range" id="o-z" min="0.1" max="1.5" step="0.05"></label>
   <label>팔꿈치 한계 <span id="v-e"></span><input type="range" id="o-e" min="5" max="120" step="5"></label>
-  <div class="row"><button id="b-1">1:3 테스트</button><button id="b-s">고릴라 vs 솔져</button><button id="b-20">20 vs 20</button><button id="b-100">100마리</button><button id="b-t">탱커 vs 솔져</button><button id="b-ta">탱커 vs 고릴라</button><button id="b-v">바이킹 vs 솔져</button><button id="b-vt">바이킹 vs 탱커</button><button id="b-va">바이킹 vs 고릴라</button><button id="b-r">코뿔소 vs 솔져</button><button id="b-rt">코뿔소 vs 탱커</button><button id="b-ra">코뿔소 vs 고릴라</button><button id="b-d">드래곤 vs 솔져</button><button id="b-da">드래곤 vs 고릴라</button><button id="b-clr">지우기</button></div>`;
+  <div class="row"><button id="b-1">1:3 테스트</button><button id="b-s">고릴라 vs 솔져</button><button id="b-20">20 vs 20</button><button id="b-100">100마리</button><button id="b-t">탱커 vs 솔져</button><button id="b-ta">탱커 vs 고릴라</button><button id="b-v">바이킹 vs 솔져</button><button id="b-vt">바이킹 vs 탱커</button><button id="b-va">바이킹 vs 고릴라</button><button id="b-r">코뿔소 vs 솔져</button><button id="b-rt">코뿔소 vs 탱커</button><button id="b-ra">코뿔소 vs 고릴라</button><button id="b-d">드래곤 vs 솔져</button><button id="b-da">드래곤 vs 고릴라</button><button id="b-m">매머드 vs 솔져</button><button id="b-ma">매머드 vs 고릴라</button><button id="b-x">티라노 vs 솔져</button><button id="b-xa">티라노 vs 고릴라</button><button id="b-sx">검치호 vs 티라노</button><button id="b-sr">검치호 vs 코뿔소</button><button id="b-clr">지우기</button></div>`;
 const $ = (id) => document.getElementById(id);
 const sp = DEFS.ape.spring;
 $('o-f').value = sp.f; $('o-z').value = sp.z;
@@ -160,6 +176,12 @@ $('b-rt').onclick = () => sceneVs('rhino', 2, 'tanker', 4);
 $('b-ra').onclick = () => sceneVs('rhino', 1, 'ape', 2);
 $('b-d').onclick = () => sceneVs('dragon', 1, 'soldier', 14);
 $('b-da').onclick = () => sceneVs('dragon', 1, 'ape', 2);
+$('b-m').onclick = () => sceneVs('mammoth', 1, 'soldier', 16);
+$('b-ma').onclick = () => sceneVs('mammoth', 1, 'ape', 3);
+$('b-x').onclick = () => sceneVs('trex', 1, 'soldier', 14);
+$('b-xa').onclick = () => sceneVs('trex', 1, 'ape', 3);
+$('b-sx').onclick = () => sceneVs('saber', 4, 'trex', 1);
+$('b-sr').onclick = () => sceneVs('saber', 3, 'rhino', 3);
 $('b-clr').onclick = () => world.clear();
 
 // 일시정지 / 속도 (스페이스바 = 일시정지 토글)
@@ -391,7 +413,7 @@ let hudT = 0;
 const STEP = 1 / 60;
 let acc = 0, last = performance.now(), fps = 60, fpsAcc = 0, fpsN = 0;
 // 프레임 간격 평균을 보고 해상도 조절 (그리기 비용은 픽셀 수에 비례하는 부분이 커서)
-let ftAvg = 1 / 60, slowT = 0, fastT = 0, upWait = 4, sinceUp = 99;
+let drawT = 0, ftAvg = 1 / 60, slowT = 0, fastT = 0, upWait = 4, sinceUp = 99;
 function adaptQuality(real) {
   if (real > 0.24 || document.hidden) return;   // 탭 전환 등 튀는 값 무시
   if (quality >= 1 && (performance.now() < 3000 || world.units.length < 60)) { slowT = 0; return; }   // 시작 직후·유닛 적을 땐 화질 그대로
@@ -406,6 +428,33 @@ function adaptQuality(real) {
   quality = q;
   const nd = Math.max(1, DPR_MAX * q);
   if (Math.abs(nd - dpr) > 0.01) { resize(); buildPaper(); }
+}
+// 한 장면 그리기
+function draw(a) {
+  const on = !!gfx && !gfx.lost && !opts.debug, k = dpr * ZOOM, vx = view.x * ZOOM * dpr, vy = view.y * ZOOM * dpr;
+  const both = on && tape && !gfx.seen;   // 그림 일꾼의 첫 장면이 나올 때까지는 여기서도 그려 빈 화면이 안 보이게
+  if (on !== glOn) { glOn = on; glCanvas.style.display = on ? '' : 'none'; overDirty = true; }
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  if (on) {
+    gfx.begin();
+    try { gfx.drawImage(paper, 0, 0); gfx.setTransform(k, 0, 0, k, vx, vy); world.render(gfx, a, false); } finally { gfx.end(); }
+  }
+  if (on && !both) {
+    const over = online.active || result.drawing;
+    if (over || overDirty) { ctx.clearRect(0, 0, canvas.width, canvas.height); canvas.style.opacity = over ? '' : 0; }   // 빈 캔버스를 겹치는 일도 없앰 (클릭은 그대로 받음)
+    overDirty = over;
+    if (!over) return;
+  } else {
+    if (canvas.style.opacity) canvas.style.opacity = ''; overDirty = true;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = '#f4f0e6'; ctx.fillRect(0, 0, SW, SH);   // 바닥 이미지가 비어도 매 프레임 지워지게
+    ctx.drawImage(paper, 0, 0, SW, SH);
+  }
+  ctx.setTransform(k, 0, 0, k, vx, vy);
+  if (!on || both) world.render(ctx, a, opts.debug);
+  online.drawOverlay(ctx);
+  result.draw(ctx);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 let errN = 0;
 function frame(now) {
@@ -424,17 +473,9 @@ function step(now) {
     // 결과 판정(result.tick)도 스텝마다: 시간 종료 순간에 멈춰야 온라인 양쪽 결과가 같음
     while (acc >= STEP && !result.frozen) { simRun(() => world.update(STEP)); acc -= STEP; result.tick(); online.onStep(); }
   }
-  adaptQuality(real);
-
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
-  ctx.fillStyle = '#f4f0e6'; ctx.fillRect(0, 0, SW, SH);   // 바닥 이미지가 비어도 매 프레임 지워지게
-  ctx.drawImage(paper, 0, 0, SW, SH);
-  ctx.setTransform(dpr * ZOOM, 0, 0, dpr * ZOOM, view.x * ZOOM * dpr, view.y * ZOOM * dpr);
-  world.render(ctx, acc / STEP, opts.debug);
-  online.drawOverlay(ctx);
-  result.draw(ctx);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  // 그림 일꾼이 밀려 있으면 이번 장면은 건너뜀 (전투는 그대로 진행). 해상도 조절은 실제로 그린 간격으로 봄
+  drawT += real;
+  if (!tape || !gfx.busy) { adaptQuality(Math.min(0.25, drawT)); drawT = 0; draw(acc / STEP); }
   if (hudT++ % 10 === 0) hud(fps);
   updateTimer();
   cost.update();

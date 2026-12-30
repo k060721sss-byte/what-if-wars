@@ -1,15 +1,17 @@
 import { Unit } from './Unit.js';
+import { matchup } from '../core/Matchup.js';
 import { charColors } from '../ai/Burn.js';
 import { Spring } from '../anim/Spring.js';
 import { solve2 } from '../anim/IK.js';
 import { Gait } from '../anim/Gait.js';
 import { View, K } from '../anim/View.js';
-import { sample, bodyHull, hull, even } from '../anim/Hull.js';
+import { sample, bodyHull, hullEven } from '../anim/Hull.js';
 import { Ease, clamp, lerp } from '../anim/Ease.js';
 import { findTarget, separation, isFoe } from '../ai/Steering.js';
 import { skyWait, swat } from '../ai/Sky.js';
 import * as FX from '../fx/effects.js';
 import * as SFX from '../audio/Sfx.js';
+import { smoothPath } from '../gfx/curve.js';
 const SW = { x: 0, y: 0, run: false };
 
 const OUT = '#1a1a1a';
@@ -385,9 +387,9 @@ export class Ape extends Unit {
       const dx = o.x - (ax < sx ? cx : s.x), dy = (o.y - s.y) * (o.def.stretchX > 1 ? 1.3 : 1.8);   // 몸이 두꺼운 드래곤은 옆구리 판정 넉넉히
       const main = o === this.target ? 1.25 : 1;   // 노린 상대는 판정을 조금 넉넉하게
       if (dx * dx + dy * dy < (R * main + o.radius) ** 2) {
-        let dmg = d.damage * (this.rageT > 0 ? d.rageMul : 1);
+        let dmg = d.damage * matchup('ape', o.type) * (this.rageT > 0 ? d.rageMul : 1);
         // 돌진 첫 타격: 솔져는 즉사 아니면 기절
-        const charge = this.chargeHit && (o.type === 'soldier' || o.type === 'ballista' || o.type === 'grenadier' || o.type === 'soulmage');
+        const charge = this.chargeHit && (o.type === 'soldier' || o.type === 'ballista' || o.type === 'grenadier' || o.type === 'soulmage' || o.type === 'icewitch');
         const kill = charge && Math.random() < d.chargeKill;
         if (kill) dmg = Math.max(dmg, o.hp);
         else if (o.def.apeSurvive && o.hp >= o.maxHp * 0.9) dmg = Math.min(dmg, o.hp - o.maxHp * o.def.apeSurvive);   // 멀쩡한 들개는 한 방엔 안 죽고 피가 조금 남음
@@ -786,7 +788,7 @@ export class Ape extends Unit {
     } else {
       const pts = [];
       for (const [x, y, w] of FACE) for (const sd of [-1, 1]) { const o = at(x, y, w * sd); pts.push([o.x, o.y]); }
-      smoothPath(ctx, even(hull(pts), 14));
+      smoothPath(ctx, hullEven(pts, 14));
     }
     ctx.fill(); ctx.stroke();
     if (n < -0.55) return;
@@ -857,15 +859,7 @@ function drawMerged(ctx, parts) {
         smoothPath(ctx, p.t);
         if (pass) ctx.fill(); else { ctx.lineWidth = 3.6; ctx.stroke(); }
       } else if (p.p) {
-        // 닫힌 곡선: 각 변의 중점을 지나는 2차 곡선 (꼭짓점은 조절점)
-        const q = p.p, n = q.length;
-        ctx.beginPath();
-        ctx.moveTo((q[n - 1][0] + q[0][0]) / 2, (q[n - 1][1] + q[0][1]) / 2);
-        for (let i = 0; i < n; i++) {
-          const a = q[i], b = q[(i + 1) % n];
-          ctx.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
-        }
-        ctx.closePath();
+        smoothPath(ctx, p.p);
         if (pass) ctx.fill(); else { ctx.lineWidth = 3.6; ctx.stroke(); ctx.fill(); }
       } else {
         const [x, y, rx, ry, rot] = p.e;
@@ -916,12 +910,4 @@ function taper(l, w, end, f, H, cs = 1) {
     cap.push([ax + (-fs * n1[0] * cx + ux * sx) * r0, ay + (-fs * n1[1] * cx + uy * sx) * r0]);
   }
   return [...front, ...tip, ...back.reverse(), ...cap];
-}
-
-function smoothPath(ctx, q) {
-  const n = q.length;
-  ctx.beginPath();
-  ctx.moveTo((q[n - 1][0] + q[0][0]) / 2, (q[n - 1][1] + q[0][1]) / 2);
-  for (let i = 0; i < n; i++) { const a = q[i], b = q[(i + 1) % n]; ctx.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); }
-  ctx.closePath();
 }

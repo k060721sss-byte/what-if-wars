@@ -11,6 +11,7 @@ import { drawShield } from './Tanker.js';
 import { View, K } from '../anim/View.js';
 import { hull } from '../anim/Hull.js';
 import { quadProj } from '../anim/Quad.js';
+import { smoothPath } from '../gfx/curve.js';
 const SW = { x: 0, y: 0, run: false };
 const NEAR = [];   // chargeHits 후보 목록 재사용
 
@@ -254,7 +255,7 @@ export class Rhino extends Unit {
       // 날렵한 유닛(들개)은 마지막 순간 펄쩍 뛰어 비킬 때가 있음
       const ev = o.def.rhinoEvade;
       if (ev && o.state !== 'hit' && o.evadeRhino && Math.random() < (inHorn ? ev[0] : ev[1])) { o.evadeRhino(sd, c, s); continue; }
-      const human = o.type === 'soldier' || o.type === 'viking' || o.type === 'tanker' || o.type === 'ballista' || o.type === 'grenadier' || o.type === 'soulmage';
+      const human = o.type === 'soldier' || o.type === 'viking' || o.type === 'tanker' || o.type === 'ballista' || o.type === 'grenadier' || o.type === 'soulmage' || o.type === 'icewitch';
       o.freeze = 3;
       if (inHorn) {
         // 뿔 정면
@@ -346,7 +347,7 @@ export class Rhino extends Unit {
       const ax = (o.x - this.x) * f, ay = Math.abs(o.y - this.y) * 1.6;
       if (ax > -0.1 * H - o.radius && ax < (d.range + 1.1) * H + touchR(this, o) - this.radius && ay < 0.7 * H + o.radius) {
         const zone = ax < 0 ? d.goreBack : ay > 0.35 * H ? d.goreSide : d.damage;   // 뒤 25 / 옆 30 / 정면 40
-        o.takeHit(zone * matchup('rhino', o.type) * rnd(0.9, 1.0), f, (o.y - this.y) * 0.02, d.knock, false, o.x - this.x, o.y - this.y);
+        o.takeHit(zone * matchup('rhinoGore', o.type) * rnd(0.9, 1.0), f, (o.y - this.y) * 0.02, d.knock, false, o.x - this.x, o.y - this.y);
         if (o.alive && !o.blocked && o.type !== 'ape') o.stun?.(0.4);
         o.freeze = 3; hit++;
       }
@@ -600,13 +601,6 @@ export function drawFlyingShield(ctx, p, x, y) {
 }
 
 // --- 도형 조합 (고릴라와 같은 방식) ---
-function smoothPath(ctx, q) {
-  const n = q.length;
-  ctx.beginPath();
-  ctx.moveTo((q[n - 1][0] + q[0][0]) / 2, (q[n - 1][1] + q[0][1]) / 2);
-  for (let i = 0; i < n; i++) { const a = q[i], b = q[(i + 1) % n]; ctx.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); }
-  ctx.closePath();
-}
 // 외곽선을 전부 먼저, 채우기를 나중에 → 겹친 부위 사이 선이 사라져 한 덩어리
 function drawMerged(ctx, parts) {
   for (let pass = 0; pass < 2; pass++) for (const p of parts) {

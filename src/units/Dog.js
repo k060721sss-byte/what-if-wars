@@ -1,4 +1,5 @@
 import { Unit } from './Unit.js';
+import { matchup } from '../core/Matchup.js';
 import { charColors } from '../ai/Burn.js';
 import { Spring } from '../anim/Spring.js';
 import { solve2 } from '../anim/IK.js';
@@ -9,8 +10,10 @@ import { initMorale } from '../ai/Morale.js';
 import * as FX from '../fx/effects.js';
 import * as SFX from '../audio/Sfx.js';
 import { RANGED } from '../ai/Guard.js';
+import { bleed } from '../core/Bleed.js';
 import { View } from '../anim/View.js';
 import { quadProj } from '../anim/Quad.js';
+import { smoothPath } from '../gfx/curve.js';
 const SW = { x: 0, y: 0, run: false };
 
 const OUT = '#1a1a1a';
@@ -535,7 +538,8 @@ export class Dog extends Unit {
     const d = this.def, H = this.H;
     this.bit = true;
     const dx = t.x - this.x, dy = t.y - this.y, l = Math.hypot(dx, dy) || 1;
-    t.takeHit(d.damage * (t.type === 'rhino' ? d.vsRhino : 1) * rnd(0.85, 1.1), dx / l, dy / l, d.knock);
+    t.takeHit(d.damage * (t.type === 'rhino' ? d.vsRhino : 1) * matchup('dog', t.type) * rnd(0.85, 1.1), dx / l, dy / l, d.knock);
+    if (t.def.bigUnit && !t.blocked) bleed(t, d.bigBleed);   // 떼로 물어 큰 적을 지치게 함
     if (t.alive && !t.blocked && t.type !== 'ape' && t.type !== 'rhino') t.stun?.(d.biteStun);
     t.freeze = Math.max(t.freeze, 2); this.freeze = 2;
     if (t.blocked) { this.vx = -this.vx * 0.5; this.vy = -this.vy * 0.5; this.setState('recover'); this.flankSide = -this.flankSide; }
@@ -800,13 +804,6 @@ const v = this.view, m = Math.abs(v.n);
 }
 
 // --- 도형 조합 (고릴라·코뿔소와 같은 방식) ---
-function smoothPath(ctx, q) {
-  const n = q.length;
-  ctx.beginPath();
-  ctx.moveTo((q[n - 1][0] + q[0][0]) / 2, (q[n - 1][1] + q[0][1]) / 2);
-  for (let i = 0; i < n; i++) { const a = q[i], b = q[(i + 1) % n]; ctx.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); }
-  ctx.closePath();
-}
 function drawMerged(ctx, parts, lw) {
   for (let pass = 0; pass < 2; pass++) for (const p of parts) {
     smoothPath(ctx, p.t);

@@ -126,7 +126,9 @@ export const DEFS = {
     decel: 380,
     radius: 0.3,         // ×H
     range: 9,            // ×H, 던지는 거리 (솔져 12.3의 약 3/4)
-    damage: 34,          // 폭발 한가운데 피해
+    damage: 40,          // 폭발 한가운데 피해
+    leadMax: 70,         // px/s, 이 속도까지만 앞질러 던짐 (더 빠른 적은 놓침: 고릴라 질주 160, 코뿔소 돌진 240)
+    missK: 0.6,          // 초, leadMax를 넘는 속도 1px/s당 최대 빗나감(px)
     edge: 0.45,          // 폭발 가장자리 피해 배수
     blast: 1.5,          // ×H, 폭발 반경
     knock: 210,          // 폭발 한가운데 밀치기
@@ -134,7 +136,7 @@ export const DEFS = {
     windup: 0.5,         // 뒤로 젖혔다가 놓기까지
     strike: 0.1,
     recover: 0.35,
-    cooldown: 2.2,       // 다음 수류탄 꺼내기까지
+    cooldown: 1.6,       // 다음 수류탄 꺼내기까지
     nearR: 4,            // ×H, 적이 이 안이면 물러남
     nearFar: 5.5,        // ×H, 물러나기 시작하면 이만큼 벌어질 때까지
     nearSpeed: 1.35,     // 물러날 때 걷기 속도 배수
@@ -337,6 +339,7 @@ export const DEFS = {
     rhinoDodgeK: 0.85,   // 회피 속도 (달리기 배수)
     rhinoEvade: [0.3, 0.6], // 코뿔소 뿔 정면/몸통 옆에 닿는 순간 펄쩍 피할 확률
     rhinoMiss: 0.08,
+    bigBleed: 0.5,       // 큰 유닛을 물면 남는 상처 (core/Bleed.js)
     vsRhino: 0.8,        // 코뿔소 물 때 피해 배수 (회피가 좋아져 코뿔소가 너무 죽지 않게)    // 늦게 반응해서 받힐 확률
     spring: { f: 3.5, z: 0.45 },
     colors: [
@@ -346,7 +349,6 @@ export const DEFS = {
     ],
   },
   chicken: {
-    soul: 2,             // 악령 하나에 필요한 영혼 수 (사용자 지정: 닭 2마리당 악령 하나). 안 적으면 1, 0이면 영혼 없음
     fireResist: 0.03,     // 한 방에 죽지 않고 잠깐 타면서 깃털이 빠짐
     burn: { time: 4.5, pct: 0.12, charTime: 1.2, panic: 1, look: 'raw' },    // 깃털이 빠지며 생닭 모습
     name: '닭',
@@ -375,13 +377,76 @@ export const DEFS = {
       { body: '#5e554d', far: '#3f3832', wing: '#463f38', comb: '#d8433a', beak: '#eaa83a', leg: '#e0a030', legFar: '#b98424' },   // 검은 닭
     ],
   },
+  // 골렘: 느리고 단단한 바위 거인. 총알·불·물기엔 강하고, 폭발·무거운 타격엔 약함(core/Matchup.js). 부서지면 작은 골렘 셋으로 갈라짐
+  golem: {
+    stone: true,         // 돌: 피가 없음 (core/Bleed.js), 이빨이 안 박힘
+    soul: 0,             // 돌이라 영혼이 없음
+    fireMode: 'immune',
+    fireResist: 0.4,
+    fireKnock: 0,
+    name: '골렘',
+    bigUnit: { y: 1.12, w: 0.62 },
+    height: 118,         // 머리 꼭대기까지 약 0.95H
+    hp: 850,
+    mass: 20,            // 밀리지 않음
+    speed: 45,           // px/s 느릿느릿 (뒷걸음질하는 솔져보다는 조금 빠름)
+    accel: 150,
+    decel: 260,
+    turn: 3.6,           // rad/s 몸을 돌리는 빠르기
+    radius: 0.36,        // ×H
+    ring: 0.46,
+    lightArmor: 0.5,     // 총알·화살·불
+    armor: 0.85,
+    popTime: 1.0,        // 초, 돌이 모여 몸이 되는 시간
+    popArmor: 0.3,       // 그동안 받는 피해 배수
+    cooldown: 0.32,      // 공격 사이
+    knock: 420,          // 독수리를 쳐 낼 때 (ai/Sky.js)
+    stagger: 3,          // 초, 큰 충격에 휘청이는 간격 (연달아 묶이지 않게)
+    slam: { windup: 0.72, strike: 0.12, recover: 0.62, reach: 0.72, r: 0.46, damage: 31, knock: 420, stun: 0.5 },   // 두 주먹 내려찍기: reach·r ×H
+    spin: { windup: 0.42, strike: 0.5, recover: 0.5, r: 0.86, damage: 18, knock: 620, stun: 0.35, cooldown: 4.5, many: 4 },   // 둘러싸이면 한 바퀴 휩쓸기
+    throw: { windup: 1.05, strike: 0.16, recover: 0.5, min: 2.0, max: 8.0, damage: 42, r: 0.5, roll: 16, knock: 380, stun: 0.6, cooldown: 5.5, lead: 60, size: 0.42 },   // 바위 던지기 (core/Boulders.js)
+    taunt: { windup: 0.3, strike: 0.75, recover: 0.2, r: 6.5, time: 4, cooldown: 9, first: 0.1 },   // 가슴을 두드려 둘레의 적이 나를 노리게 함
+    pieces: 3,           // 부서지면 나오는 작은 골렘 수
+    iconScale: 0.72,
+    colors: { stone: ['#a9a59b', '#85817a', '#625f5b'], far: ['#7d7a73', '#67645f', '#4e4b49'], core: '#4a3f35', moss: '#7f9a45', eye: '#ffd45e', glow: 'rgba(255,196,60,.35)', crack: '#3b3733' },
+  },
+  golemkin: {
+    stone: true,
+    soul: 0,
+    side: 'golem',       // 개인전에서도 골렘과 한편
+    fireMode: 'immune',
+    fireResist: 0.5,
+    fireKnock: 0.2,
+    name: '작은 골렘',
+    height: 54,
+    hp: 95,
+    mass: 3,
+    speed: 64,
+    accel: 260,
+    decel: 320,
+    turn: 7,
+    radius: 0.36,
+    ring: 0.46,
+    lightArmor: 0.6,
+    armor: 0.85,
+    popTime: 0.8,
+    popDelay: 0.45,      // 초, 큰 몸이 무너진 뒤 일어서기 시작할 때까지
+    popArmor: 0.3,
+    cooldown: 0.35,
+    stagger: 1.2,
+    punch: { windup: 0.34, strike: 0.1, recover: 0.32, reach: 0.72, r: 0.42, damage: 14, knock: 190, stun: 0 },
+    big: { head: 1.35, fist: 1.05, low: true },
+    iconScale: 1.4,
+    colors: { stone: ['#a9a59b', '#85817a', '#625f5b'], far: ['#7d7a73', '#67645f', '#4e4b49'], core: '#4a3f35', moss: '#7f9a45', eye: '#ffd45e', glow: 'rgba(255,196,60,.35)', crack: '#3b3733' },
+  },
   dragon: {
+    bleedK: 0.25,         // 비늘: 피를 덜 흘림
     soul: 0,             // 악령이 되면 너무 강해서 되살릴 수 없음
     fireMode: 'immune',
     name: '드래곤',
     bigUnit: { y: 2.35, w: 1.2 },   // 빅유닛: 피격 시 머리 위 체력바 (뿔·접은 날개와 안 겹치게)
     height: 62,          // 기준 길이 R (사용자: 78에서 20% 축소). 등 높이 약 0.9R, 몸길이(꼬리 끝~머리) 약 4.5R
-    hp: 700,
+    hp: 620,
     stretchX: 2.2,       // 충돌 타원의 가로 배율 (몸이 길어서 다른 유닛이 몸 밑에 겹치지 않게)
     mass: 25,            // 아주 무거움: 다른 유닛에 밀리지 않고, 맞아도 거의 안 밀림
     speed: 66,           // px/s 걷기 (날지 않음)
@@ -450,6 +515,119 @@ export const DEFS = {
       beak: '#f2b233', beakD: '#d9962a', cere: '#ffd05c', leg: '#eab02e', iris: '#ffd84a',
     },
   },
+  mammoth: {
+    soul: 0,             // 악령이 되면 너무 강해서 되살릴 수 없음
+    fireResist: 1.1,     // 털이 많아 불에 약함
+    burn: { time: 4.5, pct: 0.055, charTime: 5, panic: 0, look: 'soot' },   // 불붙으면 날뜀 (Mammoth.js raging)
+    chillK: 0.7, slowMul: 0.5,   // 추운 곳에 살아 냉기가 천천히 쌓이고, 다 얼어도 절반(30%)만 느려짐 (core/Frost.js)
+    name: '매머드',
+    jaws: true, gripAt: 0.52,   // 코로 감은 유닛을 직접 그림, 감는 높이 (core/Lift.js, core/World.js)
+    bigUnit: { y: 1.52, w: 0.85 },
+    height: 108,         // 어깨 혹까지의 높이 H. 정수리는 1.25H (솔져의 약 2.2배), 꼬리~상아 끝 약 2.7H
+    hp: 760,
+    stretchX: 1.75,      // 충돌 타원의 가로 배율
+    selfStretch: 4.05,   // 매머드끼리는 상아를 맞댄 거리에서 멈춤
+    bigStretch: 2.6,     // 코뿔소·드래곤과는 머리를 맞댄 거리에서 멈춤
+    ring: 0.72,
+    mass: 18,
+    radius: 0.4,         // ×H
+    speed: 46,           // px/s 걷기
+    runSpeed: 150,       // px/s 기세가 다 붙었을 때
+    chase: 1.6,          // 흩어진 적이 멀리 있을 때 runSpeed에 곱함
+    moTime: 0.8,         // 초, 기세가 다 붙는 데 걸리는 시간
+    rage: { time: 2.2, calm: 3.5 },   // 초, 불붙어 날뛰는 시간 / 그 뒤 다시 날뛰지 않는 시간
+    rageSpeed: 88,       // px/s 불붙어 날뛸 때 (ai/Burn.js fireRush가 +70%)
+    accel: 180,
+    decel: 170,
+    brake: 560,          // 돌파 뒤 멈추거나 돌아설 때
+    knock: 500,          // 독수리를 쳐 냈을 때
+    armor: 0.75,         // 휘두르는 공격 피해 배수
+    flank: 2.2,          // 옆구리·뒤쪽으로 파고든 공격은 이만큼 더 아픔
+    lightArmor: 0.17,    // 총알·화살 피해 배수 (두꺼운 털)
+    thickFur: { from: 3.5, to: 7, min: 0.1 },   // 석궁 화살은 멀리서(석궁 키의 from~to배) 맞을수록 min배까지 약해짐 (core/Bolts.js)
+    stunMax: 0.4,        // 초, 아무리 세게 맞아도 이만큼만 비틀거림
+    steady: 2,           // 초, 비틀거린 뒤 이 시간 동안은 다시 안 비틀거림
+    cooldown: 0.22,      // 초, 앞에 적이 없을 때
+    again: 0.4,          // 초, 적이 아직 앞에 있을 때 다음 공격까지 (이 틈에 옆·뒤로 파고들 수 있음)
+    sweep: { windup: 0.4, strike: 0.14, hitAt: 0.03, recover: 0.3, damage: 42, knock: 620, bigKnock: 1.5, stun: 0.5, up: 330, lifts: 3, lunge: 95, shieldTear: 1 },   // up: 퍼 올리는 속도 (떨어질 때 피해는 core/Lift.js)
+    charge: { from: 0.45, first: 0.12, windup: 0.3, strike: 1.15, recover: 0.34, cooldown: 2.8, speed: 270, reach: 4, reach0: 5.6, damage: 26, big: 38, up: 300, lifts: 5, knock: 4200, stun: 0.6 },   // 돌파: 기세(from, 첫 번째는 first)가 붙어 있으면 reach(×H) 앞에서부터 무리를 뚫고 지나감. big: 덩치 큰 적을 들이받는 피해
+    swat: { strike: 0.1, recover: 0.3, damage: 40 },   // 덮치는 독수리를 코로 쳐 냄
+    grab: { near: 0.85, windup: 0.34, strike: 0.06, recover: 0.36, cooldown: 5, slams: 2, up: 0.3, down: 0.13, rest: 0.1, damage: 26, r: 0.75, splash: 18, knock: 260, stun: 0.4 },
+    stomp: { windup: 0.62, strike: 0.13, recover: 0.5, cooldown: 7, count: 4, r: 1.9, damage: 58, edge: 24, knock: 620, lunge: 130, stun: 1 },   // count: 이만큼 달라붙으면, r ×H
+    trample: { from: 0.25, damage: 26, knock: 420, stun: 0.55, mass: 2.6, again: 1.2, ram: 44, ramKnock: 2600 },   // from: 이 기세부터, ram: 불붙어 날뛰다 덩치 큰 적을 들이받을 때, mass: 이보다 무거우면 안 밀림
+    iconScale: 0.5,
+    colors: { fur: '#54392a', mane: '#634432', cap: '#75503a', under: '#38261c', leg: '#432e23', legFar: '#32221a', ear: '#46301f', line: '#33231a', tusk: '#f0e4c6', tuskD: '#cbb98f', mouth: '#7d2430' },
+  },
+  trex: {
+    soul: 0,             // 악령이 되면 너무 강해서 되살릴 수 없음
+    fireResist: 0.45,
+    burn: { time: 4, pct: 0.035, charTime: 5, panic: 0.12, look: 'soot' },
+    name: '티라노',
+    jaws: true,          // 문 유닛을 입에 그림 (core/Lift.js, core/World.js)
+    bigUnit: { y: 1.95, w: 1.0 },
+    height: 78,          // 기준 길이 H. 서 있는 키 약 1.6H (솔져의 약 2배), 꼬리 끝~주둥이 약 3.6H
+    hp: 710,
+    stretchX: 1.5,       // 충돌 타원의 가로 배율
+    ring: 0.62,
+    mass: 14,
+    radius: 0.42,        // ×H
+    speed: 70,           // px/s 걷기
+    runSpeed: 138,       // 빠른 걸음 (큰 몸이라 전력 질주는 안 함)
+    runFrom: 1.8,        // ×H, 이보다 멀면 빨리 걸음
+    accel: 190,
+    decel: 420,
+    lunge: 150,          // px/s, 물기 전에 다가서는 속도
+    armor: 0.7,          // 휘두르는 공격 피해 배수
+    lightArmor: 0.42,    // 총알·화살 피해 배수
+    stunMax: 0.45,       // 초, 아무리 세게 맞아도 이만큼만 비틀거림
+    steady: 1.4,         // 초, 비틀거린 뒤 이 시간 동안은 다시 안 비틀거림
+    loosen: 50,          // 한 번에 이만큼 아프게 맞으면 물고 있던 적을 놓침
+    cooldown: 0.12,
+    // hit = 때리는 순간, end = 끝나는 순간(초). 자세의 시각은 units/Trex.js의 CLIP과 맞춤
+    bite: { hit: 0.37, end: 0.7, damage: 54, bleed: 1, gnaw: 0.45, knock: 420, stun: 0.45, chicks: 4, shieldTear: 1 },   // gnaw: 물어 올릴 때 바로 주는 피해 비율
+    slam: { hit: 0.45, throwAt: 0.95, end: 1.32, damage: 22, r: 0.8, splash: 12, throwSpeed: 800 },   // 물어 올린 적을 패대기치고 던짐
+    drive: { hit: 0.78, end: 1.14, push: 140, tick: 11, damage: 32, bleed: 1, knock: 1500, stun: 0.5 },   // 큰 적을 문 채 밀어붙이고 비틀어 내팽개침
+    swing: { hit: 0.5, end: 0.9, damage: 24, heavy: 36, knock: 700, stun: 0.45 },   // 머리로 퍼올려 침
+    pounce: { leap: 0.38, hit: 0.58, end: 1.04, min: 1.5, max: 2.9, reach: 1.5, damage: 46, bleed: 1, side: 18, r: 0.75, knock: 600, stun: 0.5, cooldown: 3.5 },   // min~max ×H 거리에서 한 번에 reach ×H만 뜀
+    stomp: { hit: 0.46, end: 0.9, r: 0.95, damage: 36, crush: 2, wave: 10, knock: 330, stun: 0.35, cooldown: 3 },   // 발밑의 적 crush명까지 밟고, 둘레는 밀려남
+    tail: { hit: 0.42, to: 0.8, end: 1.14, r: 2, damage: 40, knock: 1100, stun: 0.6, cooldown: 3 },   // hit~to 동안 반 바퀴
+    fire: { flee: 2, brave: 5, near: 2.2 },   // 불붙으면 flee초 달아나고, 그 뒤 brave초 동안은 불을 무릅쓰고 싸움. near ×H보다 멀 때만 불줄기를 비켜섬
+    shove: { damage: 6, knock: 300, stun: 0.3, mass: 2.6 },   // 걷다가 부딪힌 적 (이보다 무거우면 안 밀림)
+    roar: { hit: 0.42, end: 1.4, from: 4.6, r: 5, fear: 32, push: 170, cooldown: 16 },   // from: 이만큼 가까워지면 포효
+    iconScale: 0.46,
+    colors: { body: '#b5653a', far: '#874a2c', plate: 'rgba(66,20,10,.36)', belly: '#ecd3a4', jaw: '#d9b080', brow: '#8a4a2c', spike: '#4a2620', claw: '#ece0bf', tooth: '#fbf6e8', mouth: '#7d2430', tongue: '#d9707a', eye: '#ffd83d' },
+  },
+  saber: {
+    fireResist: 0.8,
+    name: '검치호',
+    height: 46,          // 기준 길이 H = 어깨 높이. 머리까지 약 1.15H, 몸길이 약 1.6H
+    hp: 180,
+    ring: 0.62,
+    mass: 1.8,           // 독수리·티라노가 못 듦
+    radius: 0.42,        // ×H
+    speed: 92,           // px/s 걷기
+    runSpeed: 215,       // 전력 질주
+    prowlSpeed: 118,     // 큰 적 둘레를 돌 때
+    accel: 900,
+    decel: 1000,
+    lunge: 190,          // px/s, 할퀴기 전에 파고드는 속도
+    cooldown: 0.06,
+    rest: 0.34,          // 물거나 덮친 뒤 쉬는 시간
+    knock: 240,          // 내리꽂는 독수리를 쳐 낼 때
+    stunMax: 0.5,
+    exposed: 1.35,       // 매달려 있는 동안 받는 피해 배수
+    fallDamage: 7,       // 내던져질 때
+    stalk: { from: 6.5, speed: 150 },   // ×H, 이만큼 가까워지면 배를 깔고 다가감
+    // 시각은 units/saberPose.js의 CLIP과 맞춤. hit = 맞는 순간, end = 끝 (초)
+    spring: { max: 3.4, leapAt: 0.3, land: 0.76, end: 0.9, cooldown: 2.6 },   // 큰 적의 등에 뛰어오름 (max ×H 거리부터)
+    fang: { hit: 0.42, end: 0.86, damage: 10, pct: 0.022, bleed: 1 },                   // 매달려 송곳니: damage + 상대 최대 체력의 pct
+    pounce: { leapAt: 0.2, hit: 0.5, stab: 0.77, end: 1.08, min: 1.3, max: 3.3, mass: 1.6, damage: 28, stun: 0.7, fang: 40, bleed: 2, cooldown: 3 },
+    claw: { hit: 0.2, end: 0.34, damage: 22, knock: 90, stun: 0.18, targets: 2 },
+    bite: { hit: 0.32, end: 0.6, damage: 34, bleed: 1, knock: 160, stun: 0.4 },
+    hop: { chance: 0.45, dist: 1.7, time: 0.3, end: 0.44, cooldown: 1.6 },    // 큰 적의 공격을 보고 펄쩍 피함
+    iconScale: 0.62,
+    colors: { tooth: '#fbf4e2', toothD: '#cdbf9f', claw: '#efe6cf', mouth: '#7d2430', tongue: '#d9707a', nose: '#5a2f2c', body: '#9c6637', far: '#643f23', back: '#6f4425', belly: '#d3b483', muzzle: '#dcc398', mark: '#3a2114', earIn: '#4a2c1b', eye: '#ffcf33', line: '#4f311b' },
+  },
   soulmage: {
     soul: 0,
     fireResist: 0.4,
@@ -470,8 +648,8 @@ export const DEFS = {
     tooClose: 1.4,       // ×H, 붙잡혔을 땐
     closeMax: 0.8,       //  이만큼(초) 벗어나지 못하면 그냥 쏨
     bolt: { damage: 9, knock: 25, speed: 330, windup: 0.4, strike: 0.12, recover: 0.4, cooldown: 1.3 },   // 혼불 (약함)
-    // 되살리기: 한 번에 load만큼. weight = 유닛별 무게 (없으면 1)
-    raise: { windup: 0.55, strike: 0.15, recover: 0.4, cooldown: 0.5, load: 1, weight: { chicken: 0.25, dog: 0.34, soldier: 0.5, grenadier: 0.5 } },
+    // 되살리기 의식: 영혼이 full개 모이거나, quiet초 동안 더 안 오거나, 첫 영혼 뒤 max초가 지나면 시작. 끝나는 순간 모은 영혼이 모두 악령이 됨
+    raise: { windup: 1.2, strike: 0.12, recover: 0.5, cooldown: 0.6, float: 0.3, gather: { full: 8, quiet: 0.7, max: 2.5 } },   // float = 떠오르는 높이(×H)
     raiseMove: 0.35,     // 되살리는 동안 이동 속도 배수
     wraithHp: 0.5,       // 악령 체력 (원래 최대 체력의)
     wraithTime: 15,      // 악령이 사라지기까지 (초)
@@ -482,7 +660,37 @@ export const DEFS = {
       hand: '#a08c78', handFar: '#83715f', wood: '#6d5238',
     },
   },
+  icewitch: {
+    fireResist: 0.6,
+    chillK: 0,           // 냉기에 안 느려짐
+    name: '얼음마녀',
+    ranged: true,        // 방패병 호위 대상
+    height: 64,          // 머리 꼭대기까지 약 0.9H (모자는 이보다 위로 나옴)
+    flies: true,
+    hover: 0.13,         // ×H, 평소 땅에서 떠 있는 높이 (공격은 그대로 맞음)
+    flight: { alt: 1.9, rise: 0.45, drop: 0.55, speed: 175, min: 2, max: 2.8, far: [4.5, 6.5], bend: 0.38, from: 0.3, shots: 4, cooldown: 10, novaWait: 2.5, rest: 0.6, trail: 0.65 },   // alt·far ×H. 적이 붙으면 날아 넘어감 (units/iceFlight.js)
+    hp: 150,
+    mass: 1,
+    speed: 46,           // px/s (솔져 52)
+    accel: 200,
+    decel: 170,
+    radius: 0.3,         // ×H
+    range: 8.2,          // ×H, 얼음 창 사거리 (솔져 12.3보다 짧음)
+    nearR: 3.2,          // ×H, 적이 이 안이면 창이 자라는 동안 물러남
+    nearFar: 4.2,
+    nearSpeed: 1.35,
+    dash: 3.6,           // 서리 폭발 뒤 미끄러져 물러나는 속도 배수
+    tooClose: 1.2,       // ×H, 붙잡혔을 땐
+    closeMax: 0.5,       //  이만큼(초) 벗어나지 못하면 그냥 쏨
+    castMove: 0.25,      // 쏘는 동안 이동 속도 배수
+    lance: { windup: 0.42, strike: 0.44, gap: 0.16, recover: 0.3, cooldown: 0.7, grow: 0.65, damage: 21, knock: 45, speed: 520, chill: 0.5, len: 24 },   // 세 개를 gap초 간격으로
+    shatter: { damage: 42, splash: 28, r: 80, knock: 130, chill: 0.35, left: 0.35 },   // 다 언 적이 또 맞으면 깨짐. left = 깨진 뒤 남는 냉기
+    nova: { from: 0.75, fly: 1.25, windup: 0.26, strike: 0.14, recover: 0.2, cooldown: 5, r: 1.75, damage: 20, knock: 520, chill: 0.7, dash: 0.55 },   // from·r ×H
+    spring: { f: 2.6, z: 0.6 },
+    colors: { robe: '#4d6480', robeFar: '#3c4f66', sleeve: '#5a7391', belt: '#2f3d50', band: '#a3c9d6', hair: '#c3d3d6', skin: '#e6c6ac', hat: '#435872', staff: '#6d5238' },
+  },
   dummy: {
+    stone: true,
     soul: 0,
     name: '허수아비',
     height: 48,          // 사람 크기 기준 (고릴라가 사람의 약 1.5배)

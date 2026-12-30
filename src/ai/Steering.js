@@ -3,21 +3,33 @@ export function isFoe(u, o) {
   return u.team != null && o.team != null ? u.team !== o.team : faction(u) !== faction(o);
 }
 // 개인전에서의 편: 종류별. 악령은 영혼 주술사 편
-export const faction = (u) => (u.wraith ? 'soulmage' : u.type);
+export const faction = (u) => (u.wraith ? 'soulmage' : u.def.side || u.type);
 
 // 목표 찾기(다른 종류 중 가장 가까운), 분리 힘
 // 서로 닿았을 때 중심 간 거리: 몸이 긴 유닛(드래곤, stretchX)은 충돌 타원이 가로로 길어 반경 합보다 멀리서 멈춤 (근접 유닛이 헛걸음하지 않게)
+// 두 유닛의 충돌 타원 가로 배율. 몸이 긴 유닛은 가로로 길쭉함 (bigStretch: 덩치끼리 머리를 맞댈 거리)
+export function stretch(a, b) {
+  const p = a.def, q = b.def, big = (p.mass ?? 1) >= 6 && (q.mass ?? 1) >= 6 ? Math.max(p.bigStretch || 1, q.bigStretch || 1) : 1;
+  return Math.max(p.stretchX || 1, q.stretchX || 1, big);
+}
 export function touchR(a, b) {
-  const sx = Math.max(a.def.stretchX || 1, b.def.stretchX || 1);
+  const sx = stretch(a, b);
   return (a.radius + b.radius) * Math.max(1, 0.85 * sx);
 }
 // 상대 반경 대신 쓰는 값 (touchR에서 내 반경을 뺀 것)
 export const effR = (a, b) => touchR(a, b) - a.radius;
+// 골렘이 가슴을 두드려 도발함: 잠깐 동안 그 골렘만 노림
+export function taunter(u) {
+  const g = u.tauntBy; if (!g) return null;
+  if (g.alive && u.tauntUntil > u.world.clock && isFoe(u, g)) return g;
+  return (u.tauntBy = null);
+}
 export function findTarget(u, units) {
+  const tb = taunter(u); if (tb) return tb;
   const low = !u.def.ranged || u.type === 'grenadier';   // 하늘에 뜬 독수리(와 끌려간 유닛)를 못 때림 → 땅에 있는 적 먼저
-  let best = null, bd = Infinity;
+  let best = null, bd = Infinity; if (units === u.world.units) units = u.world.foesOf(u);
   for (const o of units) {
-    if (o === u || !o.alive || !isFoe(u, o)) continue;
+    if (o === u || !o.alive || o.rideOn === u || !isFoe(u, o)) continue;   // 등에 매달린 적은 못 때림 (몸부림쳐 떨어뜨림: core/Ride.js)
     const d = (o.x - u.x) ** 2 + ((o.y - u.y) * 1.4) ** 2 + (low && o.airborne ? 1e8 : 0);
     if (d < bd) { bd = d; best = o; }
   }

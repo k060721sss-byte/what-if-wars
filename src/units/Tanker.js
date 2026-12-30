@@ -36,7 +36,7 @@ const sep = { x: 0, y: 0 };
 const FRONT = 0.2, BACK = -0.35;   // 공격이 온 쪽과 보는 쪽 사이 각도(cos): FRONT보다 크면 방패로 막음, BACK보다 작으면 등
 const GP = { x: 0, y: 0, threat: null, engage: false };
 const GUARD_FAR = 2.5;   // ×H, 호위가 원거리 유닛 무리 앞으로 나가 서는 최대 거리
-const GUARD_VS = { dog: 1, ape: 1, viking: 1, rhino: 1, dragon: 1, chicken: 1 };   // 호위가 막아서는 적 (근접)
+const GUARD_VS = { dog: 1, ape: 1, viking: 1, rhino: 1, dragon: 1, chicken: 1, golem: 1, golemkin: 1, mammoth: 1, trex: 1, saber: 1 };   // 호위가 막아서는 적 (근접)
 const randInt = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 
 // 방패 탱커: 평상시엔 방패 들고 느릿느릿, 적이 가까우면 무릎 굽혀 방패를 땅에 붙이고 아주 느리게 전진.

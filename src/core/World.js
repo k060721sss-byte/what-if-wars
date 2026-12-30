@@ -1,7 +1,8 @@
+import { settle } from '../units/fields.js';
 import { Particles } from '../fx/Particles.js';
 import { drawParticle } from '../fx/effects.js';
 import { Camera } from './Camera.js';
-import { SpatialHash, faction } from '../ai/Steering.js';
+import { SpatialHash, faction, stretch, isFoe } from '../ai/Steering.js';
 import { Ape } from '../units/Ape.js';
 import { Dummy } from '../units/Dummy.js';
 import { Soldier } from '../units/Soldier.js';
@@ -14,13 +15,22 @@ import { Dragon } from '../units/Dragon.js';
 import { Dog } from '../units/Dog.js';
 import { Chicken, CHICK_MANY, drawChickShadows, drawChickRings } from '../units/Chicken.js';
 import { Soulmage } from '../units/Soulmage.js';
+import { IceWitch } from '../units/IceWitch.js';
 import { Eagle } from '../units/Eagle.js';
+import { Golem, Golemkin } from '../units/Golem.js';
+import { Mammoth } from '../units/Mammoth.js';
+import { Trex } from '../units/Trex.js';
+import { Saber } from '../units/Saber.js';
 import { Unit } from '../units/Unit.js';
 import { Bullets } from './Bullets.js';
 import { Bolts } from './Bolts.js';
 import { Grenades } from './Grenades.js';
+import { Boulders } from './Boulders.js';
 import { Souls } from './Souls.js';
+import { Frost, slowK, frostTick, icedStep, drawFrosted } from './Frost.js';
+import { bleedTick } from './Bleed.js';
 import { liftStep, drawLifted, clearLift } from './Lift.js';
+import { rideStep, rocked } from './Ride.js';
 import { prepareWraiths, drawWraith } from '../fx/wraith.js';
 import { DEFS } from '../units/defs.js';
 import { burnTick, fireRush } from '../ai/Burn.js';
@@ -34,7 +44,7 @@ export const TEAMS = [
 
 const NONE = [];
 const byId = (a, b) => a.id - b.id;
-const TYPES = { ape: Ape, dummy: Dummy, soldier: Soldier, tanker: Tanker, viking: Viking, rhino: Rhino, dog: Dog, chicken: Chicken, dragon: Dragon, ballista: Ballista, grenadier: Grenadier, soulmage: Soulmage, eagle: Eagle };
+const TYPES = { ape: Ape, dummy: Dummy, soldier: Soldier, tanker: Tanker, viking: Viking, rhino: Rhino, dog: Dog, chicken: Chicken, dragon: Dragon, ballista: Ballista, grenadier: Grenadier, soulmage: Soulmage, icewitch: IceWitch, eagle: Eagle, golem: Golem, golemkin: Golemkin, mammoth: Mammoth, trex: Trex, saber: Saber };
 
 // 겹친 두 유닛을 질량에 따라 밀어냄 (World.resolveOverlap)
 function pushApart(u, o) {
@@ -46,7 +56,7 @@ function pushApart(u, o) {
     const pr = u.def.personal * u.def.height * (u.target || o.target ? 0.7 : 1);
     if (pr > rr) { rr = pr; soft = true; fy = 1.2; }
   }
-  const sx = u.type !== o.type ? Math.max(u.def.stretchX || 1, o.def.stretchX || 1) : 1;   // 몸이 긴 유닛(드래곤)은 가로로 길쭉한 타원으로 충돌
+  const sx = u.type !== o.type ? stretch(u, o) : u.def.selfStretch && isFoe(u, o) ? u.def.selfStretch : 1;   // 몸이 긴 유닛(드래곤)은 가로로 길쭉한 타원으로 충돌. selfStretch: 맞은편 같은 종류와 머리를 맞댈 거리
   const dx = (o.x - u.x) / sx, dy = (o.y - u.y) * fy;
   if (dx >= rr || dx <= -rr || dy >= rr || dy <= -rr) return;
   const d = Math.hypot(dx, dy);
@@ -57,6 +67,7 @@ function pushApart(u, o) {
   const mu = u.def.mass ?? 1, mo = o.def.mass ?? 1;
   let wu = mo / (mu + mo), wo = mu / (mu + mo);
   if (mu >= mo * 3) { wu = 0; wo = 1; } else if (mo >= mu * 3) { wu = 1; wo = 0; }   // 훨씬 무거운 쪽은 안 밀림 (닭 떼가 고릴라를 밀어내는 현상 방지)
+  else if (u.def.jaws || o.def.jaws) push = Math.min(push, 3);   // 티라노와 큰 유닛끼리는 툭 튀지 않고 스르륵 밀림 (드래곤이 겹쳐 내려앉을 때)
   u.x -= nx * push * wu * sx; u.y -= (ny * push * wu) / fy;
   o.x += nx * push * wo * sx; o.y += (ny * push * wo) / fy;
 }
@@ -75,8 +86,10 @@ export class World {
     this.bullets = new Bullets(this);
     this.bolts = new Bolts(this);
     this.grenades = new Grenades(this);
+    this.boulders = new Boulders(this);   // 골렘이 던진 바위
     this.souls = new Souls(this);   // 영혼 주술사: 날아가는 영혼·악령
-    this.wraiths = [];
+    this.frost = new Frost(this);   // 얼음마녀: 얼음 창·냉기
+    this.wraiths = []; this.foes = new Map(); this.foeN = -1;
     this.midX = 400;          // 팀 경계선 (main에서 화면 가운데로 갱신)
     this.battle = false;      // 양팀 모두 살아있는 상태를 한 번이라도 거쳤는지
     this.groundA = 1;         // 팀 바닥색 투명도
@@ -95,7 +108,7 @@ export class World {
   }
   spawn(type, x, y, team = this.teamMode ? (x < this.midX ? 0 : 1) : null) {
     Unit.nextFacing = team == null ? 0 : team === 0 ? 1 : -1;
-    const u = new TYPES[type](this, x, y);
+    const u = new TYPES[type](this, x, y); settle(u);
     Unit.nextFacing = 0;
     u.team = team;
     this.faceTeam(u);
@@ -125,13 +138,13 @@ export class World {
     this.teamMode = on; this.battle = false; this.time = 0;
     this.phase = on && !this.autoStart ? 'prep' : 'fight';
     // 방향이 바뀌는 유닛은 새로 만들어 자세를 새 방향에 맞춤 (배치 중엔 update가 없어 자세가 안 갱신됨)
-    this.souls.clear();
-    for (const u of this.units) if (u.heldBy || u.lifted > 0 || u.holding) clearLift(u);
+    this.souls.clear(); this.frost.clear();
+    for (const u of this.units) { if (u.heldBy || u.lifted > 0 || u.holding) clearLift(u); u.putDown?.(); }
     this.units = this.units.filter((u) => !u.wraith).map((u) => {
       const team = on ? (u.x < this.midX ? 0 : 1) : null;
       if (team == null || !u.alive || u.facing === (team === 0 ? 1 : -1)) { u.team = team; this.faceTeam(u); return u; }
-      Unit.nextFacing = team === 0 ? 1 : -1;
-      const n = new TYPES[u.type](this, u.x, u.y);
+      Unit.nextFacing = team === 0 ? 1 : -1; u.remove = true;   // 새로 만든 유닛으로 바뀜 (옛 유닛을 노리던 검치호가 올라타지 않게)
+      const n = new TYPES[u.type](this, u.x, u.y); settle(n);
       Unit.nextFacing = 0;
       n.team = team; this.faceTeam(n);
       if (n.popT !== undefined) n.popT = 9;   // 팀 전환으로 다시 만든 유닛은 등장 연출 생략
@@ -140,12 +153,20 @@ export class World {
   }
   start() { this.phase = 'fight'; this.time = 0; }
   get canStart() { return this.teamMode && this.phase === 'prep' && this.teamCount(0) > 0 && this.teamCount(1) > 0; }
-  clear() { this.battle = false; this.time = 0; if (this.teamMode && !this.autoStart) this.phase = 'prep'; this.units.length = 0; this.particles.clear(); this.bullets.clear(); this.bolts.clear(); this.grenades.clear(); this.souls.clear(); }
+  clear() { this.battle = false; this.time = 0; if (this.teamMode && !this.autoStart) this.phase = 'prep'; this.units.length = 0; this.particles.clear(); this.bullets.clear(); this.bolts.clear(); this.grenades.clear(); this.boulders.clear(); this.souls.clear(); this.frost.clear(); }
   // 마릿수엔 악령을 넣지 않음 (주인 영혼 주술사가 죽으면 함께 사라지므로 승패는 본체로 판정)
   teamCount(team, type) { let n = 0; for (const u of this.units) if (u.team === team && u.alive && !u.wraith && (!type || u.type === type)) n++; return n; }
   count(type) { let n = 0; for (const u of this.units) if (u.type === type && u.alive && !u.wraith) n++; return n; }
 
+  // u의 적 목록 (죽은 유닛도 섞여 있음, 순서는 units와 같음). 편마다 한 번만 만들어 한 걸음 동안 같이 씀 → 유닛마다 전체를 훑으며 적인지 묻지 않게
+  foesOf(u) {
+    if (this.foeN !== this.units.length) { this.foes.clear(); this.foeN = this.units.length; }   // 도중에 유닛이 생김
+    const k = u.team != null ? u.team : faction(u); let l = this.foes.get(k);
+    if (!l) { l = []; for (const o of this.units) if (isFoe(u, o)) l.push(o); this.foes.set(k, l); }
+    return l;
+  }
   update(dt) {
+    this.foeN = -1;
     this.clock += dt;   // 항상 흐르는 시계 (체력바 표시 시간 등)
     // 살아있는 유닛 종류별 목록 (특정 종류만 찾는 AI가 전체 유닛을 돌지 않게)
     const bt = this.byType; for (const k in bt) bt[k].length = 0;
@@ -169,11 +190,15 @@ export class World {
     if (prep) this.resolveOverlap();   // 배치 중에도 겹친 유닛은 밀어서 벌림
     if (prep) for (const u of this.units) u.idleTick?.(dt);   // 배치 중에도 대기 동작·등장 연출은 움직임
     if (!prep) {
-      for (const u of this.units) { if ((u.heldBy || u.lifted > 0 || u.liftRot) && liftStep(u, dt)) continue; if (u.wraith && this.souls.tick(u, dt)) continue; u.update(dt); if (u.burnT > 0 || u.heat > 0) burnTick(u, dt); if (u.alive && (u.burnT > 0 || u.fireScareT > this.clock)) fireRush(u); }
+      for (const u of this.units) { if (u.iced !== undefined) { icedStep(u, dt); continue; } if (u.chill > 0) frostTick(u, dt); if (u.bleedT > 0) bleedTick(u, dt); if ((u.heldBy || u.lifted > 0 || u.liftRot) && liftStep(u, dt)) continue; if (u.wraith && this.souls.tick(u, dt)) continue; this.acting = u; u.update(dt * slowK(u)); if (u.burnT > 0 || u.heat > 0) burnTick(u, dt); if (u.alive && (u.burnT > 0 || u.fireScareT > this.clock)) fireRush(u); }
+      this.acting = null;   // 지금 움직이는 유닛 (등에 매달린 검치호는 큰 유닛 자신의 공격에 안 맞음)
       this.resolveOverlap();
+      for (const u of this.units) if (u.riders && (u.riders.length || u.rock || u.shakeT > 0)) rideStep(u, dt);   // 등에 매달린 유닛 (core/Ride.js)
       this.bullets.update(dt);
       this.bolts.update(dt);
       this.grenades.update(dt);
+      this.boulders.update(dt);
+      this.frost.update(dt);
       for (const u of this.units) if (!u.alive && !u.soulOut) { u.soulOut = true; this.souls.onDeath(u); }
       this.souls.update(dt);
     }
@@ -193,13 +218,13 @@ export class World {
   // 하드 충돌: 살아있는 유닛끼리 겹치지 않게 위치를 직접 밀어냄 (질량 큰 쪽이 덜 밀림)
   resolveOverlap() {
     const us = this.units, bd = this.bounds;
-    let maxR = 0; for (const u of us) if (u.alive && u.radius > maxR) maxR = u.radius;
+    let maxR = 0, long = 2.4; for (const u of us) if (u.alive) { if (u.radius > maxR) maxR = u.radius; if (u.type === 'mammoth') long = Math.max(long, u.def.selfStretch); }   // long: 가로로 가장 긴 배율
     for (let it = 0; it < 2; it++) {
       this.grid.clear();
       for (const u of us) if (u.alive) this.grid.insert(u);
       for (const u of us) {
         if (!u.alive) continue;
-        const far = Math.max((u.radius + maxR) * 0.85 * 2.4, (u.def.personal || 0) * u.def.height), uid = u.id;   // 겹칠 수 있는 최대 거리만 검사
+        const far = Math.max((u.radius + maxR) * 0.85 * (u.type === 'mammoth' ? long : 2.4), (u.def.personal || 0) * u.def.height), uid = u.id;   // 겹칠 수 있는 최대 거리만 검사
         // 격자를 직접 훑음 (닭 수백 마리일 때 가장 무거운 곳이라 함수 호출 없이). 같은 칸이어도 먼 유닛은 바로 넘김
         const g = this.grid, i0 = g.cx(u.x - far), i1 = g.cx(u.x + far), j0 = g.cy(u.y - far), j1 = g.cy(u.y + far);
         if (g.cols) for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
@@ -245,7 +270,7 @@ export class World {
   }
   // 발밑 팀 링: 얇은 선 + 옅은 채움
   drawTeamRing(ctx, u, a) {
-    if (u.team == null || !u.alive || u.heldBy) return;
+    if (u.team == null || !u.alive || u.heldBy || u.rideOn || u.popT < 0) return;   // popT < 0: 아직 잔해 속의 작은 골렘
     const { ox, oy } = u.interp(a);
     const r = u.def.ring ? u.def.ring * u.H : Math.max(u.radius * 1.25, 12), c = TEAMS[u.team].color;
     ctx.save();
@@ -267,7 +292,10 @@ export class World {
     const { ox, oy } = u.interp(a);
     const H = u.def.height * u.variance.scale;
     const w = Math.max(30, H * (u.def.bigUnit.w ?? 0.7)), h = 4;
-    const x = u.x + ox - w / 2, y = u.y + oy - H * u.def.bigUnit.y - (u.alt || 0);
+    // 등에 매달린 적이 있으면 그 위로 올림
+    let top = H * u.def.bigUnit.y; if (u.riders) for (const r of u.riders) top = Math.max(top, r.alt - (u.alt || 0) + 1.6 * r.H);
+    u.hpUp = u.hpUp ? u.hpUp + (top - u.hpUp) * 0.2 : top;
+    const x = u.x + ox - w / 2, y = u.y + oy - u.hpUp - (u.alt || 0) - (u.barUp || 0);
     ctx.save();
     ctx.globalAlpha = (t < HP_SHOW ? 1 : 1 - (t - HP_SHOW) / HP_FADE) * u.alpha;
     ctx.fillStyle = 'rgba(30,30,36,0.55)'; ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
@@ -277,32 +305,44 @@ export class World {
     ctx.restore();
   }
 
+  drawUnit(ctx, u, a) {
+    const h = u.rideOn || u;
+    if (h.rock || h.rockPrev) rocked(ctx, u, a, () => this.drawBody(ctx, u, a)); else this.drawBody(ctx, u, a);
+  }
+  drawBody(ctx, u, a) {
+    if (u.chill > 0.1 || u.iced > 0) drawFrosted(ctx, u, (c) => this.drawPlain(c, u, a)); else this.drawPlain(ctx, u, a);
+  }
+  drawPlain(ctx, u, a) {
+    if (u.lifted > 0 || u.liftRot) drawLifted(ctx, u, a, () => (u.wraith ? drawWraith(ctx, u) : u.draw(ctx, a)));
+    else if (u.wraith) { const up = u.drawAlt ? u.drawAlt(a) : 0; if (up) { ctx.save(); ctx.translate(0, -up); } drawWraith(ctx, u); if (up) ctx.restore(); }
+    else u.draw(ctx, a);
+  }
+
   render(ctx, a, debug) {
     ctx.save();
     ctx.translate(this.camera.ox, this.camera.oy);
-    const pool = this.particles.pool;
+    const P = this.particles, pool = P.pool, wr = this.wraiths; wr.length = 0;
+    for (const u of this.units) if (u.wraith) wr.push(u);
+    if (wr.length) prepareWraiths(ctx, wr, a);   // 화면에 아무것도 안 그렸을 때 먼저
     if (this.teamMode) this.drawMidLine(ctx);
-    for (const p of pool) if (p.on && p.layer === 'ground') drawParticle(ctx, p);
-    const wr = this.wraiths; wr.length = 0;
-    for (const u of this.units) if (u.wraith) wr.push(u); else if ((!this.manyChick || u.type !== 'chicken') && !u.heldBy) u.drawShadow(ctx, a);
+    for (let i = 0; i < P.top; i++) { const p = pool[i]; if (p.on && p.layer === 'ground') drawParticle(ctx, p); }
+    for (const u of this.units) if (!u.wraith && (!this.manyChick || u.type !== 'chicken') && !u.heldBy) u.drawShadow(ctx, a);
     if (this.manyChick) drawChickShadows(ctx, this.units, a);
-    if (wr.length) prepareWraiths(ctx, wr, a);
+    this.boulders.drawShadows(ctx);
     this.drawTeamRings(ctx, a);
     // y 정렬: 아래쪽이 앞
     const s = this.sorted; s.length = 0;
     for (const u of this.units) { s.push(u); if (u.looseCart) s.push(u.looseCart); }   // 두고 내린 석궁은 제 위치 순서로 그림
+    for (const b of this.boulders.list) s.push(b);
     s.sort((p, q) => p.y - q.y);
-    for (const u of s) {
-      if (u.lifted > 0 || u.liftRot) drawLifted(ctx, u, a, () => (u.wraith ? drawWraith(ctx, u) : u.draw(ctx, a)));
-      else if (u.wraith) { const up = u.drawAlt ? u.drawAlt(a) : 0; if (up) { ctx.save(); ctx.translate(0, -up); } drawWraith(ctx, u); if (up) ctx.restore(); }
-      else u.draw(ctx, a);
-    }
+    for (const u of s) if (!(u.heldBy && u.heldBy.def.jaws && u.heldBy.holding === u)) this.drawUnit(ctx, u, a);   // 매머드가 감은 유닛은 코에, 티라노가 문 유닛은 입 안에 직접 그림
     if (debug) for (const u of this.units) u.drawDebug(ctx);
     this.bullets.draw(ctx);
     this.bolts.draw(ctx);
     this.grenades.draw(ctx);
     this.souls.draw(ctx, a);
-    for (const p of pool) if (p.on && p.layer !== 'ground') drawParticle(ctx, p);
+    this.frost.draw(ctx, a);
+    for (let i = 0; i < P.top; i++) { const p = pool[i]; if (p.on && p.layer !== 'ground') drawParticle(ctx, p); }
     for (const u of this.units) if (u.def.bigUnit && u.hpShowAt != null) this.drawHpBar(ctx, u, a);
     ctx.restore();
   }

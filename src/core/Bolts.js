@@ -14,6 +14,9 @@ function farK(b) {
   return 1 - (1 - d.far.min) * Math.max(0, Math.min(1, k));
 }
 
+// 두꺼운 털(defs의 thickFur): 멀리서 날아와 힘 빠진 화살은 얕게 박힘
+const furK = (b, o) => { const F = o.def.thickFur; return F ? 1 - (1 - F.min) * Math.max(0, Math.min(1, (b.gone / b.src.def.height - F.from) / (F.to - F.from))) : 1; };
+
 // 대형 석궁 화살: 유도 없이 곧게 날아가 처음 닿은 적에게 꽂힘 (아군은 그냥 지나감 → 방패병 뒤에서 쏠 수 있음)
 export class Bolts {
   constructor(world) { this.world = world; this.list = []; }
@@ -60,7 +63,7 @@ export class Bolts {
     const w = this.world;
     b.dead = true;
     const hp0 = o.hp;
-    o.takeHit(b.dmg * farK(b) * matchup('ballista', o.type) * rnd(0.88, 1.12), b.ux, b.uy, b.knock, true);
+    o.takeHit(b.dmg * farK(b) * furK(b, o) * matchup('ballista', o.type) * rnd(0.88, 1.12), b.ux, b.uy, b.knock, true);
     if (o.hp === hp0) return;                        // 피했거나 비껴감 (들개·나는 드래곤): 맞은 자국 없음
     const blocked = o.shieldOn && o.blocked;
     if (blocked && o.shieldHits != null) o.shieldHits += b.src.def.shieldChip;   // 많이 박히면 방패가 부서짐
@@ -73,7 +76,7 @@ export class Bolts {
   stickIn(b, o, shield) {
     const alt = o.alt || 0, H = o.H ?? 48;
     this.world.particles.spawn({ kind: 'custom', drawFn: drawStuck, x: o.x, y: o.y + 0.003, z: 0, maxLife: 1.8, layer: 'top', follow: o, vis: { shield,
-      dx: (-b.ux * o.radius * 0.45 + rnd(-0.25, 0.25) * o.radius) * o.facing, dy: -b.uy * o.radius * 0.45, z: b.z - alt + rnd(-0.2, 0.2) * H, ux: b.ux * o.facing, uy: b.uy, len: b.len * 0.7 } });
+      dx: (-b.ux * o.radius * 0.45 + rnd(-0.25, 0.25) * o.radius) * o.facing, dy: -b.uy * o.radius * 0.45, z: b.z - alt + rnd(-0.2, 0.2) * H, ux: b.ux * o.facing, uy: b.uy, len: b.len * 0.7, at: shield ? null : o.stickAt?.(b.ux) } });   // at: 몸의 어느 점에 박혔는지 (몸을 크게 움직이는 매머드)
   }
   // 힘이 남은 채 끝까지 날아가면 땅에 비스듬히 꽂힘
   stickGround(b) {
@@ -121,6 +124,7 @@ function drawStuck(ctx, p, x, y, t) {
   const o = p.follow, v = p.vis;
   if (!o || !o.alive || (v.shield && !o.shieldOn)) return;
   const f = o.facing;
+  if (v.at) { const q = o.stickXY(v.at); if (!q) return; ctx.globalAlpha = t > 0.8 ? (1 - t) / 0.2 : 1; drawBolt(ctx, q[0], q[1], v.ux * f, v.uy * 0.6 + 0.15, v.len, 1, 0.72); return; }
   ctx.globalAlpha = t > 0.8 ? (1 - t) / 0.2 : 1;
   drawBolt(ctx, (o.drawX ?? o.x) + v.dx * f, (o.drawY ?? o.y) + v.dy - v.z - (o.alt || 0), v.ux * f, v.uy, v.len, 1, 0.72);
 }

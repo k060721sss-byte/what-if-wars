@@ -16,26 +16,47 @@ export function bodyHull(v, side, rings) {
   const pts = [], o = {};
   for (const [x, y] of side) { v.p(x, y, 0, o); pts.push([o.x, o.y]); }
   for (const [x, y, w, h] of rings) for (const [a, b] of RING) { v.p(x, y + b * h, a * w, o); pts.push([o.x, o.y]); }
-  return even(hull(pts), 15);
+  return hullEven(pts, 15);
 }
-// 둘레를 같은 간격의 점 n개로 다시 찍음: 곡선으로 이으면 뾰족한 모서리가 둥글어짐
-export function even(h, n) {
-  let L = 0; const m = h.length;
-  for (let i = 0; i < m; i++) { const a = h[i], b = h[(i + 1) % m]; L += Math.hypot(b[0] - a[0], b[1] - a[1]); }
-  const o = [], st = L / n; let at = 0;
+// 매 프레임 유닛마다 여러 번 불리므로, 점을 숫자 배열(X, Y)로 옮겨 놓고 계산함
+const MAX = 256, X = new Float64Array(MAX), Y = new Float64Array(MAX), I = new Int32Array(MAX), S = new Int32Array(MAX * 2), D = new Float64Array(MAX * 2);
+// 점 p의 볼록 껍질: X·Y·I(원래 번호)를 정렬해 두고, S에 껍질 점의 자리를 차례로 넣음. 껍질 점 수를 돌려줌
+function wrap(p) {
+  const n = p.length;
+  for (let i = 0; i < n; i++) {   // 끼워 넣기 정렬 (x, 같으면 y)
+    const q = p[i], x = q[0], y = q[1]; let j = i - 1;
+    for (; j >= 0; j--) { const d = X[j]; if (d < x || (d === x && Y[j] <= y)) break; X[j + 1] = d; Y[j + 1] = Y[j]; I[j + 1] = I[j]; }
+    X[j + 1] = x; Y[j + 1] = y; I[j + 1] = i;
+  }
+  let k = 0;
+  for (let i = 0; i < n; i++) {
+    const x = X[i], y = Y[i];
+    while (k > 1) { const a = S[k - 2], b = S[k - 1], ax = X[a], ay = Y[a]; if ((X[b] - ax) * (y - ay) - (Y[b] - ay) * (x - ax) <= 0) k--; else break; }
+    S[k++] = i;
+  }
+  const t = k;   // 아래쪽 끝점은 위쪽의 시작점이기도 함
+  for (let i = n - 2; i >= 0; i--) {
+    const x = X[i], y = Y[i];
+    while (k > t) { const a = S[k - 2], b = S[k - 1], ax = X[a], ay = Y[a]; if ((X[b] - ax) * (y - ay) - (Y[b] - ay) * (x - ax) <= 0) k--; else break; }
+    S[k++] = i;
+  }
+  return Math.max(0, k - 1);
+}
+export function hull(p) {
+  if (p.length > MAX) throw new Error('껍질 점이 너무 많음');
+  const m = wrap(p), o = []; for (let i = 0; i < m; i++) o.push(p[I[S[i]]]);
+  return o;
+}
+// 껍질의 둘레를 같은 간격의 점 n개로 다시 찍음: 곡선으로 이으면 뾰족한 모서리가 둥글어짐
+export function hullEven(p, n) {
+  if (p.length > MAX) throw new Error('껍질 점이 너무 많음');
+  const m = wrap(p), o = []; let L = 0;
+  for (let i = 0; i < m; i++) { const a = S[i], b = S[i + 1 < m ? i + 1 : 0], x = X[b] - X[a], y = Y[b] - Y[a]; L += D[i] = Math.sqrt(x * x + y * y); }
+  const st = L / n; let at = 0;
   for (let i = 0; i < m; i++) {
-    const a = h[i], b = h[(i + 1) % m], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    while (at < l) { const t = at / l; o.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); at += st; }
+    const a = S[i], b = S[i + 1 < m ? i + 1 : 0], x = X[a], y = Y[a], dx = X[b] - x, dy = Y[b] - y, l = D[i];
+    while (at < l) { const t = at / l; o.push([x + dx * t, y + dy * t]); at += st; }
     at -= l;
   }
   return o;
-}
-export function hull(p) {
-  p.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-  const lo = [], up = [];
-  for (const q of p) { while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
-  for (let i = p.length - 1; i >= 0; i--) { const q = p[i]; while (up.length > 1 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
-  lo.pop(); up.pop();
-  return lo.concat(up);
 }

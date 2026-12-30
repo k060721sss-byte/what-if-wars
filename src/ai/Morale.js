@@ -66,9 +66,10 @@ export function updateMorale(u, dt, out) {
     sc = u.mScan ||= { tx: 0, ty: 0, near2: Infinity, charger: null };
     let tx = 0, ty = 0, near2 = Infinity, charger = null, nClose = 0;
     const tR2 = (M.threatR * H) ** 2, cR2 = (M.closeR * H) ** 2;
-    for (let i = 0; i < us.length; i++) {
-      const o = us[i];
-      if (!o.alive || !isFoe(u, o)) continue;
+    const foes = u.world.foesOf(u);
+    for (let i = 0; i < foes.length; i++) {
+      const o = foes[i];
+      if (!o.alive) continue;
       const dx = u.x - o.x, dy = u.y - o.y, d2 = dx * dx + dy * dy || 1;   // 제곱 거리로 비교 (sqrt 아낌)
       if (d2 < near2) near2 = d2;
       if (d2 < tR2) { const w = 1 / d2; tx += dx * w; ty += dy * w; if (o.running && o.target === u) charger = o; }

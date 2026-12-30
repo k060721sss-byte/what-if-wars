@@ -2,6 +2,7 @@
 //  → 유닛마다 악령 그림을 새로 만들 필요가 없음. 새 유닛의 눈은 흰자(#f1ede4·#f7f3ea)나 EYE 색으로 칠하면 자동으로 빛남
 import { EYE, OUT } from '../units/parts.js';
 import { nativeRandom } from '../core/rng.js';
+import { useGLPaths } from '../gfx/paths.js';
 
 export const SOUL = '90,255,215';          // 영혼 빛깔
 const SMOKE = '44,34,76';                  // 악령 연기
@@ -24,8 +25,9 @@ function shade(v) {   // 밝기만 남겨 어두운 보라 계열로
   if (CMAP.size < 4000) CMAP.set(v, o);
   return o;
 }
-class GhostCtx {
+export class GhostCtx {
   constructor(c) { this.c = c; this.ghost = true; this.eyes = []; this.eye = false; this.pupil = 0; this.px = this.py = this.pr = 0; }
+  get isGL() { return this.c.isGL; }
   get fillStyle() { return this.c.fillStyle; }
   set fillStyle(v) {
     this.eye = EYES[v] === 1;
@@ -38,13 +40,16 @@ class GhostCtx {
   arc(x, y, r, a, b, d) { this.px = x; this.py = y; this.pr = r; this.c.arc(x, y, r, a, b, d); }
   ellipse(x, y, r, q, t, a, b, d) { this.px = x; this.py = y; this.pr = r; this.c.ellipse(x, y, r, q, t, a, b, d); }
   rect(x, y, w, h) { this.px = x + w / 2; this.py = y + h / 2; this.pr = Math.abs(w) * 0.6; this.c.rect(x, y, w, h); }
-  fill(...a) {
-    this.c.fill(...a);
+  fill(p, r) {
+    if (r !== undefined) this.c.fill(p, r); else if (p !== undefined) this.c.fill(p); else this.c.fill();
     if (this.eye) { const m = this.c.getTransform(); this.eyes.push(m.a * this.px + m.c * this.py + m.e, m.b * this.px + m.d * this.py + m.f, this.pr * Math.hypot(m.a, m.b)); }
     if (this.pupil === 1) this.pupil = 2;
   }
 }
-for (const m of ['save', 'restore', 'translate', 'rotate', 'scale', 'transform', 'setTransform', 'getTransform', 'beginPath', 'closePath', 'moveTo', 'lineTo', 'quadraticCurveTo', 'bezierCurveTo',
+for (const m of ['save', 'restore', 'getTransform', 'beginPath', 'closePath']) GhostCtx.prototype[m] = function () { return this.c[m](); };   // 자주 불리는 것은 인자를 묶지 않고 바로 넘김
+for (const m of ['translate', 'scale', 'moveTo', 'lineTo']) GhostCtx.prototype[m] = function (x, y) { this.c[m](x, y); };
+Object.assign(GhostCtx.prototype, { rotate(t) { this.c.rotate(t); }, quadraticCurveTo(a, b, x, y) { this.c.quadraticCurveTo(a, b, x, y); }, bezierCurveTo(a, b, c, d, x, y) { this.c.bezierCurveTo(a, b, c, d, x, y); } });
+for (const m of ['transform', 'setTransform',
   'arcTo', 'roundRect', 'clip', 'stroke', 'fillRect', 'strokeRect', 'clearRect', 'setLineDash', 'drawImage', 'fillText', 'strokeText']) GhostCtx.prototype[m] = function (...a) { return this.c[m](...a); };
 for (const k of ['lineWidth', 'lineCap', 'lineJoin', 'miterLimit', 'globalAlpha', 'globalCompositeOperation', 'font', 'textAlign', 'textBaseline'])
   Object.defineProperty(GhostCtx.prototype, k, { set(v) { this.c[k] = v; }, get() { return this.c[k]; } });
@@ -79,9 +84,9 @@ function wispSheet() {
 let FADE = null;   // 발끝이 연기처럼 사라지게 지우는 세로 그라데이션
 function fadeSprite() {
   if (FADE) return FADE;
-  FADE = canvasOf(1, 64);
+  FADE = canvasOf(8, 64);
   const g = FADE.getContext('2d'), r = g.createLinearGradient(0, 0, 0, 64);
-  r.addColorStop(0, 'rgba(0,0,0,0)'); r.addColorStop(1, 'rgba(0,0,0,1)'); g.fillStyle = r; g.fillRect(0, 0, 1, 64);
+  r.addColorStop(0, 'rgba(0,0,0,0)'); r.addColorStop(1, 'rgba(0,0,0,1)'); g.fillStyle = r; g.fillRect(0, 0, 8, 64);
   return FADE;
 }
 
@@ -91,16 +96,17 @@ const SIZE = {
   soldier: { h: 1.03, w: 0.36, b: 1, up: 1.35, f: 0.3 }, grenadier: { h: 1.03, w: 0.36, b: 1, up: 1.4, f: 0.3 }, tanker: { h: 1.03, w: 0.5, b: 1, up: 1.35, f: 0.3 },
   viking: { h: 1.12, w: 0.4, b: 1.35, up: 1.7, f: 0.3 }, ballista: { h: 1.05, w: 0.75, b: 1.7, up: 1.7, f: 0.35 }, ape: { h: 0.95, w: 0.54, b: 1.2, up: 1.6, f: 0.3 },
   rhino: { h: 1.08, w: 1.05, b: 2.1, up: 1.9, f: 0.35 }, dog: { h: 1.16, w: 0.8, b: 2, up: 2.4, f: 0.3 }, chicken: { h: 1.55, w: 0.72, b: 1.9, up: 3, f: 0.2 }, eagle: { h: 1.02, w: 0.55, b: 2.3, up: 2.6, f: 0.2 },
+  saber: { h: 1.15, w: 0.85, b: 1.9, up: 2.2, f: 0.32 },
 };
 const DEF_SIZE = { h: 1.05, w: 0.5, b: 1.5, up: 1.8, f: 0.3 };
 export const wraithSize = (u) => SIZE[u.type] || DEF_SIZE;
 const DOWN = 0.55;
 const MAX_W = 2048, MAX_H = 2048;
-let AT = null, GC = null;
+let AT = null, GC = null, LC = null;
 
-// 화면에 그리기 전에 악령을 모두 한 장에 모아 그려 둠 (유닛마다 캔버스를 오가면 폰에서 느려짐)
+// 화면에 그리기 전에 악령을 모두 한 장에 모아 그려 둠. 그래픽카드로 그릴 땐 곁그림(GL2D.layer)에, 아니면 캔버스 2D에 (유닛마다 캔버스를 오가면 폰에서 느려짐)
 export function prepareWraiths(ctx, list, a) {
-  if (!AT) { AT = canvasOf(512, 512); GC = new GhostCtx(AT.getContext('2d')); }
+  const L = !!ctx.layer; if (!L && !AT) { AT = canvasOf(512, 512); GC = new GhostCtx(AT.getContext('2d')); }
   const m = ctx.getTransform();
   let k = Math.hypot(m.a, m.b) || 1, W = 0, Ht = 0;
   for (let tries = 0; tries < 12; tries++, k *= 0.82) {   // 다 안 들어가면 해상도를 낮춰 다시 배치
@@ -114,27 +120,33 @@ export function prepareWraiths(ctx, list, a) {
     Ht = y + row;
     if (Ht <= MAX_H && W <= MAX_W) break;
   }
-  if (AT.width < W || AT.height < Ht) { AT.width = Math.min(MAX_W, Math.max(AT.width, Math.ceil(W / 256) * 256)); AT.height = Math.min(MAX_H, Math.max(AT.height, Math.ceil(Ht / 256) * 256)); }
-  const g = GC.c;
-  g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, AT.width, AT.height);
+  if (!L && (AT.width < W || AT.height < Ht)) { AT.width = Math.min(MAX_W, Math.max(AT.width, Math.ceil(W / 256) * 256)); AT.height = Math.min(MAX_H, Math.max(AT.height, Math.ceil(Ht / 256) * 256)); }
+  if (L && (!LC || LC.c !== ctx)) LC = new GhostCtx(ctx);
+  const G = L ? LC : GC, g = G.c, was = useGLPaths(L);   // 캔버스 2D 모음 그림엔 Path2D로
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1;
+  if (L) g.layer(1, 0, 0, Math.min(W, MAX_W), Math.min(Ht, MAX_H)); else { g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, AT.width, AT.height); }
   for (const u of list) {
     const s = wraithSize(u), H = u.H, c = u._wr, ox = c.x + 1 + s.b * H * c.k, oy = c.y + 1 + s.up * H * c.k;
     g.save();
-    g.beginPath(); g.rect(c.x, c.y, c.w, c.h); g.clip();
+    if (L) g.layer(3, c.x, c.y, c.w, c.h); else { g.beginPath(); g.rect(c.x, c.y, c.w, c.h); g.clip(); }
     g.translate(ox, oy); g.scale(c.k, c.k); g.translate(-u.x, -u.y);
-    GC.eyes.length = 0; GC.pupil = 0; GC.eye = false;
-    const al = u.alpha; u.alpha = 1; u.draw(GC, a); u.alpha = al;
+    G.eyes.length = 0; G.pupil = 0; G.eye = false;
+    const al = u.alpha; u.alpha = 1; u.draw(G, a); u.alpha = al;
     g.restore();
     const e = c.eyes || (c.eyes = []); e.length = 0;
-    for (let i = 0; i < GC.eyes.length && i < 12; i += 3) e.push((GC.eyes[i] - ox) / c.k, (GC.eyes[i + 1] - oy) / c.k, GC.eyes[i + 2] / c.k);
-    // 발끝 지우기 (유닛 발밑 = 원점, 보간된 위치로)
-    const { ox: ix, oy: iy } = u.interp(a), f = s.f * s.h * H * c.k, fy = oy + iy * c.k;
-    c.ix = ix; c.iy = iy;
-    g.globalCompositeOperation = 'destination-out'; g.globalAlpha = 1;
-    g.drawImage(fadeSprite(), c.x, fy - f, c.w, f * 1.08);
-    const y1 = fy + f * 0.08 - 0.5; if (y1 < c.y + c.h) { g.fillStyle = '#000'; g.fillRect(c.x, y1, c.w, c.y + c.h - y1); }
-    g.globalCompositeOperation = 'source-over';
+    for (let i = 0; i < G.eyes.length && i < 12; i += 3) e.push((G.eyes[i] - ox) / c.k, (G.eyes[i + 1] - oy) / c.k, G.eyes[i + 2] / c.k);
+    const { ox: ix, oy: iy } = u.interp(a); c.ix = ix; c.iy = iy;
   }
+  // 발끝 지우기 (유닛 발밑 = 원점, 보간된 위치로)
+  if (L) g.layer(2); else g.globalCompositeOperation = 'destination-out';
+  g.globalAlpha = 1; g.fillStyle = '#000';
+  for (const u of list) {
+    const s = wraithSize(u), c = u._wr, f = s.f * s.h * u.H * c.k, fy = c.y + 1 + s.up * u.H * c.k + c.iy * c.k;
+    g.drawImage(fadeSprite(), 3, 0, 2, 64, c.x, fy - f, c.w, f * 1.08);
+    const y1 = fy + f * 0.08 - 0.5; if (y1 < c.y + c.h) g.fillRect(c.x, y1, c.w, c.y + c.h - y1);
+  }
+  if (L) g.layer(0); else g.globalCompositeOperation = 'source-over';
+  g.restore(); useGLPaths(was);
 }
 
 export function drawWraith(ctx, u) {
@@ -160,7 +172,7 @@ export function drawWraith(ctx, u) {
   // 몸: 솟아오를 땐 땅 위로 나온 만큼만
   const top = s.up * H, down = (1 - k) * h, full = top + DOWN * H, vis = k < 1 ? Math.max(0.01, top - down) : full;
   ctx.globalAlpha = al * ALPHA;
-  ctx.drawImage(AT, c.x + 1, c.y + 1, 2 * s.b * H * c.k, vis * c.k, -s.b * H - c.ix, -top + down - bob * k - lift - c.iy, 2 * s.b * H, vis);
+  ctx.drawImage(ctx.layer ? ctx.sheet : AT, c.x + 1, c.y + 1, 2 * s.b * H * c.k, vis * c.k, -s.b * H - c.ix, -top + down - bob * k - lift - c.iy, 2 * s.b * H, vis);
   ctx.globalAlpha = al;
   const e = c.eyes;
   for (let i = 0; i < e.length; i += 3) {
@@ -194,3 +206,14 @@ export function spiritBurst(P, x, y, H, n = 6, power = 1) {
 export function soulSpark(P, x, y, z, s) {
   for (let i = 0; i < 4; i++) P.spawn({ kind: 'custom', drawFn: drawMote, x, y: y + 0.02, z, vx: R(-60, 60), vy: R(-10, 10), vz: R(-30, 70), drag: 3, size: R(0.3, 0.6) * s, maxLife: R(0.25, 0.5) });
 }
+// 의식의 충격파: 바닥을 훑고 지나가는 빛 고리
+function drawWave(ctx, p, x, y, t) {
+  const e = 1 - (1 - t) ** 3, r = p.size * (0.15 + 0.85 * e), k = (1 - t) ** 1.3;
+  ctx.globalAlpha = 1; glow(ctx, x, y, r * 1.15, 0.55 * k, SOUL, r * 0.46);
+  for (const [w, a] of [[0.2, 0.22], [0.1, 0.4], [0.035, 0.9]]) {
+    ctx.globalAlpha = a * k; ctx.strokeStyle = `rgb(${SOUL})`; ctx.lineWidth = w * p.size * (1 - 0.5 * t);
+    ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.4, 0, 0, TAU); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+export function soulWave(P, x, y, r) { P.spawn({ kind: 'custom', drawFn: drawWave, x, y, size: r, maxLife: 0.6, layer: 'ground' }); }

@@ -196,7 +196,7 @@ function metal(dst, { base, dur, gain = 0.3, t = 0, ratios = [1, 2.41, 3.83, 5.2
 }
 
 // ---------- 소리 목록 ----------
-const PLACE_PITCH = { chicken: 900, ape: 330, soldier: 620, tanker: 440, viking: 400, dummy: 520, dragon: 230, ballista: 360, grenadier: 560, soulmage: 300, eagle: 480 };
+const PLACE_PITCH = { chicken: 900, ape: 330, soldier: 620, tanker: 440, viking: 400, dummy: 520, dragon: 230, ballista: 360, grenadier: 560, soulmage: 300, icewitch: 430, eagle: 480, golem: 210, mammoth: 170, trex: 210, saber: 300 };
 export function place(type, x) {
   if (!gate('place', 2, 0.04)) return;
   if (sample('place_' + type, x) || (type === 'viking' && sample('place_tanker', x)) || sample('place', x)) return;
@@ -266,6 +266,24 @@ export function rhinoRam(x, hit) {
   apeSlam(x, hit);
 }
 
+// 골렘: 기존의 묵직한 녹음을 나눠 씀 (samples/에 golem_이름.mp3를 넣으면 그걸로 바뀜)
+const golem = (name, alt, gain, max = 2, win = 0.09) => (x) => {
+  if (!gate('g_' + name, max, win) || sample('golem_' + name, x)) return;
+  if (sample(alt, x, gain)) return;
+  const d = out(x, gain);
+  tone(d, { f0: 100, f1: 40, dur: 0.24, gain: 0.7, a: 0.003 });
+  noise(d, { f0: 700, f1: 130, dur: 0.18, gain: 0.45 });
+};
+export const golemStep = golem('step', 'rhino_step', 0.7);
+export const golemSlam = golem('slam', 'ape_slam', 1.1);
+export const golemPunch = golem('punch', 'ape_step', 0.9);
+export const golemSwing = golem('swing', 'axe_swing', 0.8);
+export const golemDig = golem('dig', 'bolt_hit', 0.9);
+export const golemThrow = golem('throw', 'grenade_throw', 1.3);
+export const golemCrack = golem('crack', 'shield_break', 0.7);
+export const golemCrumble = golem('crumble', 'fall_heavy', 1.2);
+export const boulderLand = golem('boulder', 'ape_slam', 0.9);
+
 // 드래곤 불 뿜기: 낮은 바람 소리 (부드럽게, 높은 소리 없이)
 export function dragonFire(x) {
   if (!gate('dfire', 1, 0.5)) return;
@@ -273,6 +291,92 @@ export function dragonFire(x) {
   const d = out(x, 0.55);
   noise(d, { f0: 300, f1: 900, ftype: 'lowpass', q: 0.7, dur: 1.0, gain: 0.5, a: 0.15 });
   noise(d, { f0: 150, f1: 400, ftype: 'lowpass', q: 0.7, dur: 0.9, gain: 0.4, a: 0.1 });
+}
+
+// 매머드: 나팔 같은 울음 / 앞발 구르기 / 발 디딤
+export function mammothCall(x) {
+  if (!gate('mcall', 2, 0.6)) return;
+  if (sample('mammoth_call', x)) return;
+  const d = out(x, 0.7), f = ac.createBiquadFilter();
+  f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 0.9; f.connect(d);
+  tone(f, { f0: 300, f1: 560, dur: 0.3, type: 'sawtooth', gain: 0.4, a: 0.03 });
+  tone(f, { f0: 545, f1: 400, dur: 0.6, type: 'sawtooth', gain: 0.42, a: 0.05, t: 0.22 });
+  tone(f, { f0: 275, f1: 205, dur: 0.6, type: 'square', gain: 0.14, a: 0.05, t: 0.22 });
+  noise(d, { f0: 1200, f1: 700, ftype: 'bandpass', q: 1.2, dur: 0.7, gain: 0.16, a: 0.05 });
+}
+export function mammothStomp(x) {
+  if (!gate('mstomp', 2, 0.15)) return;
+  if (sample('mammoth_stomp', x)) return;
+  if (sample('fall_heavy', x)) { sample('ape_slam', x); return; }
+  apeSlam(x, true);
+}
+export function mammothStep(x, k) {
+  if (!gate('mstep', 3, 0.09)) return;
+  if (sample('mammoth_step', x) || sample('rhino_step', x, 0.55 + 0.45 * k)) return;
+  apeStep(x);
+}
+
+// 티라노: 포효 (낮게 끓는 울림 + 거친 숨) / 턱 다무는 소리 / 발 디딤
+export function trexRoar(x) {
+  if (!gate('troar', 2, 0.5)) return;
+  if (sample('trex_roar', x)) return;
+  const d = out(x, 0.8), f = ac.createBiquadFilter();
+  f.type = 'lowpass'; f.frequency.value = 620; f.Q.value = 3; f.connect(d);
+  tone(f, { f0: 78, f1: 52, dur: 1.1, type: 'sawtooth', gain: 0.55, a: 0.09 });
+  tone(f, { f0: 117, f1: 73, dur: 1.0, type: 'sawtooth', gain: 0.35, a: 0.12 });
+  tone(f, { f0: 83, f1: 49, dur: 1.1, type: 'square', gain: 0.2, a: 0.1 });
+  noise(d, { f0: 420, f1: 180, ftype: 'bandpass', q: 0.8, dur: 1.0, gain: 0.55, a: 0.1 });
+}
+export function trexBite(x, hit) {
+  if (!gate('tbite', 3, 0.08)) return;
+  if (sample('trex_bite', x)) return;
+  const d = out(x, 0.75);
+  noise(d, { f0: 1500, f1: 500, ftype: 'bandpass', q: 1.4, dur: 0.05, gain: 0.55 });
+  tone(d, { f0: hit ? 130 : 170, f1: 60, dur: hit ? 0.13 : 0.06, gain: hit ? 0.6 : 0.25, a: 0.002 });
+}
+export function trexStep(x, run) {
+  if (!gate('tstep', 3, 0.08)) return;
+  if (sample('trex_step', x) || sample('rhino_step', x, 0.7 + 0.4 * run)) return;
+  apeStep(x);
+}
+
+// 검치호: 목을 긁는 으르렁 / 뛰어오름 / 앞발 / 송곳니가 박히는 소리 / 발 디딤
+export function saberGrowl(x) {
+  if (!gate('sgrowl', 2, 0.35)) return;
+  if (sample('saber_growl', x)) return;
+  const d = out(x, 0.6), f = ac.createBiquadFilter();
+  f.type = 'lowpass'; f.frequency.value = 900; f.Q.value = 2; f.connect(d);
+  tone(f, { f0: 96, f1: 70, dur: 0.42, type: 'sawtooth', gain: 0.4, a: 0.05 });
+  tone(f, { f0: 131, f1: 88, dur: 0.36, type: 'sawtooth', gain: 0.22, a: 0.07 });
+  noise(d, { f0: 700, f1: 320, ftype: 'bandpass', q: 0.9, dur: 0.4, gain: 0.4, a: 0.05 });
+}
+export function saberLeap(x) {
+  if (!gate('sleap', 2, 0.15)) return;
+  if (sample('saber_leap', x)) return;
+  const d = out(x, 0.6);
+  tone(d, { f0: 150, f1: 270, dur: 0.12, type: 'sawtooth', gain: 0.2, a: 0.02 });
+  tone(d, { f0: 270, f1: 95, dur: 0.34, type: 'sawtooth', gain: 0.24, a: 0.1 });
+  noise(d, { f0: 420, f1: 1300, ftype: 'bandpass', q: 0.9, dur: 0.32, gain: 0.45, a: 0.06 });
+}
+export function saberClaw(x, hit) {
+  if (!gate('sclaw', 3, 0.07)) return;
+  if (sample('saber_claw', x)) return;
+  const d = out(x, 0.55);
+  noise(d, { f0: 900, f1: 3000, ftype: 'bandpass', q: 1.2, dur: 0.1, gain: 0.4, a: 0.02 });
+  if (hit) { noise(d, { f0: 2200, f1: 700, ftype: 'bandpass', q: 1.5, dur: 0.07, gain: 0.45 }); tone(d, { f0: 170, f1: 80, dur: 0.08, gain: 0.35 }); }
+}
+export function saberBite(x, hit) {
+  if (!gate('sbite', 3, 0.08)) return;
+  if (sample('saber_bite', x)) return;
+  const d = out(x, 0.75);
+  noise(d, { f0: 3400, f1: 1100, ftype: 'bandpass', q: 1.8, dur: 0.05, gain: 0.5 });
+  tone(d, { f0: hit ? 150 : 200, f1: 55, dur: hit ? 0.16 : 0.06, gain: hit ? 0.65 : 0.2, a: 0.002 });
+  if (hit) noise(d, { f0: 620, f1: 200, dur: 0.14, gain: 0.4 });
+}
+export function saberStep(x) {
+  if (!gate('sstep', 2, 0.12)) return;
+  const d = out(x, 0.2);
+  noise(d, { f0: 420, f1: 150, dur: 0.07, gain: 0.45 });
 }
 
 // 솔져 소총
@@ -339,6 +443,10 @@ export function soulRaise(x) {
   tone(d, { f0: 185, f1: 247, dur: 0.75, gain: 0.12, a: 0.34 });
   noise(d, { f0: 200, f1: 700, ftype: 'bandpass', q: 1.5, dur: 0.75, gain: 0.35, a: 0.35 });
 }
+export function soulSlam(x) {   // 의식 끝에 지팡이로 땅을 찍음 (고릴라 발 딛는 녹음을 같이 씀)
+  if (!gate('soulslam', 2, 0.2)) return;
+  sample('ape_step', x, 1.3);
+}
 export function soulBolt(x) {
   if (!gate('soulbolt', 2, 0.1)) return;
   if (sample('soul_bolt', x)) return;
@@ -350,6 +458,53 @@ export function soulHit(x) {
   if (!gate('soulhit', 2, 0.08)) return;
   if (sample('soul_hit', x)) return;
   tone(out(x, 0.22), { f0: 260, f1: 130, dur: 0.12, gain: 0.4, a: 0.004 });
+}
+
+// 얼음마녀: 창 쏘기(짧은 바람) / 박힘(잔 얼음이 바스러짐) / 다 언 적이 깨짐 / 얼음상이 부서짐 / 서리 폭발. 높은 유리 소리는 피함
+export function iceShot(x) {
+  if (!gate('iceshot', 3, 0.05)) return;
+  if (sample('ice_shot', x)) return;
+  const d = out(x, 0.32);
+  noise(d, { f0: 700, f1: 2000, ftype: 'bandpass', q: 1.6, dur: 0.13, gain: 0.5, a: 0.02 });
+  tone(d, { f0: 520, f1: 760, dur: 0.09, gain: 0.16, a: 0.01 });
+}
+function crackle(d, n, f, span, gain) { for (let i = 0; i < n; i++) noise(d, { f0: f * rnd(0.7, 1.3), ftype: 'bandpass', q: 3, dur: 0.03, gain: gain * rnd(0.5, 1), a: 0.001, t: i ? rnd(0, span) : 0 }); }
+export function iceHit(x) {
+  if (!gate('icehit', 3, 0.05)) return;
+  if (sample('ice_hit', x)) return;
+  const d = out(x, 0.4);
+  crackle(d, 3, 1900, 0.06, 0.7); tone(d, { f0: 300, f1: 150, dur: 0.07, gain: 0.35, a: 0.002 });
+}
+export function iceBurst(x) {
+  if (!gate('iceburst', 2, 0.09)) return;
+  if (sample('ice_burst', x)) return;
+  const d = out(x, 0.65);
+  tone(d, { f0: 190, f1: 60, dur: 0.2, gain: 0.7, a: 0.002 }); crackle(d, 8, 1700, 0.22, 0.75); noise(d, { f0: 1500, f1: 400, dur: 0.16, gain: 0.4 });
+}
+export function iceBreak(x, big) {
+  if (!gate('icebreak', 3, 0.07)) return;
+  if (sample('ice_break', x)) return;
+  const d = out(x, big ? 0.7 : 0.45);
+  crackle(d, big ? 9 : 6, big ? 1300 : 1700, 0.25, 0.7); tone(d, { f0: big ? 130 : 180, f1: 60, dur: 0.14, gain: 0.45, a: 0.002 });
+}
+export function iceCharge(x) {
+  if (!gate('icecharge', 2, 0.2)) return;
+  if (sample('ice_charge', x)) return;
+  noise(out(x, 0.4), { f0: 300, f1: 1200, ftype: 'bandpass', q: 1.4, dur: 0.26, gain: 0.5, a: 0.2 });
+}
+export function iceNova(x) {
+  if (!gate('icenova', 2, 0.15)) return;
+  if (sample('ice_nova', x)) return;
+  const d = out(x, 0.8);
+  tone(d, { f0: 150, f1: 42, dur: 0.34, gain: 0.8, a: 0.003 }); noise(d, { f0: 1800, f1: 260, dur: 0.4, gain: 0.55 }); crackle(d, 9, 1500, 0.3, 0.55);
+}
+// 얼음마녀가 날아오르는 바람
+export function iceFly(x) {
+  if (!gate('icefly', 2, 0.2)) return;
+  if (sample('ice_fly', x)) return;
+  const d = out(x, 0.6);
+  noise(d, { f0: 260, f1: 1300, ftype: 'bandpass', q: 1.1, dur: 0.55, gain: 0.6, a: 0.16 });
+  tone(d, { f0: 180, f1: 420, dur: 0.4, gain: 0.14, a: 0.12 });
 }
 
 // 독수리: 날갯짓 / 내리꽂는 바람 소리 / 발톱으로 채는 소리 (높은 울음소리는 넣지 않음)

@@ -6,10 +6,9 @@ import * as SFX from '../audio/Sfx.js';
 //  - 팀전: 같은 팀의 영혼만 / 개인전: 편이 없으므로 죽은 유닛 모두의 영혼
 //  - 악령: 원래 유닛에 wraith 표시를 단 것. 약해진 체력, 정해진 시간 뒤 사라짐, 겁이 없고 불에 안 탐, 다시 죽으면 끝
 //  - 주인 영혼 주술사가 죽으면 그 악령도 모두 사라짐
-//  defs의 soul: 악령 하나에 필요한 영혼 수 (기본 1, 닭 2, 0이면 영혼이 안 나옴)
+//  한 마리가 죽으면 악령도 하나. defs에 soul: 0이면 영혼이 안 나옴
 const RISE = 0.45, V0 = 130, VMAX = 620, ACC = 900;
 const FADE = 0.65;   // 악령이 흩어지는 시간(초)
-export const soulNeed = (type) => DEFS[type].soul ?? 1;
 
 export class Souls {
   constructor(world) { this.world = world; this.list = []; this.bolts = []; }
@@ -19,7 +18,7 @@ export class Souls {
   onDeath(u) {
     if (u.wraith) { spiritBurst(this.world.particles, u.x, u.y, u.H, 5); return; }
     if (u.type === 'soulmage') { this.release(u); return; }
-    if (!soulNeed(u.type)) return;
+    if (DEFS[u.type].soul === 0) return;
     const m = this.pick(u);
     if (!m) return;
     u.ghosted = true;   // 원래 나오던 흰 유령 대신 영혼이 나옴
@@ -74,8 +73,8 @@ export class Souls {
     if (this.bolts.some((b) => b.dead)) this.bolts = this.bolts.filter((b) => !b.dead);
   }
 
-  // 악령 만들기
-  raise(m, type, x, y) {
+  // 악령 만들기. n = 한꺼번에 되살리는 수 (많으면 연기를 줄임)
+  raise(m, type, x, y, n = 1) {
     const w = this.world, d = m.def, b = w.bounds;
     const u = w.spawn(type, Math.max(b.x0, Math.min(b.x1, x)), Math.max(b.y0, Math.min(b.y1, y)), m.team);
     u.wraith = true; u.owner = m;
@@ -86,7 +85,7 @@ export class Souls {
     if (u.stubborn !== undefined) u.stubborn = true;
     if (u.popT !== undefined) u.popT = 9;
     if (m.team == null) { u.facing = m.facing; }
-    spiritBurst(w.particles, u.x, u.y, u.H, 4, 0.8);
+    spiritBurst(w.particles, u.x, u.y, u.H, n > 24 ? 1 : n > 10 ? 2 : 4, 0.8);
     return u;
   }
   // 악령 한 프레임. true를 돌려주면 유닛 자신의 update를 건너뜀 (솟아오르는 중·흩어지는 중)
