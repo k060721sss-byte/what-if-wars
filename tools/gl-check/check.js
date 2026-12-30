@@ -1,12 +1,12 @@
 // WebGL 그리기(gfx/GL2D.js)가 캔버스 2D와 같은 그림을 내는지 자세 시트의 모든 칸으로 비교
-//  npm run dev 후 /tools/gl-check/?u=trex&s=0.75  → 가장 많이 다른 칸들을 [2D | GL | 차이]로 보여 줌. 결과 숫자는 window.__done
+//  npm run dev 후 /tools/gl-check/?u=trex&s=0.75  (일부 칸만 &only=이름, 칸 크기 &w=·&h=) → 가장 많이 다른 칸들을 [2D | GL | 차이]로 보여 줌. 결과 숫자는 window.__done
 import { World } from '../../src/core/World.js';
 import { GL2D } from '../../src/gfx/GL2D.js';
 import { installDeterminism, seed, simRun } from '../../src/core/rng.js';
 import { SHEETS } from '../pose-sheet/scenes.js';
 
 const q = new URLSearchParams(location.search), type = q.get('u') || 'soldier', S = +(q.get('s') || 1.2), top = +(q.get('n') || 4);
-const sheet = SHEETS[type], CW = Math.ceil((sheet.w || 150) * S), CH = Math.ceil((sheet.h || 130) * S);
+const sheet = SHEETS[type], CW = Math.ceil(+(q.get('w') || sheet.w || 150) * S), CH = Math.ceil(+(q.get('h') || sheet.h || 130) * S);
 const mk = () => { const c = document.createElement('canvas'); c.width = CW; c.height = CH; return c; };
 const g2 = mk().getContext('2d', { willReadFrequently: true }), gl = new GL2D(mk(), true), rd = mk().getContext('2d', { willReadFrequently: true });
 installDeterminism();
@@ -35,6 +35,7 @@ for (const c of sheet.cells) {
   }
   res.push({ n: c.n, A, B, D, big: big / Math.max(1, ink) * 100, avg: sum / Math.max(1, ink), st: { ...gl.stats } });
 }
+if(q.has("only"))for(let i=res.length;i--;)if(!res[i].n.includes(q.get("only")))res.splice(i,1);
 res.sort((a, b) => b.big - a.big);
 const cv = document.getElementById('c'), g = cv.getContext('2d'), k = Math.min(top, res.length);
 cv.width = CW * 3 + 8; cv.height = (CH + 18) * k; g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);

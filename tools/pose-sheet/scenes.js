@@ -141,6 +141,7 @@ export const SHEETS = {
     { n: '서리 웅크림', at: [40, 0], init: (u) => { u.novaCD = 0; }, when: (u) => u.act === 'nova' && u.state === 'windup' && u.stateTime > .2 }, { n: '서리 폭발', at: [40, 0], init: (u) => { u.novaCD = 0; }, when: (u) => u.act === 'nova' && u.state === 'strike' && u.stateTime > .1, fx: 1 },
     { n: '도망', at: [40, 0], foe: 'ape', init: (u) => { u.neverFlee = false; u.fear = 100; u.novaCD = 9; }, when: after(35) },
     { n: '얼음상', fx: 1, init: kill(1), when: (u) => u.stateTime > .25 }, { n: '부서짐', fx: 1, init: kill(1), when: (u) => u.stateTime > .41 },
+    ...[.2, .45, .7].map((k) => ({ n: `비행 ${k}`, at: [40, 0], fx: 1, cy: .9, init: (u) => { u.flyCD = 0; }, when: (u) => { u.flyN = u.fly ? (u.flyN || 0) + 1 / 60 : 0; return u.flyN > k; } })),
     ...dirs('대기', 900, after(70)), ...dirs('겨누기', 350, st('windup', .35)), ...dirs('쏘기', 350, st('strike', .2)), ...dirs('이동', 1500, after(75)),
   ] },
   eagle: { w: 200, h: 270, cols: 7, cy: .86, cells: [
