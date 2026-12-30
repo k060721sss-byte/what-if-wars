@@ -666,8 +666,10 @@ export const DEFS = {
     name: '얼음마녀',
     ranged: true,        // 방패병 호위 대상
     height: 64,          // 머리 꼭대기까지 약 0.9H (모자는 이보다 위로 나옴)
-    hover: 0.035,        // ×H, 떠 있는 높이
-    hp: 140,
+    flies: true,
+    hover: 0.13,         // ×H, 평소 땅에서 떠 있는 높이 (공격은 그대로 맞음)
+    flight: { alt: 1.9, rise: 0.45, drop: 0.55, speed: 175, min: 2, max: 2.8, far: [4.5, 6.5], bend: 0.38, from: 0.3, shots: 4, cooldown: 10, novaWait: 2.5, rest: 0.6, trail: 0.65 },   // alt·far ×H. 적이 붙으면 날아 넘어감 (units/iceFlight.js)
+    hp: 150,
     mass: 1,
     speed: 46,           // px/s (솔져 52)
     accel: 200,
@@ -682,8 +684,8 @@ export const DEFS = {
     closeMax: 0.5,       //  이만큼(초) 벗어나지 못하면 그냥 쏨
     castMove: 0.25,      // 쏘는 동안 이동 속도 배수
     lance: { windup: 0.42, strike: 0.44, gap: 0.16, recover: 0.3, cooldown: 0.7, grow: 0.65, damage: 21, knock: 45, speed: 520, chill: 0.5, len: 24 },   // 세 개를 gap초 간격으로
-    shatter: { damage: 42, splash: 38, r: 86, knock: 130, chill: 0.35, left: 0.35 },   // 다 언 적이 또 맞으면 깨짐. left = 깨진 뒤 남는 냉기
-    nova: { from: 0.75, windup: 0.26, strike: 0.14, recover: 0.2, cooldown: 5, r: 1.75, damage: 24, knock: 620, chill: 1, dash: 0.55 },   // from·r ×H
+    shatter: { damage: 42, splash: 28, r: 80, knock: 130, chill: 0.35, left: 0.35 },   // 다 언 적이 또 맞으면 깨짐. left = 깨진 뒤 남는 냉기
+    nova: { from: 0.75, fly: 1.25, windup: 0.26, strike: 0.14, recover: 0.2, cooldown: 5, r: 1.75, damage: 20, knock: 520, chill: 0.7, dash: 0.55 },   // from·r ×H
     spring: { f: 2.6, z: 0.6 },
     colors: { robe: '#4d6480', robeFar: '#3c4f66', sleeve: '#5a7391', belt: '#2f3d50', band: '#a3c9d6', hair: '#c3d3d6', skin: '#e6c6ac', hat: '#435872', staff: '#6d5238' },
   },

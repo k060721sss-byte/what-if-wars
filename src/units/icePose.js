@@ -9,6 +9,8 @@ export const POSE = {
   gather: { rx: 0.22, ry: -0.36, lx: 0.2, ly: -0.32, ls: 0.08, sa: 0, lean: 0.12, head: 0.18 },         // 서리 폭발: 웅크림
   nova: { rx: 0.3, ry: -0.66, lx: 0.24, ly: -0.68, ls: 0.24, sa: 0.1, lean: -0.12, head: -0.2 },        // 두 팔을 벌려 터뜨림
   flee: { rx: 0.26, ry: -0.38, lx: 0.12, ly: -0.42, ls: 0.12, sa: 0.44, lean: 0.27, head: -0.12 },
+  fly: { rx: 0.36, ry: -0.42, lx: -0.14, ly: -0.42, ls: 0.16, sa: 0.85, lean: 0.24, head: -0.16 },     // 지팡이를 앞세워 날아감
+  flycast: { rx: 0.42, ry: -0.56, lx: -0.12, ly: -0.52, ls: 0.2, sa: 1, lean: 0.18, head: 0.02 },
   hit: { rx: 0.27, ry: -0.5, lx: 0.16, ly: -0.52, ls: 0.16, sa: -0.12, lean: -0.17, head: -0.16 },
   stun: { rx: 0.24, ry: -0.34, lx: 0.08, ly: -0.26, ls: 0.12, sa: 0.24, lean: 0.17, head: 0.34 },
 };

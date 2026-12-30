@@ -498,6 +498,14 @@ export function iceNova(x) {
   const d = out(x, 0.8);
   tone(d, { f0: 150, f1: 42, dur: 0.34, gain: 0.8, a: 0.003 }); noise(d, { f0: 1800, f1: 260, dur: 0.4, gain: 0.55 }); crackle(d, 9, 1500, 0.3, 0.55);
 }
+// 얼음마녀가 날아오르는 바람
+export function iceFly(x) {
+  if (!gate('icefly', 2, 0.2)) return;
+  if (sample('ice_fly', x)) return;
+  const d = out(x, 0.6);
+  noise(d, { f0: 260, f1: 1300, ftype: 'bandpass', q: 1.1, dur: 0.55, gain: 0.6, a: 0.16 });
+  tone(d, { f0: 180, f1: 420, dur: 0.4, gain: 0.14, a: 0.12 });
+}
 
 // 독수리: 날갯짓 / 내리꽂는 바람 소리 / 발톱으로 채는 소리 (높은 울음소리는 넣지 않음)
 export function wingFlap(x) {
