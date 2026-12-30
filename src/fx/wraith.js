@@ -81,9 +81,9 @@ function wispSheet() {
 let FADE = null;   // 발끝이 연기처럼 사라지게 지우는 세로 그라데이션
 function fadeSprite() {
   if (FADE) return FADE;
-  FADE = canvasOf(1, 64);
+  FADE = canvasOf(8, 64);
   const g = FADE.getContext('2d'), r = g.createLinearGradient(0, 0, 0, 64);
-  r.addColorStop(0, 'rgba(0,0,0,0)'); r.addColorStop(1, 'rgba(0,0,0,1)'); g.fillStyle = r; g.fillRect(0, 0, 1, 64);
+  r.addColorStop(0, 'rgba(0,0,0,0)'); r.addColorStop(1, 'rgba(0,0,0,1)'); g.fillStyle = r; g.fillRect(0, 0, 8, 64);
   return FADE;
 }
 
@@ -99,11 +99,11 @@ const DEF_SIZE = { h: 1.05, w: 0.5, b: 1.5, up: 1.8, f: 0.3 };
 export const wraithSize = (u) => SIZE[u.type] || DEF_SIZE;
 const DOWN = 0.55;
 const MAX_W = 2048, MAX_H = 2048;
-let AT = null, GC = null;
+let AT = null, GC = null, LC = null;
 
-// 화면에 그리기 전에 악령을 모두 한 장에 모아 그려 둠 (유닛마다 캔버스를 오가면 폰에서 느려짐)
+// 화면에 그리기 전에 악령을 모두 한 장에 모아 그려 둠. 그래픽카드로 그릴 땐 곁그림(GL2D.layer)에, 아니면 캔버스 2D에 (유닛마다 캔버스를 오가면 폰에서 느려짐)
 export function prepareWraiths(ctx, list, a) {
-  if (!AT) { AT = canvasOf(512, 512); GC = new GhostCtx(AT.getContext('2d')); }
+  const L = !!ctx.layer; if (!L && !AT) { AT = canvasOf(512, 512); GC = new GhostCtx(AT.getContext('2d')); }
   const m = ctx.getTransform();
   let k = Math.hypot(m.a, m.b) || 1, W = 0, Ht = 0;
   for (let tries = 0; tries < 12; tries++, k *= 0.82) {   // 다 안 들어가면 해상도를 낮춰 다시 배치
@@ -117,28 +117,33 @@ export function prepareWraiths(ctx, list, a) {
     Ht = y + row;
     if (Ht <= MAX_H && W <= MAX_W) break;
   }
-  if (AT.width < W || AT.height < Ht) { AT.width = Math.min(MAX_W, Math.max(AT.width, Math.ceil(W / 256) * 256)); AT.height = Math.min(MAX_H, Math.max(AT.height, Math.ceil(Ht / 256) * 256)); }
-  const g = GC.c, was = useGLPaths(false);   // 이 모음 그림은 늘 캔버스 2D로 그림
-  g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, AT.width, AT.height);
+  if (!L && (AT.width < W || AT.height < Ht)) { AT.width = Math.min(MAX_W, Math.max(AT.width, Math.ceil(W / 256) * 256)); AT.height = Math.min(MAX_H, Math.max(AT.height, Math.ceil(Ht / 256) * 256)); }
+  if (L && (!LC || LC.c !== ctx)) LC = new GhostCtx(ctx);
+  const G = L ? LC : GC, g = G.c, was = useGLPaths(L);   // 캔버스 2D 모음 그림엔 Path2D로
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1;
+  if (L) g.layer(1, 0, 0, Math.min(W, MAX_W), Math.min(Ht, MAX_H)); else { g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, AT.width, AT.height); }
   for (const u of list) {
     const s = wraithSize(u), H = u.H, c = u._wr, ox = c.x + 1 + s.b * H * c.k, oy = c.y + 1 + s.up * H * c.k;
     g.save();
-    g.beginPath(); g.rect(c.x, c.y, c.w, c.h); g.clip();
+    if (L) g.layer(3, c.x, c.y, c.w, c.h); else { g.beginPath(); g.rect(c.x, c.y, c.w, c.h); g.clip(); }
     g.translate(ox, oy); g.scale(c.k, c.k); g.translate(-u.x, -u.y);
-    GC.eyes.length = 0; GC.pupil = 0; GC.eye = false;
-    const al = u.alpha; u.alpha = 1; u.draw(GC, a); u.alpha = al;
+    G.eyes.length = 0; G.pupil = 0; G.eye = false;
+    const al = u.alpha; u.alpha = 1; u.draw(G, a); u.alpha = al;
     g.restore();
     const e = c.eyes || (c.eyes = []); e.length = 0;
-    for (let i = 0; i < GC.eyes.length && i < 12; i += 3) e.push((GC.eyes[i] - ox) / c.k, (GC.eyes[i + 1] - oy) / c.k, GC.eyes[i + 2] / c.k);
-    // 발끝 지우기 (유닛 발밑 = 원점, 보간된 위치로)
-    const { ox: ix, oy: iy } = u.interp(a), f = s.f * s.h * H * c.k, fy = oy + iy * c.k;
-    c.ix = ix; c.iy = iy;
-    g.globalCompositeOperation = 'destination-out'; g.globalAlpha = 1;
-    g.drawImage(fadeSprite(), c.x, fy - f, c.w, f * 1.08);
-    const y1 = fy + f * 0.08 - 0.5; if (y1 < c.y + c.h) { g.fillStyle = '#000'; g.fillRect(c.x, y1, c.w, c.y + c.h - y1); }
-    g.globalCompositeOperation = 'source-over';
+    for (let i = 0; i < G.eyes.length && i < 12; i += 3) e.push((G.eyes[i] - ox) / c.k, (G.eyes[i + 1] - oy) / c.k, G.eyes[i + 2] / c.k);
+    const { ox: ix, oy: iy } = u.interp(a); c.ix = ix; c.iy = iy;
   }
-  useGLPaths(was); AT.ver = (AT.ver || 0) + 1;
+  // 발끝 지우기 (유닛 발밑 = 원점, 보간된 위치로)
+  if (L) g.layer(2); else g.globalCompositeOperation = 'destination-out';
+  g.globalAlpha = 1; g.fillStyle = '#000';
+  for (const u of list) {
+    const s = wraithSize(u), c = u._wr, f = s.f * s.h * u.H * c.k, fy = c.y + 1 + s.up * u.H * c.k + c.iy * c.k;
+    g.drawImage(fadeSprite(), 3, 0, 2, 64, c.x, fy - f, c.w, f * 1.08);
+    const y1 = fy + f * 0.08 - 0.5; if (y1 < c.y + c.h) g.fillRect(c.x, y1, c.w, c.y + c.h - y1);
+  }
+  if (L) g.layer(0); else g.globalCompositeOperation = 'source-over';
+  g.restore(); useGLPaths(was);
 }
 
 export function drawWraith(ctx, u) {
@@ -164,7 +169,7 @@ export function drawWraith(ctx, u) {
   // 몸: 솟아오를 땐 땅 위로 나온 만큼만
   const top = s.up * H, down = (1 - k) * h, full = top + DOWN * H, vis = k < 1 ? Math.max(0.01, top - down) : full;
   ctx.globalAlpha = al * ALPHA;
-  ctx.drawImage(AT, c.x + 1, c.y + 1, 2 * s.b * H * c.k, vis * c.k, -s.b * H - c.ix, -top + down - bob * k - lift - c.iy, 2 * s.b * H, vis);
+  ctx.drawImage(ctx.layer ? ctx.sheet : AT, c.x + 1, c.y + 1, 2 * s.b * H * c.k, vis * c.k, -s.b * H - c.ix, -top + down - bob * k - lift - c.iy, 2 * s.b * H, vis);
   ctx.globalAlpha = al;
   const e = c.eyes;
   for (let i = 0; i < e.length; i += 3) {

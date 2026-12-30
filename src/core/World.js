@@ -313,13 +313,13 @@ export class World {
   render(ctx, a, debug) {
     ctx.save();
     ctx.translate(this.camera.ox, this.camera.oy);
-    const pool = this.particles.pool;
+    const pool = this.particles.pool, wr = this.wraiths; wr.length = 0;
+    for (const u of this.units) if (u.wraith) wr.push(u);
+    if (wr.length) prepareWraiths(ctx, wr, a);   // 화면에 아무것도 안 그렸을 때 먼저
     if (this.teamMode) this.drawMidLine(ctx);
     for (const p of pool) if (p.on && p.layer === 'ground') drawParticle(ctx, p);
-    const wr = this.wraiths; wr.length = 0;
-    for (const u of this.units) if (u.wraith) wr.push(u); else if ((!this.manyChick || u.type !== 'chicken') && !u.heldBy) u.drawShadow(ctx, a);
+    for (const u of this.units) if (!u.wraith && (!this.manyChick || u.type !== 'chicken') && !u.heldBy) u.drawShadow(ctx, a);
     if (this.manyChick) drawChickShadows(ctx, this.units, a);
-    if (wr.length) prepareWraiths(ctx, wr, a);
     this.boulders.drawShadows(ctx);
     this.drawTeamRings(ctx, a);
     // y 정렬: 아래쪽이 앞

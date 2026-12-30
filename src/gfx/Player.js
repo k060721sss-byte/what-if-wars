@@ -1,7 +1,7 @@
 // 적어 둔 그리기 명령(gfx/Tape.js)을 읽어 GL2D로 그림
 import { GL2D } from './GL2D.js';
 import { GLPath } from './paths.js';
-import { MAT, BEGIN, CLOSE, MOVE, LINE, QUAD, CUBIC, ELLIPSE, RING, LOOP, USE, FILL, STROKE, CLIP, SAVE, RESTORE, RECT, IMAGE, DEF } from './ops.js';
+import { MAT, BEGIN, CLOSE, MOVE, LINE, QUAD, CUBIC, ELLIPSE, RING, LOOP, USE, FILL, STROKE, CLIP, SAVE, RESTORE, RECT, IMAGE, DEF, LAYER } from './ops.js';
 
 const CAPS = ['butt', 'round', 'square'], JOINS = ['miter', 'round', 'bevel'];
 export class Player extends GL2D {
@@ -45,7 +45,8 @@ export class Player extends GL2D {
       case SAVE: this.save(); break;
       case RESTORE: this.restore(); break;
       case RECT: s.fill = B[i]; this.pa = B[i + 1]; this.fillRect(B[i + 2], B[i + 3], B[i + 4], B[i + 5]); i += 6; break;
-      case IMAGE: s.alpha = B[i + 1]; this.drawImage(this.imgs.get(B[i]), B[i + 2], B[i + 3], B[i + 4], B[i + 5], B[i + 6], B[i + 7], B[i + 8], B[i + 9]); s.alpha = 1; i += 10; break;
+      case IMAGE: s.alpha = B[i + 1]; this.drawImage(B[i] ? this.imgs.get(B[i]) : this.sheet, B[i + 2], B[i + 3], B[i + 4], B[i + 5], B[i + 6], B[i + 7], B[i + 8], B[i + 9]); s.alpha = 1; i += 10; break;
+      case LAYER: this.layer(B[i], B[i + 1], B[i + 2], B[i + 3], B[i + 4]); i += 5; break;
       case DEF: i += 1 + B[i]; break;
       default: throw new Error('모르는 명령 ' + B[i - 1]);
     }

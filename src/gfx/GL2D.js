@@ -122,6 +122,7 @@ export class GL2D {
     this.runs = []; this.rn = 0; this.run0 = 0;
     this.topo = new Map();
     this.stats = { draws: 0, verts: 0, exact: 0, ear: 0 };
+    this.sheet = { width: 0, height: 0 }; this.tw = this.th = 0; this.fbo = null; this.bx = this.bx0 = null; this.keep = 1;   // 곁그림(layer), 지금 그리는 곳의 크기
     this.init();
   }
   init() {
@@ -131,6 +132,7 @@ export class GL2D {
     gl.linkProgram(pr);
     if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error('셰이더 실패: ' + gl.getProgramInfoLog(pr));
     gl.useProgram(pr); this.us = gl.getUniformLocation(pr, 's'); this.ub = gl.getUniformLocation(pr, 'b'); this.uc = gl.getUniformLocation(pr, 'c0'); this.uh = gl.getUniformLocation(pr, 'H'); this.um = gl.getUniformLocation(pr, 'mk'); gl.uniform1i(gl.getUniformLocation(pr, 'm'), 2); gl.uniform1i(gl.getUniformLocation(pr, 'D'), 1); gl.uniform1i(gl.getUniformLocation(pr, 'i'), 0);
+    this.lay = null; this.sheet.width = this.sheet.height = 0;
     this.data = []; this.turn = 0;   // 기록 텍스처 셋을 돌려 씀: 아직 그리는 중인 것을 덮어쓰느라 기다리지 않게
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.disable(gl.DITHER); gl.disable(gl.CULL_FACE);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
@@ -169,8 +171,8 @@ export class GL2D {
     const s = this.st; this.sp = 0; s.copy(FRESH);
     this.n = this.rn = this.run0 = 0; this.nextClip = 1; this.dropMasks(); this.curTex = this.atlas; this.owner = null; this.beginPath();
     const st = this.stats; st.draws = st.verts = st.exact = st.ear = 0;
-    const gl = this.gl;
-    gl.viewport(0, 0, this.canvas.width, this.canvas.height); gl.disable(gl.STENCIL_TEST); gl.stencilMask(255); gl.clearStencil(0); gl.clearColor(0.957, 0.941, 0.902, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+    const gl = this.gl; this.tw = this.canvas.width; this.th = this.canvas.height; this.fbo = this.bx = this.bx0 = null; gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.viewport(0, 0, this.tw, this.th); gl.disable(gl.STENCIL_TEST); gl.stencilMask(255); gl.clearStencil(0); gl.clearColor(0.957, 0.941, 0.902, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
   }
   end() { this.flush(); useGLPaths(false); }
   // 지금까지 모은 도형을 한 묶음으로 끊음. kind 0 = 색칠, 1 = clip 새김, 2 = 표시해 둔 곳의 clip 번호 바꾸기, 3 = 표시 지우기, 4 = 도는 횟수 세기(nonzero), 5 = 표시하기, 6 = 표시된 곳 칠하기, 7 = 스텐실 비우기
@@ -184,11 +186,12 @@ export class GL2D {
     const gl = this.gl;
     if (this.rn && !this.lost) {
       const n = this.n; if (this.vn) this.addMasks(); this.upload(); this.n = n; if (this.vn) this.drawMasks(n);
-      gl.uniform2f(this.us, 2 / this.canvas.width, 2 / this.canvas.height); gl.uniform1i(this.uh, this.canvas.height); gl.uniform1i(this.uc, n + this.vn);
-      let tex = null, test = false, mode = -1, ref = -1, mask = true;
+      gl.uniform2f(this.us, 2 / this.tw, 2 / this.th); gl.uniform1i(this.uh, this.th); gl.uniform1i(this.uc, n + this.vn);
+      let tex = null, test = false, mode = -1, ref = -1, mask = true; if (this.bx0) this.box(this.bx0);
       for (let i = 0; i < this.rn; i++) {
         const r = this.runs[i], k = r.kind;
         if (r.tex !== tex) gl.bindTexture(gl.TEXTURE_2D, tex = r.tex);
+        if (k === 8) { this.box(r.ref); continue; }
         if (k === 7) { gl.stencilMask(255); gl.clear(gl.STENCIL_BUFFER_BIT); mode = -1; continue; }
         const want = k !== 0 || r.ref !== 0;
         if (want !== test) { test = want; if (want) gl.enable(gl.STENCIL_TEST); else gl.disable(gl.STENCIL_TEST); mode = -1; }
@@ -209,16 +212,16 @@ export class GL2D {
         gl.uniform1i(this.ub, r.start); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 5, r.count); this.stats.draws++;
       }
       if (!mask) gl.colorMask(true, true, true, true);
-      gl.disable(gl.STENCIL_TEST);
+      gl.disable(gl.STENCIL_TEST); gl.disable(gl.SCISSOR_TEST);
     }
-    this.stats.verts += this.n + this.vn;
+    this.stats.verts += this.n + this.vn; this.bx0 = this.bx;
     this.n = this.rn = this.run0 = 0; if (!this.st.mk) this.dropMasks();   // clip 안에서 끊겼으면 그 가림 모양은 다음 묶음에서도 필요
   }
   // ---- 가림 그림 ----
   dropMasks() { this.vn = this.mn = this.ax2 = this.ay2 = this.ah2 = 0; }
   // 지금 경로를 가림 그림의 빈자리에 그려 둠. 못 하는 경우(너무 큼, 꼬인 모양)는 false → 스텐실로
   cover() {
-    const X = this.px, Y = this.py, s = this.st, W = this.canvas.width, H = this.canvas.height; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    const X = this.px, Y = this.py, s = this.st, W = this.tw, H = this.th; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
     if (this.circ) { const r = this.cr; x0 = this.cx - r; x1 = this.cx + r; y0 = this.cy - r; y1 = this.cy + r; }
     else for (let i = 0; i < this.pn; i++) { const x = X[i], y = Y[i]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
     x0 = Math.max(0, Math.floor(x0) - 1); y0 = Math.max(0, Math.floor(y0) - 1); x1 = Math.min(W, Math.ceil(x1) + 1); y1 = Math.min(H, Math.ceil(y1) + 1);
@@ -242,7 +245,7 @@ export class GL2D {
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, null); gl.bindFramebuffer(gl.FRAMEBUFFER, this.fb); gl.viewport(0, 0, MASK, MASK);
     gl.enable(gl.SCISSOR_TEST); gl.scissor(0, MASK - h, MASK, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.disable(gl.SCISSOR_TEST);
     gl.uniform2f(this.us, 2 / MASK, 2 / MASK); gl.uniform1i(this.uh, MASK); gl.uniform1i(this.um, 1); gl.uniform1i(this.uc, at + this.vn); gl.uniform1i(this.ub, at); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 5, this.vn); this.stats.draws++;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, this.canvas.width, this.canvas.height); gl.uniform1i(this.um, 0); gl.bindTexture(gl.TEXTURE_2D, this.mask); gl.activeTexture(gl.TEXTURE0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo); gl.viewport(0, 0, this.tw, this.th); gl.uniform1i(this.um, 0); gl.bindTexture(gl.TEXTURE_2D, this.mask); gl.activeTexture(gl.TEXTURE0);
   }
   upload() {
     const gl = this.gl, n = this.n + 2; this.room(0); this.U.fill(0, this.n * REC, n * REC);
@@ -721,9 +724,32 @@ export class GL2D {
     const c = this.n - st; if (c) { this.push(5, st, c, from); this.push(2, st, c, to); this.push(3, st, c, 0); } this.run0 = this.n;
   }
 
+  // ---- 곁그림 ----
+  box([x, y, w, h]) { const gl = this.gl; gl.enable(gl.SCISSOR_TEST); gl.scissor(x, this.th - y - h, w, h); }
+  // 화면 대신 투명한 곁그림(sheet)에 그림. 끝나면 drawImage(ctx.sheet, …)로 찍음 (악령: fx/wraith.js)
+  //  mode 1: 시작 (w×h, 비움) / 2: 이제부터 그리는 모양은 지우개 / 3: 네모 (x, y, w, h) 안에만 / 0: 끝, 다시 화면에
+  layer(mode, x = 0, y = 0, w = 0, h = 0) {
+    const gl = this.gl;
+    if (mode === 3) { this.cut(); this.push(8, 0, 0, this.bx = [x, y, w, h]); return; }
+    this.flush(); this.bx = this.bx0 = null;
+    if (mode === 2) { gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA); return; }
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); const S = this.sheet; let L = this.lay;
+    if (!mode) { this.fbo = null; this.tw = this.canvas.width; this.th = this.canvas.height; this.nextClip = this.keep; gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, this.tw, this.th); return; }
+    if (!L || S.width < w || S.height < h) {
+      if (L) { gl.deleteTexture(L.t); gl.deleteRenderbuffer(L.rb); gl.deleteFramebuffer(L.fb); }
+      S.width = Math.max(S.width, Math.ceil(w / 256) * 256); S.height = Math.max(S.height, Math.ceil(h / 256) * 256);
+      L = this.lay = { t: this.tex(gl.LINEAR), fb: gl.createFramebuffer(), rb: gl.createRenderbuffer(), x: 0, y: 0, w: S.width, h: S.height, flip: true };
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, S.width, S.height); gl.bindRenderbuffer(gl.RENDERBUFFER, L.rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH24_STENCIL8, S.width, S.height);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, L.fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, L.t, 0); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, L.rb);
+    }
+    this.fbo = L.fb; this.tw = S.width; this.th = S.height; this.keep = this.nextClip; this.nextClip = 1;
+    gl.bindTexture(gl.TEXTURE_2D, this.atlas); gl.bindFramebuffer(gl.FRAMEBUFFER, L.fb); gl.viewport(0, 0, this.tw, this.th); gl.stencilMask(255); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+  }
+
   // ---- 이미지 ----
   // 내용이 바뀌는 캔버스는 img.ver를 올려 주면 다시 올림
   slot(img) {
+    if (img === this.sheet) return this.lay;
     const gl = this.gl, W = img.width, H = img.height, ver = img.ver || 0;
     if (W > BIG || H > BIG || img.ver) {
       let b = this.big.get(img);
@@ -746,7 +772,8 @@ export class GL2D {
     const q = this.slot(img);
     if (q.t !== this.curTex) { this.cut(); this.curTex = q.t; }
     this.room(3); const k = (s.alpha * 255 + 0.5) | 0, col = (k * 0x01010101) >>> 0, a = 128 / q.w, b = 128 / q.h, x = s.a * dx + s.c * dy + s.e, y = s.b * dx + s.d * dy + s.f;   // 그림 위치는 16384 = 1 (벌어짐 단위 1/128을 빌려 씀)
-    this.put(IMG, x, y, (q.x + sx) * a, (q.y + sy) * b, 0, col); this.put(NONE, x + s.a * dw, y + s.b * dw, (q.x + sx + sw) * a, (q.y + sy + sh) * b, 0, col); this.put(NONE, x + s.c * dh, y + s.d * dh, 0, 0, 0, col);
+    const v = q.flip ? 128 - sy * b : (q.y + sy) * b, V = q.flip ? v - sh * b : v + sh * b;   // 곁그림은 위아래가 뒤집혀 있음
+    this.put(IMG, x, y, (q.x + sx) * a, v, 0, col); this.put(NONE, x + s.a * dw, y + s.b * dw, (q.x + sx + sw) * a, V, 0, col); this.put(NONE, x + s.c * dh, y + s.d * dh, 0, 0, 0, col);
     if (q.t !== this.atlas) { this.cut(); this.curTex = this.atlas; }
   }
 }

@@ -3,7 +3,7 @@
 //  변환·색·굵기는 여기서 들고 있다가 쓰일 때만 적음. 경로는 적는 순간의 변환을 따름 (캔버스와 같음)
 import { parse } from './GL2D.js';
 import { GLPath, useGLPaths } from './paths.js';
-import { MAT, BEGIN, CLOSE, MOVE, LINE, QUAD, CUBIC, ELLIPSE, RING, LOOP, USE, FILL, STROKE, CLIP, SAVE, RESTORE, RECT, IMAGE, DEF } from './ops.js';
+import { MAT, BEGIN, CLOSE, MOVE, LINE, QUAD, CUBIC, ELLIPSE, RING, LOOP, USE, FILL, STROKE, CLIP, SAVE, RESTORE, RECT, IMAGE, DEF, LAYER } from './ops.js';
 
 const AHEAD = 2;            // 아직 안 끝난 장면이 이만큼이면 새 장면을 보내지 않음
 const SPARE = 1 << 14;      // 한 번에 적는 양보다 넉넉한 여유
@@ -13,7 +13,7 @@ class State {
   constructor() { this.a = this.d = 1; this.b = this.c = this.e = this.f = 0; this.alpha = 1; this.fill = this.stroke = '#000'; this.lw = 1; this.cap = 'butt'; this.join = 'miter'; this.ml = 10; this.dash = null; this.sent = false; }
   copy(o) { this.a = o.a; this.b = o.b; this.c = o.c; this.d = o.d; this.e = o.e; this.f = o.f; this.alpha = o.alpha; this.fill = o.fill; this.stroke = o.stroke; this.lw = o.lw; this.cap = o.cap; this.join = o.join; this.ml = o.ml; this.dash = o.dash; }
 }
-const FRESH = new State();
+const FRESH = new State(), SHEET = { id: 0, ver: 0 };
 
 // 일꾼을 띄워 보고, 쓸 수 있으면 캔버스를 넘긴 Tape를, 아니면 null을 줌
 export function openTape(canvas, { js = false, any = false } = {}) {
@@ -31,7 +31,7 @@ export class Tape {
     this.isGL = true; this.lost = true; this.seen = false; this.w = worker; this.W = canvas.width; this.H = canvas.height;   // lost: 일꾼이 준비될 때까지는 캔버스 2D로. seen: 일꾼이 그린 것이 화면에 나왔는지
     this.st = new State(); this.stack = []; this.sp = 0; this.moved = true;
     this.B = new Float64Array(1 << 17); this.n = 0; this.lim = this.B.length - SPARE; this.spare = []; this.cap = 0;   // cap: 이보다 작은 묶음은 다시 안 씀
-    this.ids = new WeakMap(); this.nid = 0; this.imgs = []; this.frame = 0;
+    this.ids = new WeakMap(); this.sheet = { width: 0, height: 0 }; this.nid = 0; this.imgs = []; this.frame = 0;
     this.seq = this.back = 0; this.stats = { ms: 0, main: 0 };
     worker.onmessage = (e) => this.got(e.data); worker.onerror = (e) => { e.preventDefault?.(); console.warn('그림 일꾼 멈춤:', e.message); this.lost = true; };
     const c = canvas.transferControlToOffscreen(); worker.postMessage({ canvas: c, js, any }, [c]);
@@ -125,10 +125,15 @@ export class Tape {
   }
   fillRect(x, y, w, h) { if (this.moved) this.mat(); if (this.n > this.lim) this.grow(); this.B[this.n++] = RECT; this.ink(this.st.fill); const B = this.B, n = this.n; B[n] = x; B[n + 1] = y; B[n + 2] = w; B[n + 3] = h; this.n = n + 4; }
   strokeRect(x, y, w, h) { this.beginPath(); this.rect(x, y, w, h); this.stroke(); }
+  // 곁그림 (GL2D.layer)
+  layer(mode, x = 0, y = 0, w = 0, h = 0) {
+    if (this.n > this.lim) this.grow(); if (mode === 1) { const S = this.sheet; S.width = Math.max(S.width, w); S.height = Math.max(S.height, h); }
+    const B = this.B, n = this.n; B[n] = LAYER; B[n + 1] = mode; B[n + 2] = x; B[n + 3] = y; B[n + 4] = w; B[n + 5] = h; this.n = n + 6;
+  }
   drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh) {
     if (sw === undefined) { dx = sx; dy = sy; dw = img.width; dh = img.height; sx = sy = 0; sw = dw; sh = dh; } else if (dx === undefined) { dx = sx; dy = sy; dw = sw; dh = sh; sx = sy = 0; sw = img.width; sh = img.height; }
     if (this.st.alpha <= 0.002 || !img.width || !img.height) return;
-    let q = this.ids.get(img); if (!q) this.ids.set(img, q = { id: ++this.nid, ver: -1 });
+    let q = img === this.sheet ? SHEET : this.ids.get(img); if (!q) this.ids.set(img, q = { id: ++this.nid, ver: -1 });
     const ver = img.ver || 0; if (q.ver !== ver) { q.ver = ver; this.imgs = this.imgs.filter((i) => i.id !== q.id || (i.bmp.close(), false)); this.imgs.push({ id: q.id, ver, crisp: !!img.crisp, width: img.width, height: img.height, bmp: snap(img) }); }
     if (this.moved) this.mat(); if (this.n > this.lim) this.grow(); const B = this.B, n = this.n;
     B[n] = IMAGE; B[n + 1] = q.id; B[n + 2] = this.st.alpha; B[n + 3] = sx; B[n + 4] = sy; B[n + 5] = sw; B[n + 6] = sh; B[n + 7] = dx; B[n + 8] = dy; B[n + 9] = dw; B[n + 10] = dh; this.n = n + 11;
