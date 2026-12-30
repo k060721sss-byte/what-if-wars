@@ -11,7 +11,7 @@ export const MATCHUP = {
   rhinoGore: { ape: 1.6, golem: 2, mammoth: 1.2, trex: 2.1, dragon: 1.4 },   // 코뿔소가 붙어서 뿔로 받을 때 (폰처럼 가까이서 시작해 달릴 거리가 없어도 싸울 수 있게)
   ape: { golem: 1.9, trex: 1.1, mammoth: 1.2, dragon: 1.4 }, viking: { golem: 0.95 }, dog: { golem: 0.8, mammoth: 1.25 },   // 돌에는 무거운 주먹이 잘 먹히고 이빨은 안 박힘. 들개는 대신 큰 유닛을 물어 피를 흘리게 함 (defs dog.bigBleed)
   golem: { ape: 0.75, dragon: 0.6 }, boulder: { dragon: 0.8 },
-  icewitch: { trex: 0.49, dragon: 0.45, golem: 0.3, saber: 0.38, ape: 0.55, mammoth: 2, rhino: 1.5, viking: 1.6, dog: 1.8, soldier: 1.9, grenadier: 1.55, eagle: 1.9 },   // 얼음 창 → 큰 적 하나는 냉기로 묶고 계속 쏠 수 있어 덜 아프게, 떼로 오는 적에겐 더 아프게 (매머드는 털가죽이 깎는 걸 상쇄)
+  icewitch: { trex: 0.46, dragon: 0.42, golem: 0.29, saber: 0.41, ape: 0.27, mammoth: 1.9, rhino: 1.2, viking: 0.75, dog: 1.55, chicken: 0.55, soldier: 1.9, grenadier: 1.55, eagle: 1.9 },   // 얼음 창 → 큰 적 하나는 냉기로 묶고 계속 쏠 수 있어 덜 아프게, 떼로 오는 적에겐 더 아프게 (매머드는 털가죽이 깎는 걸 상쇄)
   mammoth: { ape: 0.62, rhino: 0.92, golem: 1.55, dragon: 2.1, trex: 1.95 },   // 매머드 상아 → 고릴라·코뿔소는 덩치로 버팀, 돌은 들이받으면 부서짐 (같은 코스트에서 5:5)
 };
 export const matchup = (atk, tgt) => (MATCHUP[atk] && MATCHUP[atk][tgt]) || 1;

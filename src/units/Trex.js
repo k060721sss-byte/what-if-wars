@@ -228,14 +228,14 @@ export class Trex extends Unit {
   }
   // 머리 앞을 스쳐 지나갈 독수리: 입을 다무는 순간에 있을 자리로 따짐
   passing(o) {
-    if (!o.airborne || o.state === 'hit') return false;
+    if (!o.airborne || o.state === 'hit' || o.fly) return false;   // 얼음마녀는 높이 날아 안 닿음
     const H = this.H, T = this.def.bite.hit, ax = (o.x + o.vx * T - this.x) * this.facing;
     return ax > 0.35 * H && ax < 1.75 * H && Math.abs(o.y + o.vy * T - this.y) * 1.3 < 0.7 * H && o.alt + (o.climbV || 0) * T < 1.6 * H;
   }
   // 하늘을 나는 적에게 이빨이 닿았는지. 낮게 덮치는 중이 아니면 절반은 피함
   snaps(o) {
     const H = this.H, ax = (o.x - this.x) * this.facing;
-    return ax > 0.1 * H && ax < 1.95 * H && Math.abs(o.y - this.y) * 1.3 < 0.85 * H && o.alt < 1.8 * H && (o.low || Math.random() < 0.5);
+    return !o.fly && ax > 0.1 * H && ax < 1.95 * H && Math.abs(o.y - this.y) * 1.3 < 0.85 * H && o.alt < 1.8 * H && (o.low || Math.random() < 0.5);
   }
   // 입이 닿는 곳에 있는지
   inBite(o, more = 0, wide = 0.62) {
