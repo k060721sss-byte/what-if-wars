@@ -202,10 +202,10 @@ export class Chicken extends Unit {
 
   peck(t) {
     const d = this.def, dx = t.x - this.x, dy = t.y - this.y, l = Math.hypot(dx, dy) || 1;
-    const f0 = t.flash, now = performance.now();
+    const f0 = t.flash, now = this.world.clock;
     t.takeHit(d.damage * rnd(0.85, 1.15), dx / l, dy / l, d.knock, true);   // light: 쪼기로는 경직(스턴락) 안 걸림
     // 쪼기도 흰 깜빡임. 단 떼로 쪼면 계속 하얗게 보이므로 대상당 0.15초에 한 번만
-    if (t.alive) { if (now - (t.peckFlashAt || 0) < 150) t.flash = f0; else t.peckFlashAt = now; }
+    if (t.alive) { if (now - (t.peckFlashAt ?? -1) < 0.15) t.flash = f0; else t.peckFlashAt = now; }
     SFX.peck(this.x, !t.blocked);
   }
 

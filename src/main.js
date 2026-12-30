@@ -8,6 +8,7 @@ applyStaticLang();   // index.html의 고정 글자를 현재 언어로
 import * as SFX from './audio/Sfx.js';
 import { GL2D } from './gfx/GL2D.js';
 import { openTape } from './gfx/Tape.js';
+import { Twin } from './gfx/Twin.js';
 import { createCost } from './mode/cost.js';
 import { createResult } from './mode/result.js';
 import { linkFor, readHash, shareLink, toast } from './mode/share.js';
@@ -20,10 +21,11 @@ const ctx = canvas.getContext('2d');
 //  WebGL을 못 쓰는 기기이거나 도중에 끊기면 예전처럼 #game에 전부 그림 (주소에 ?2d를 붙이면 일부러 예전 방식)
 const glCanvas = document.createElement('canvas'); glCanvas.id = 'gl'; canvas.before(glCanvas);
 //  되도록 그리기는 일꾼(gfx/Tape.js)에게 맡기고, 일꾼이 WebGL을 못 쓰거나 코어가 적으면 여기서 바로 그림 (?1t면 일부러 여기서)
-let gfx = null, tape = false;
+//  코어가 넉넉한 PC에선 쌍둥이 일꾼(gfx/Twin.js)이 유닛 그림 코드도 절반 맡음 (?1p면 안 함). 폰은 발열이 걱정돼 아직 안 씀
+let gfx = null, tape = false, twin = null;
 const query = new URLSearchParams(location.search);
 if (!query.has('2d')) (query.has('1t') || (navigator.hardwareConcurrency || 4) < 4 ? Promise.resolve(null) : openTape(glCanvas, { js: query.has('js') })).then((t) => {
-  if (t) { gfx = t; tape = true; } else try { gfx = new GL2D(glCanvas); if (!query.has('js')) gfx.boost(); } catch (e) { console.warn('캔버스 2D로 그림:', e.message); }
+  if (t) { gfx = t; tape = true; if (!query.has('1p') && (navigator.hardwareConcurrency || 4) >= 8 && window.matchMedia('(pointer: fine)').matches) window.__twin = twin = new Twin(world, gfx); } else try { gfx = new GL2D(glCanvas); if (!query.has('js')) gfx.boost(); } catch (e) { console.warn('캔버스 2D로 그림:', e.message); }
   window.__gfx = gfx;
 });
 let glOn = null, overDirty = false;
@@ -436,8 +438,9 @@ function draw(a) {
   if (on !== glOn) { glOn = on; glCanvas.style.display = on ? '' : 'none'; overDirty = true; }
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   if (on) {
-    gfx.begin();
-    try { gfx.drawImage(paper, 0, 0); gfx.setTransform(k, 0, 0, k, vx, vy); world.render(gfx, a, false); } finally { gfx.end(); }
+    gfx.begin(); const t0 = performance.now(), part = twin && gfx.seen ? twin.share(k, vx, vy, a) : null;
+    try { gfx.drawImage(paper, 0, 0); gfx.setTransform(k, 0, 0, k, vx, vy); world.render(gfx, a, false, part); } finally { gfx.end(part ? 2 : 1); }
+    twin?.drawn(performance.now() - t0, part);
   }
   if (on && !both) {
     const over = online.active || result.drawing;
@@ -466,12 +469,13 @@ function step(now) {
   last = now;
   fpsAcc += real; fpsN++;
   if (fpsAcc > 0.5) { fps = Math.round(fpsN / fpsAcc); fpsAcc = 0; fpsN = 0; }
+  twin?.begin();
   if (!paused && !result.frozen) {
     acc += real * speed * (opts.slow ? 0.25 : 1);
     // 한 프레임에 따라잡는 로직 횟수 제한: 느려진 프레임에서 업데이트가 몰려 더 느려지는 악순환(렉 폭주) 방지 → 대신 잠깐 슬로모션처럼 됨
     acc = Math.min(acc, STEP * (speed > 1 ? 5 : 3));
     // 결과 판정(result.tick)도 스텝마다: 시간 종료 순간에 멈춰야 온라인 양쪽 결과가 같음
-    while (acc >= STEP && !result.frozen) { simRun(() => world.update(STEP)); acc -= STEP; result.tick(); online.onStep(); }
+    while (acc >= STEP && !result.frozen) { if (twin) twin.step(STEP); else simRun(() => world.update(STEP)); acc -= STEP; result.tick(); online.onStep(); }
   }
   // 그림 일꾼이 밀려 있으면 이번 장면은 건너뜀 (전투는 그대로 진행). 해상도 조절은 실제로 그린 간격으로 봄
   drawT += real;

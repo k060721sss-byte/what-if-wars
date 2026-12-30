@@ -5,7 +5,14 @@
 // → 온라인 대전 동안만 Math.* 를 사칙연산·sqrt(모든 브라우저에서 결과가 같음)로 만든 함수로 바꿔 끼운다.
 //    Math.random 은 시뮬레이션 중(simRun 안)에만 시드 난수, 그림·소리 쪽은 원래 난수.
 
-export const nativeRandom = Math.random;   // 그림·소리 전용 (시뮬레이션 결과에 영향 없는 곳)
+export const trueRandom = Math.random;   // 소리 전용
+// 그림 전용 (시뮬레이션 결과에 영향 없는 곳). 둘이 나눠 그리는 동안(gfx/Twin.js)엔 시뮬레이션 안에서 만드는 먼지·핏방울도 모두 같아야 해서 따로 둔 시드 난수
+let fxs = 1, mirror = false;
+export function nativeRandom() {
+  if (!mirror || !simDepth) return trueRandom();
+  fxs = (fxs + 0x6d2b79f5) | 0; let t = Math.imul(fxs ^ (fxs >>> 15), 1 | fxs); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
 
 const NATIVE = {};
 for (const k of ['random', 'sin', 'cos', 'tan', 'atan2', 'atan', 'asin', 'acos', 'exp', 'log', 'pow', 'hypot', 'log2', 'log10', 'cbrt', 'expm1', 'log1p', 'sinh', 'cosh', 'tanh']) NATIVE[k] = Math[k];
@@ -201,6 +208,11 @@ const dtanh = (x) => { if (x > 20) return 1; if (x < -20) return -1; const e = d
 // --- 설치 ---
 let simDepth = 0, installed = false;
 function rand() { return simDepth ? sfc32() : NATIVE.random(); }
+// 나눠 그리기: 시뮬레이션 안의 난수를 늘 시드 난수로 (수학 함수는 그대로). 상태를 일꾼에게 그대로 넘겨 똑같이 돌게 함
+export function setMirror(on) { mirror = on; if (!installed) Math.random = on ? rand : NATIVE.random; }
+export const inSim = () => simDepth > 0;
+export const rngState = () => [a, b, c, d, fxs];
+export function setRngState(s) { a = s[0]; b = s[1]; c = s[2]; d = s[3]; fxs = s[4]; }
 export function installDeterminism() {
   if (installed) return;
   installed = true;
@@ -210,7 +222,7 @@ export function installDeterminism() {
 export function uninstallDeterminism() {
   if (!installed) return;
   installed = false;
-  Object.assign(Math, NATIVE);
+  Object.assign(Math, NATIVE); if (mirror) Math.random = rand;
 }
 export const isDeterministic = () => installed;
 // 시뮬레이션 구간: 이 안에서만 Math.random 이 시드 난수

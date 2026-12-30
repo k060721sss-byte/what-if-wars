@@ -367,6 +367,7 @@ export class GL2D {
   }
   arc(x, y, r, a, b, ccw) { this.ellipse(x, y, r, r, 0, a, b, ccw); }
   ellipse(x, y, rx, ry, rot, a, b, ccw = false) {
+    if (x - x + y - y + rx - rx + a - a + b - b !== 0) return;   // 숫자가 아니면 캔버스처럼 무시
     if (this.circ) this.spread();
     let d = b - a;
     if (!ccw) { if (d >= TAU) d = TAU; else { d %= TAU; if (d < 0) d += TAU; } } else if (d <= -TAU) d = -TAU; else { d %= TAU; if (d > 0) d -= TAU; }

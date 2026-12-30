@@ -297,6 +297,7 @@ static void round_(double ox, double oy, double ux, double uy, double vx, double
 }
 static void spread(void) { if (circ) { circ = 0; round_(G[8], G[9], G[10], G[11], G[12], G[13], G[14], G[15]); } }
 static void ellipse(double x, double y, double rx, double ry, double rot, double a, double b, int ccw) {
+  if (!(x - x + y - y + rx - rx + a - a + b - b == 0)) return;   // 숫자가 아니면 캔버스처럼 무시
   spread(); double d = b - a;
   if (!ccw) { if (d >= TAU) d = TAU; else { if (d <= -TAU) d = fmod_(d, TAU); if (d < 0) d += TAU; } } else if (d <= -TAU) d = -TAU; else { if (d >= TAU) d = fmod_(d, TAU); if (d > 0) d -= TAU; }
   double cr = 1, sr = 0; if (rot != 0) { cr = cos_(rot); sr = sin_(rot); }

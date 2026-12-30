@@ -26,34 +26,23 @@ export function openTape(canvas, { js = false, any = false } = {}) {
   });
 }
 
-export class Tape {
-  constructor(canvas, worker, js, any) {
-    this.isGL = true; this.lost = true; this.seen = false; this.w = worker; this.W = canvas.width; this.H = canvas.height;   // lost: 일꾼이 준비될 때까지는 캔버스 2D로. seen: 일꾼이 그린 것이 화면에 나왔는지
-    this.st = new State(); this.stack = []; this.sp = 0; this.moved = true;
+// 명령을 적는 붓. first: 이미지 번호의 시작 (둘이 나눠 그릴 때 안 겹치게)
+export class Pen {
+  constructor(first = 0) {
+    this.isGL = true; this.st = new State(); this.stack = []; this.sp = 0; this.moved = true;
     this.B = new Float64Array(1 << 17); this.n = 0; this.lim = this.B.length - SPARE; this.spare = []; this.cap = 0;   // cap: 이보다 작은 묶음은 다시 안 씀
-    this.ids = new WeakMap(); this.nid = 0; this.imgs = []; this.frame = 0;
-    this.seq = this.back = 0; this.stats = { ms: 0, main: 0 };
-    worker.onmessage = (e) => this.got(e.data); worker.onerror = (e) => { e.preventDefault?.(); console.warn('그림 일꾼 멈춤:', e.message); this.lost = true; };
-    const c = canvas.transferControlToOffscreen(); worker.postMessage({ canvas: c, js, any }, [c]);
+    this.ids = new WeakMap(); this.nid = first; this.imgs = []; this.frame = 0; this.segs = [];
   }
-  got(m) {
-    if (m.up) this.lost = false;
-    else if (m.lost !== undefined) { this.lost = m.lost; if (m.lost) { this.back = this.seq; this.seen = false; } if (m.why) console.warn('캔버스 2D로 그림:', m.why); }
-    else { this.back = Math.max(this.back, m.seq); this.seen = !this.lost; if (m.buf.byteLength >= this.cap) this.spare.push(m.buf); this.stats.ms = m.ms; Object.assign(this.stats, m.stats); if (m.bad) console.error('그림 일꾼:', m.bad); this.ondone?.(m); }
-  }
-  get busy() { return !this.lost && this.seq - this.back >= AHEAD; }
-  size(W, H) { this.W = W; this.H = H; }
-
-  begin() {
-    useGLPaths(true); this.t0 = performance.now(); this.frame++; const s = this.st; s.copy(FRESH); this.sp = 0; this.n = 0; this.moved = true;
+  open() {
+    this.frame++; const s = this.st; s.copy(FRESH); this.sp = 0; this.n = 0; this.moved = true; this.segs = [];
     if (!this.B.length) { const b = this.spare.pop(); this.B = b ? new Float64Array(b) : new Float64Array(this.lim + SPARE); }
     this.lim = this.B.length - SPARE;
   }
-  end() {
-    useGLPaths(false); const buf = this.B.buffer, imgs = this.imgs; this.stats.main = performance.now() - this.t0;
-    this.w.postMessage({ seq: ++this.seq, W: this.W, H: this.H, n: this.n, buf, imgs }, [buf, ...imgs.map((i) => i.bmp)]);
-    this.imgs = []; this.B = new Float64Array(0);
-  }
+  // 여기부터는 순서 at의 조각. 둘이 적은 것을 순서대로 섞어 그림
+  mark(at) { this.segs.push(at, this.n); this.moved = true; }
+  // 보낼 묶음과, 복사 없이 넘길 것들
+  pack() { const m = { n: this.n, segs: this.segs, buf: this.B.buffer, imgs: this.imgs }; this.imgs = []; this.B = new Float64Array(0); return [m, [m.buf, ...m.imgs.map((i) => i.bmp)]]; }
+  recycle(buf) { if (buf.byteLength >= this.cap) this.spare.push(buf); }
   grow(k = 0) { const b = new Float64Array(Math.max(this.B.length * 2, this.n + k + SPARE * 2)); b.set(this.B.subarray(0, this.n)); this.B = b; this.lim = b.length - SPARE; this.cap = b.byteLength; this.spare.length = 0; }
 
   // ---- 상태 ----
@@ -133,6 +122,26 @@ export class Tape {
     if (this.moved) this.mat(); if (this.n > this.lim) this.grow(); const B = this.B, n = this.n;
     B[n] = IMAGE; B[n + 1] = q.id; B[n + 2] = this.st.alpha; B[n + 3] = sx; B[n + 4] = sy; B[n + 5] = sw; B[n + 6] = sh; B[n + 7] = dx; B[n + 8] = dy; B[n + 9] = dw; B[n + 10] = dh; this.n = n + 11;
   }
+}
+
+// 그림 일꾼(gfx/paint.worker.js)에 이어진 Pen. GL2D 대신 쓰는 창구
+export class Tape extends Pen {
+  constructor(canvas, worker, js, any) {
+    super(); this.lost = true; this.seen = false; this.w = worker; this.W = canvas.width; this.H = canvas.height;   // lost: 일꾼이 준비될 때까지는 캔버스 2D로. seen: 일꾼이 그린 것이 화면에 나왔는지
+    this.seq = this.back = 0; this.stats = { ms: 0, main: 0 };
+    worker.onmessage = (e) => this.got(e.data); worker.onerror = (e) => { e.preventDefault?.(); console.warn('그림 일꾼 멈춤:', e.message); this.lost = true; };
+    const c = canvas.transferControlToOffscreen(); worker.postMessage({ canvas: c, js, any }, [c]);
+  }
+  got(m) {
+    if (m.up) this.lost = false;
+    else if (m.lost !== undefined) { this.lost = m.lost; if (m.lost) { this.back = this.seq; this.seen = false; } if (m.why) console.warn('캔버스 2D로 그림:', m.why); }
+    else { this.back = Math.max(this.back, m.seq); this.recycle(m.buf); if (m.skip) return; this.seen = !this.lost; this.stats.ms = m.ms; Object.assign(this.stats, m.stats); if (m.bad) console.error('그림 일꾼:', m.bad); this.ondone?.(m); }
+  }
+  get busy() { return !this.lost && this.seq - this.back >= AHEAD; }
+  size(W, H) { this.W = W; this.H = H; }
+  begin() { useGLPaths(true); this.t0 = performance.now(); this.open(); }
+  // parts: 이 장면을 몇이 나눠 그리는지 (2면 쌍둥이가 보낸 것과 합쳐 그림)
+  end(parts = 1) { useGLPaths(false); const [m, move] = this.pack(); m.seq = ++this.seq; m.W = this.W; m.H = this.H; m.parts = parts; this.stats.main = performance.now() - this.t0; this.w.postMessage(m, move); }
 }
 // 캔버스 내용을 일꾼에게 넘길 수 있는 그림으로 복사 (되읽지 않아 빠름)
 function snap(img) { const c = new OffscreenCanvas(img.width, img.height); c.getContext('2d').drawImage(img, 0, 0); return c.transferToImageBitmap(); }

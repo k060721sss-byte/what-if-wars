@@ -6,16 +6,23 @@ import { MAT, BEGIN, CLOSE, MOVE, LINE, QUAD, CUBIC, ELLIPSE, RING, LOOP, USE, F
 const CAPS = ['butt', 'round', 'square'], JOINS = ['miter', 'round', 'bevel'];
 export class Player extends GL2D {
   color(v) { this.ca = this.pa; return v; }   // 색은 본체에서 이미 숫자로 바꿔 보냄
-  // 명령 묶음 하나를 그림. 웹어셈블리(kernel.c의 run)가 대부분을 하고, clip·이미지·점선·꼬인 모양만 여기서 거듦
-  play(B, n, imgs) {
-    this.paths = new Map(); this.imgs = imgs; const K = this.K; let i = 0;
-    if (K && n > K.tcap) this.tneed = Math.ceil(n * 1.3);   // 다음 장면부터 (지금은 JS로)
-    if (K && n <= K.tcap && this.kon()) {
-      K.T.set(B.subarray(0, n)); K.G[23] = 0;
-      while (i < n && this.kon()) {
-        this.give(); i = K.x.run(K.tb, i, n, this.U.byteOffset, this.n, this.st.mk, K.cap); this.n = K.x.n_(); const t = K.x.stat_(); this.take();
-        if (!t) return; if (t === 9) i = this.step(B, i, i + 1); else { this.ca = B[i + 2]; this.paintK(B[i + 1], t); i += 3; }
-      }
+  // parts: 묶음 [{ B, n, segs }…]. segs = [순서, 시작 자리…]이면 조각들을 순서대로 섞어 그림. 웹어셈블리(kernel.c의 run)가 대부분을 하고, clip·이미지·점선·꼬인 모양만 여기서 거듦
+  play(parts, imgs) {
+    this.imgs = imgs; const K = this.K, L = []; let sum = 0;
+    for (const p of parts) {
+      p.paths = new Map(); p.base = sum; sum += p.n; const S = p.segs || []; if (!S.length) { L.push({ at: 0, p, i: 0, n: p.n }); continue; }
+      for (let j = 0; j < S.length; j += 2) { const n = j + 3 < S.length ? S[j + 3] : p.n; if (n > S[j + 1]) L.push({ at: S[j], p, i: S[j + 1], n }); }
+    }
+    if (parts.length > 1) L.sort((a, b) => a.at - b.at);
+    let fit = K && sum <= K.tcap; if (K && !fit) this.tneed = Math.ceil(sum * 1.3);   // 자리가 모자라면 이번은 JS로, 다음 장면부터 넓힘
+    if (fit) for (const p of parts) K.T.set(p.B.subarray(0, p.n), p.base);
+    for (const { p, i, n } of L) this.seg(p, i, n, fit);
+  }
+  seg(p, i, n, fit) {
+    const B = p.B, K = this.K; this.paths = p.paths; this.owner = null; this.beginPath();
+    if (fit) for (K.G[23] = 0; i < n && this.kon();) {
+      this.give(); i = K.x.run(K.tb + p.base * 8, i, n, this.U.byteOffset, this.n, this.st.mk, K.cap); this.n = K.x.n_(); const t = K.x.stat_(); this.take();
+      if (!t) return; if (t === 9) i = this.step(B, i, i + 1); else { this.ca = B[i + 2]; this.paintK(B[i + 1], t); i += 3; }
     }
     this.step(B, i, n);
   }
