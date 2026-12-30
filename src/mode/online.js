@@ -8,13 +8,14 @@ import { COST_MAX, UNIT_COST } from './cost.js';
 import { toast } from './share.js';
 import { tr, trf } from '../lang.js';
 import { DEFS } from '../units/defs.js';
+import { held, shown } from '../units/held.js';
 import { TIME_LIMIT } from './result.js';
 import * as SFX from '../audio/Sfx.js';
 
 const PROTO = 3;          // 양쪽 버전이 다르면 결과가 갈리므로 매칭 거절
 // 유닛 수치까지 지문으로: 배포가 바뀌는 사이 옛 버전(캐시)과 새 버전이 붙으면 전투가 갈림
 const VERSION = (() => {
-  const src = JSON.stringify([PROTO, DEFS, UNIT_COST, COST_MAX, TIME_LIMIT]);
+  const src = JSON.stringify([PROTO, DEFS, UNIT_COST, COST_MAX, TIME_LIMIT, held]);
   let h = 2166136261;
   for (let i = 0; i < src.length; i++) { h ^= src.charCodeAt(i); h = Math.imul(h, 16777619); }
   return PROTO + '-' + (h >>> 0).toString(36);
@@ -22,7 +23,7 @@ const VERSION = (() => {
 const PREP_TIME = 60;     // 배치 제한 시간(초)
 const HB = 2000, GONE_AFTER = 20000;
 const HASH_EVERY = 120;   // 스텝마다 전투 상태 지문 비교 (어긋나면 기록만)
-const KNOWN = new Set(Object.keys(UNIT_COST));
+const KNOWN = new Set(Object.keys(UNIT_COST).filter(shown));
 
 export function createOnline({ world, cost, result, teams, nativeArena, setArena, onEnter, onExit, onFight }) {
   const S = {
