@@ -12,12 +12,12 @@ const ATLAS = 2048, BIG = 600;               // 작은 이미지는 한 장(ATLA
 const CLIP_MAX = 31;                         // 스텐실 8비트 = clip 번호(위 5비트) + 겹침 세기(아래 3비트)
 
 // ---- 점 기록 ----
-// 32비트 넷: [x(21비트) | 종류(4) | h 아래 7비트] [y(21비트) | h 위 11비트] [벌어짐 ox, oy (16비트씩)] [색]. x·y·o·h는 1/128 픽셀 단위
+// 32비트 넷: [x(21비트) | 종류(5) | h 아래 6비트] [y(21비트) | h 위 11비트] [벌어짐 ox, oy (16비트씩)] [색]. x·y·o·h는 1/128 픽셀 단위
 //  기록 i는 뒤따르는 i+1, i+2번 점까지 써서 도형 하나(꼭짓점 5개짜리 띠)를 만듦
 const REC = 4, ROW = 2048;                   // 기록 텍스처 한 줄에 들어가는 기록 수
-const NONE = 0, SEG = 1, TRI = 2, INNER = 3, INNER2 = 4, CAP = 5, DISC = 6, IMG = 7, EDGE = 8, HEAD = 9, TAIL = 10, KITE = 11, MITER = 12, BEVEL = 13, FREE = 14;
+const NONE = 0, SEG = 1, TRI = 2, INNER = 3, INNER2 = 4, CAP = 5, DISC = 6, IMG = 7, EDGE = 8, HEAD = 9, TAIL = 10, KITE = 11, MITER = 12, BEVEL = 13, SKEW = 16;
 //  SEG 선분 i→i+1 / TRI 삼각형(i,i+1,i+2) + 변 i→i+2의 옅은 테두리 / INNER 테두리 없는 삼각형(INNER2는 도는 방향 반대) / CAP 반원 / DISC 원·고리 / IMG 이미지
-//  EDGE 변 i→i+1의 옅은 테두리만 / HEAD·TAIL 납작한 선 끝(옅어짐) / KITE·MITER·BEVEL 둥근·뾰족한·깎인 이음새 / FREE 점마다 색이 다른 삼각형
+//  EDGE 변 i→i+1의 옅은 테두리만 / HEAD·TAIL 납작한 선 끝(옅어짐) / KITE·MITER·BEVEL 둥근·뾰족한·깎인 이음새 / +SKEW 가로세로 배율이 다른 선의 둥근 곳: 다음 기록의 벌어짐이 옆 방향
 const VS = `#version 300 es
 precision highp float; precision highp int; precision highp usampler2D;
 uniform usampler2D D; uniform vec2 s; uniform int b;
@@ -27,8 +27,8 @@ vec2 O(uvec4 r){ return vec2(int(r.z << 16) >> 16, int(r.z) >> 16) / 128.0; }
 vec4 C(uvec4 r){ return vec4(r.w & 255u, r.w >> 8 & 255u, r.w >> 16 & 255u, r.w >> 24) / 255.0; }
 uvec4 R(int n){ return texelFetch(D, ivec2(n & ${ROW - 1}, n / ${ROW}), 0); }
 void main(){
-  int n = b + gl_InstanceID, q = gl_VertexID; uvec4 A = R(n); int t = int(A.x >> 21 & 15u);
-  v = vec2(0); k = C(A); h = vec2(float((A.x >> 25) | (A.y >> 21) << 7) / 128.0, 0); vec2 p = P(A), o = O(A);
+  int n = b + gl_InstanceID, q = gl_VertexID; uvec4 A = R(n); int t = int(A.x >> 21 & 15u); bool w = (A.x >> 25 & 1u) == 1u;
+  v = vec2(0); k = C(A); h = vec2(float((A.x >> 26) | (A.y >> 21) << 6) / 128.0, 0); vec2 p = P(A), o = O(A);
   if (t == ${SEG} || t == ${EDGE} || t == ${HEAD} || t == ${TAIL}) {
     bool e = q > 1; if (e) { uvec4 B = R(n + 1); p = P(B); o = O(B); }
     float g = (q & 1) == 0 ? 1.0 : -1.0; p += o * g;
@@ -39,16 +39,18 @@ void main(){
     if (q == 4) { uvec4 B = R(n + 1); p = P(B); o = O(B); } else if ((q & 1) == 1) { uvec4 B = R(n + 2); p = P(B); o = O(B); }
     float g = t == ${TRI} && q < 2 ? 1.0 : -1.0; p += o * g; v.x = max(g, 0.0);
   } else if (t == ${CAP} || t == ${DISC}) {
-    float g = (q & 1) == 0 ? 1.0 : -1.0, a = q > 1 ? 1.0 : t == ${CAP} ? 0.0 : -1.0; float r = length(o);
-    p += o * a + vec2(-o.y, o.x) * g; v = vec2(a, g) * r; if (t == ${DISC}) h.y = max(0.0, r - h.x - 0.5);
-  } else if (t == ${KITE} || t == ${MITER} || t == ${BEVEL}) {
-    float r = h.x + 0.5, l = length(o); vec2 u = vec2(-o.y, o.x) / l, d = vec2(0);
-    if (q != 1) { d = o; if (q != 2) { float c = t == ${BEVEL} ? l / r : r / l, z = sqrt(max(0.0, 1.0 - c * c)) * r; d = o / l * c * r + u * (q == 0 ? z : -z); } v = t == ${KITE} ? d : vec2(r, 0); }
-    p += d;
+    float g = (q & 1) == 0 ? 1.0 : -1.0, a = q > 1 ? 1.0 : t == ${CAP} ? 0.0 : -1.0, r = w ? h.x + 0.5 : length(o);
+    p += o * a + (w ? O(R(n + 1)) : vec2(-o.y, o.x)) * g; v = vec2(a, g) * r; if (t == ${DISC} && !w) h.y = max(0.0, r - h.x - 0.5);
+  } else if (t == ${KITE} || t == ${MITER} || t == ${BEVEL}) {   // o = 바깥 꼭짓점, c = 꺾인 각 절반의 cos
+    float r = h.x + 0.5, l = length(o), c = t == ${BEVEL} ? l / r : r / l; vec2 u = vec2(-o.y, o.x);
+    if (w) { uvec4 B = R(n + 1); u = O(B); c = float((B.x >> 26) | (B.y >> 21) << 6) / 8192.0; }
+    float z = sqrt(max(0.0, 1.0 - c * c)), g = q == 0 ? 1.0 : -1.0;
+    if (q == 2) { p += o; v = vec2(t == ${KITE} ? r / c : r, 0); }
+    else if (q != 1) { p += t == ${BEVEL} ? o + u * (g * z / c) : (o * c + u * (g * z)) * c; v = t == ${KITE} ? vec2(c, g * z) * r : vec2(r, 0); }
   } else if (t == ${IMG}) {
     uvec4 B = R(n + 1), E = R(n + 2); vec2 f = O(B); o *= 128.0 / 16384.0; f *= 128.0 / 16384.0; bool x = (q & 1) == 1, y = q > 1;
     v = vec2(x ? f.x : o.x, y ? f.y : o.y); p += (x ? P(B) - p : vec2(0)) + (y ? P(E) - p : vec2(0)); h.x = -1.0;
-  } else if (t == ${FREE}) { if (q > 0) { A = R(n + min(q, 2)); p = P(A); k = C(A); } }
+  }
   gl_Position = vec4(p.x * s.x - 1.0, 1.0 - p.y * s.y, 0.0, 1.0);
 }`;
 // v = 가운데에서의 거리(이미지면 그림 위치), h = [반폭, 고리 반지름]. centroid: 가장자리에 걸친 픽셀이 바깥쪽 값을 넘겨짚어 밝은 점으로 튀는 것을 막음
@@ -77,6 +79,10 @@ function parse(s) {
   return c;
 }
 
+// 벌어짐 두 값을 16비트씩 한 칸에
+const pack = (x, y) => (x * 128 + 65536.5 | 0) & 65535 | (y * 128 + 65536.5 | 0) << 16;
+const SEG1 = SEG << 21, TRI1 = TRI << 21, INN1 = INNER << 21, HALF = 1 << 21;   // 면은 반폭 0.5 (= 64/128 → 둘째 칸에 HALF)
+
 class State {
   constructor() { this.a = this.d = 1; this.b = this.c = this.e = this.f = 0; this.alpha = 1; this.fill = this.stroke = '#000'; this.lw = 1; this.cap = 'butt'; this.join = 'miter'; this.ml = 10; this.dash = null; this.clip = 0; this.clipG = null; }
   copy(o) { this.a = o.a; this.b = o.b; this.c = o.c; this.d = o.d; this.e = o.e; this.f = o.f; this.alpha = o.alpha; this.fill = o.fill; this.stroke = o.stroke; this.lw = o.lw; this.cap = o.cap; this.join = o.join; this.ml = o.ml; this.dash = o.dash; this.clip = o.clip; this.clipG = o.clipG; }
@@ -94,14 +100,14 @@ export class GL2D {
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; });
     canvas.addEventListener('webglcontextrestored', () => { this.init(); this.lost = false; });
     this.st = new State(); this.stack = []; this.sp = 0;
-    this.px = new Float64Array(4096); this.py = new Float64Array(4096); this.pn = 0; this.ox = new Float64Array(4096); this.oy = new Float64Array(4096);   // 지금 경로의 점 (화면 픽셀)
+    this.px = new Float64Array(4096); this.py = new Float64Array(4096); this.pn = 0; this.po = new Int32Array(4096);   // po = 점마다 바깥으로 벌어지는 양 (pack)
+      // 지금 경로의 점 (화면 픽셀)
     this.ss = []; this.sc = []; this.sn = 0; this.open = false; this.mx = this.my = 0;   // 조각 시작 위치·닫힘
     this.owner = null;
     this.U = new Uint32Array(1 << 18); this.n = 0; this.circ = null; this.cx = this.cy = this.cr = 0;   // 점 기록, 지금 경로가 온전한 원 하나면 그 중심·반지름
      this.runs = []; this.rn = 0; this.run0 = 0;
     this.topo = new Map();
     this.stats = { draws: 0, verts: 0, exact: 0, ear: 0 };
-    this.vf = new Float32Array(4096); this.vu = new Uint32Array(this.vf.buffer); this.ix = new Uint32Array(8192); this.vn = this.in = 0;   // 찌그러진 선(line·pie)용 임시 삼각형
     this.init();
   }
   init() {
@@ -128,9 +134,12 @@ export class GL2D {
   room(k) { const m = (this.n + k + 2) * REC; if (m > this.U.length) { const u = new Uint32Array(Math.max(m, this.U.length * 2)); u.set(this.U.subarray(0, this.n * REC)); this.U = u; } }
   // 점 기록 하나 (넣기 전에 room으로 자리 확보). o = 벌어짐, h = 반폭
   put(t, x, y, ox, oy, h, c) {
-    const U = this.U, i = this.n++ * REC, H = h * 128 + 0.5 | 0; x = x * 128 + 1048576.5 | 0; y = y * 128 + 1048576.5 | 0;
+    const H = h * 128 + 0.5 | 0; this.raw4(this.n++ * REC, x, y, t << 21 | H << 26, H >> 6 << 21, pack(ox, oy), c);
+  }
+  raw4(i, x, y, a, b, o, c) {   // a, b = 종류와 반폭을 미리 자리에 맞춰 둔 것
+    const U = this.U; x = x * 128 + 1048576.5 | 0; y = y * 128 + 1048576.5 | 0;
     if (x < 0) x = 0; else if (x > 2097151) x = 2097151; if (y < 0) y = 0; else if (y > 2097151) y = 2097151;
-    U[i] = x | t << 21 | H << 25; U[i + 1] = y | H >> 7 << 21; U[i + 2] = Math.round(ox * 128) & 65535 | Math.round(oy * 128) << 16; U[i + 3] = c;
+    U[i] = x | a; U[i + 1] = y | b; U[i + 2] = o; U[i + 3] = c;
   }
 
   // ---- 한 장면 시작·끝 ----
@@ -234,15 +243,23 @@ export class GL2D {
   pt(x, y) {   // 화면 좌표 점. 바로 앞 점과 거의 같으면 버림
     const n = this.pn, i = this.ss[this.sn - 1];
     if (n > i) { const dx = x - this.px[n - 1], dy = y - this.py[n - 1]; if (dx * dx + dy * dy < 1e-4) return; }
-    if (n === this.px.length) { const g = (o) => { const q = new Float64Array(n * 2); q.set(o); return q; }; this.px = g(this.px); this.py = g(this.py); this.ox = g(this.ox); this.oy = g(this.oy); }
+    if (n === this.px.length) this.more();
     this.px[n] = x; this.py[n] = y; this.pn = n + 1;
   }
+  more() { const g = (o, T) => { const q = new T(o.length * 2); q.set(o); return q; }; this.px = g(this.px, Float64Array); this.py = g(this.py, Float64Array); this.po = g(this.po, Int32Array); }
   start(x, y) {
     if (this.open && this.pn === this.ss[this.sn - 1] + 1 && !this.sc[this.sn - 1]) this.pn--, this.sn--;   // moveTo만 하고 만 조각은 버림
     this.ss[this.sn] = this.pn; this.sc[this.sn] = 0; this.sn++; this.open = true; this.pt(x, y); this.mx = x; this.my = y;
   }
   moveTo(x, y) { if (this.circ) this.spread(); const s = this.st; this.start(s.a * x + s.c * y + s.e, s.b * x + s.d * y + s.f); }
-  lineTo(x, y) { if (this.circ) this.spread(); const s = this.st, X = s.a * x + s.c * y + s.e, Y = s.b * x + s.d * y + s.f; if (this.open) this.cont(X, Y); else this.start(X, Y); }
+  lineTo(x, y) {
+    if (this.circ) this.spread(); const s = this.st, X = s.a * x + s.c * y + s.e, Y = s.b * x + s.d * y + s.f, n = this.pn, k = this.sn - 1;
+    if (!this.open) return this.start(X, Y);
+    if (this.sc[k] !== 1 && n > this.ss[k] && n < this.px.length) {   // 대부분: 바로 점 추가
+      const dx = X - this.px[n - 1], dy = Y - this.py[n - 1]; if (dx * dx + dy * dy >= 1e-4) { this.px[n] = X; this.py[n] = Y; this.pn = n + 1; return; }
+    }
+    this.cont(X, Y);
+  }
   cont(X, Y) { if (this.sc[this.sn - 1] === 1) this.start(this.mx, this.my); const n = this.pn; this.pt(X, Y); if (n === this.pn && n === this.ss[this.sn - 1] + 1) this.sc[this.sn - 1] = 2; }   // 2 = 길이 0인 선 (둥근 끝이면 점으로 보임)
   closePath() { if (!this.circ && this.open && this.pn - this.ss[this.sn - 1] > 1) this.sc[this.sn - 1] = 1; }
   last() { if (this.sc[this.sn - 1] === 1) this.start(this.mx, this.my); }
@@ -251,7 +268,13 @@ export class GL2D {
     const s = this.st, ax = s.a * x1 + s.c * y1 + s.e, ay = s.b * x1 + s.d * y1 + s.f, bx = s.a * x2 + s.c * y2 + s.e, by = s.b * x2 + s.d * y2 + s.f;
     if (!this.open) this.start(ax, ay); this.last();
     const x0 = this.px[this.pn - 1], y0 = this.py[this.pn - 1], n = Math.min(60, Math.ceil(Math.sqrt(Math.hypot(x0 - 2 * ax + bx, y0 - 2 * ay + by) / (4 * TOL))) || 1);
-    for (let i = 1; i < n; i++) { const t = i / n, u = 1 - t, p = u * u, q = 2 * u * t, r = t * t; this.pt(p * x0 + q * ax + r * bx, p * y0 + q * ay + r * by); }
+    let k = this.pn; if (k + n >= this.px.length) this.more();
+    const X = this.px, Y = this.py, t = 1 / n, ex = (x0 - 2 * ax + bx) * t * t, ey = (y0 - 2 * ay + by) * t * t;   // 앞 점에서 조금씩 더해 가며(차분) 곡선 위의 점을 구함
+    if (n > 1) {
+      let dx = 2 * (ax - x0) * t + ex, dy = 2 * (ay - y0) * t + ey, x = x0, y = y0;
+      for (let i = 1; i < n; i++) { x += dx; y += dy; dx += 2 * ex; dy += 2 * ey; X[k] = x; Y[k++] = y; }
+      this.pn = k;
+    }
     this.pt(bx, by);
   }
   bezierCurveTo(x1, y1, x2, y2, x3, y3) {
@@ -331,25 +354,26 @@ export class GL2D {
   facet(a, n, col) {
     const X = this.px, Y = this.py, F = this.sf; if (!this.convex(X, Y, a, n)) return this.poly(X, Y, a, n, col);
     if (!this.ar) return;
-    const g = this.ar > 0 ? 1 : -1, OX = this.ox, OY = this.oy;
+    const g = this.ar > 0 ? 1 : -1, PO = this.po;
     for (let i = 0; i < n; i++) {
       const o = a + (i + n - 1) % n, p = a + i, q = a + (i + 1) % n, x = X[p], y = Y[p], ax = x - X[o], ay = y - Y[o], bx = X[q] - x, by = Y[q] - y, l = Math.hypot(ax, ay) || 1, m = Math.hypot(bx, by) || 1;
       const ux = ay / l * g, uy = -ax / l * g, wx = by / m * g, wy = -bx / m * g, s = F[o] ? 0 : 0.5, t = F[p] ? 0 : 0.5, d = ux * wx + uy * wy, e = Math.max(0.15, 1 - d * d), c0 = (s - t * d) / e, c1 = (t - s * d) / e;
-      OX[i] = c0 * ux + c1 * wx; OY[i] = c0 * uy + c1 * wy;
+      PO[i] = pack(c0 * ux + c1 * wx, c0 * uy + c1 * wy);
     }
     this.zig(X, Y, a, n, col, F);
   }
-  // 볼록 다각형을 0, 1, n-1, 2, n-2… 순서의 띠로. 각 점의 벌어짐은 ox·oy에 미리. F = 옅게 하지 않을 변 표시
+  // 볼록 다각형을 0, 1, n-1, 2, n-2… 순서의 띠로. 각 점의 벌어짐은 po에 미리. F = 옅게 하지 않을 변 표시
   zig(X, Y, a, n, col, F) {
-    this.room(n + 2); const OX = this.ox, OY = this.oy; let l = 0, r = n;
-    this.put(F && F[a] ? INNER : TRI, X[a], Y[a], OX[0], OY[0], 0.5, col);
-    for (let i = 0, j = 0; i < n; i++) {
+    this.room(n + 2); const PO = this.po, U = this.U; let l = 0, r = n, k = this.n * REC; this.n += n + 2;
+    this.raw4(k, X[a], Y[a], F && F[a] ? INN1 : TRI1, HALF, PO[0], col); k += REC;
+    for (let i = 0, j = 0; i < n; i++, k += REC) {
       // j → 띠에서 두 칸 뒤 점까지가 다각형의 변 하나
-      const e = i & 1 ? j : (j || n) - 1, k = i >= n - 1 ? NONE : F && F[a + e] ? INNER : TRI;
-      this.put(k, X[a + j], Y[a + j], OX[j], OY[j], 0.5, col);
+      const w = i >= n - 1 ? 0 : F && F[a + (i & 1 ? j : (j || n) - 1)] ? INN1 : TRI1; let x = X[a + j] * 128 + 1048576.5 | 0, y = Y[a + j] * 128 + 1048576.5 | 0;
+      if (x < 0) x = 0; else if (x > 2097151) x = 2097151; if (y < 0) y = 0; else if (y > 2097151) y = 2097151;
+      U[k] = x | w; U[k + 1] = y | HALF; U[k + 2] = PO[j]; U[k + 3] = col;
       j = i & 1 ? --r : ++l;
     }
-    const z = (this.n - 1) * REC, U = this.U; U.copyWithin(z + REC, z, z + REC); this.n++;
+    U[k] = U[k - 4]; U[k + 1] = U[k - 3]; U[k + 2] = U[k - 2]; U[k + 3] = col;
   }
   len(i) {   // 조각의 점 수 (끝점이 시작점과 같으면 뺌)
     const a = this.ss[i], b = i + 1 < this.sn ? this.ss[i + 1] : this.pn; let n = b - a;
@@ -390,8 +414,8 @@ export class GL2D {
   }
   // 나눠 둔 삼각형들을 띠로 이어서 기록. ins면 ox·oy만큼 안쪽으로
   strips(X, Y, a, T, col, ins) {
-    const Q = T.s || (T.s = toStrips(T)), K = T.k, n = Q.length, OX = this.ox, OY = this.oy; this.room(n);
-    for (let i = 0; i < n; i++) { const j = Q[i]; this.put(K[i], X[a + j], Y[a + j], ins ? OX[j] : 0, ins ? OY[j] : 0, 0.5, col); }
+    const Q = T.s || (T.s = toStrips(T)), K = T.k, n = Q.length, PO = this.po; this.room(n); let k = this.n * REC; this.n += n;
+    for (let i = 0; i < n; i++) { const j = Q[i]; this.raw4(k, X[a + j], Y[a + j], K[i] << 21, HALF, ins ? PO[j] : 0, col); k += REC; }
   }
   // 볼록한지 + 면적(this.ar)
   convex(X, Y, a, n) {
@@ -429,15 +453,15 @@ export class GL2D {
     let T = null; this.bad = false;
     if (!this.convex(X, Y, a, n)) { T = this.tris(X, Y, a, n); if (this.bad) return this.exact1(X, Y, a, n, col); }
     if (this.ar === 0) return;
-    const s = this.ar > 0 ? 0.5 : -0.5, OX = this.ox, OY = this.oy;
+    const s = this.ar > 0 ? 0.5 : -0.5, PO = this.po;
     let px = X[a + n - 1], py = Y[a + n - 1], x = X[a], y = Y[a], dx = x - px, dy = y - py, l = Math.sqrt(dx * dx + dy * dy) || 1, ux = dy / l, uy = -dx / l;   // 바깥쪽 법선 (면적 > 0일 때)
     for (let i = 0; i < n; i++) {
       const j = i + 1 < n ? a + i + 1 : a, nx = X[j], ny = Y[j]; dx = nx - x; dy = ny - y; l = Math.sqrt(dx * dx + dy * dy) || 1;
-      const wx = dy / l, wy = -dx / l, d = 1 + ux * wx + uy * wy, g = s / (d < 0.3 ? 0.3 : d); OX[i] = (ux + wx) * g; OY[i] = (uy + wy) * g;
+      const wx = dy / l, wy = -dx / l, d = 1 + ux * wx + uy * wy, g = s / (d < 0.3 ? 0.3 : d); PO[i] = pack((ux + wx) * g, (uy + wy) * g);
       x = nx; y = ny; ux = wx; uy = wy;
     }
     if (!T) return this.zig(X, Y, a, n, col, null);
-    this.room(n + 1); for (let i = 0; i <= n; i++) { const j = i < n ? i : 0; this.put(i < n ? EDGE : NONE, X[a + j], Y[a + j], OX[j], OY[j], 0.5, col); }
+    this.room(n + 1); let k = this.n * REC; this.n += n + 1; for (let i = 0; i <= n; i++, k += REC) { const j = i < n ? i : 0; this.raw4(k, X[a + j], Y[a + j], i < n ? EDGE << 21 : 0, HALF, PO[j], col); }
     this.strips(X, Y, a, T, col, true);
   }
   exact1(X, Y, a, n, col) {   // 스스로 꼬인 다각형 하나
@@ -467,7 +491,7 @@ export class GL2D {
       X = this.qx; Y = this.qy; hw = s.lw / 2; this.fr = 0.5 / sc; this.M = s;
     }
     const f = this.fr; this.wo = hw + f; this.wi = Math.max(0, hw - f);
-    if (hw < f) col = fade(col, this.M ? 2 * hw / (hw + f) : 2 * hw / ((hw + f) * (hw + f)));   // 1픽셀보다 가는 선은 옅게
+    if (hw < f) { const w = this.M ? hw * sc : hw; col = fade(col, 2 * w / ((w + 0.5) * (w + 0.5))); }   // 1픽셀보다 가는 선은 옅게
     this.col = col; this.hw = hw; this.wd = this.M ? hw * sc : hw;
     if (this.circ) {   // 원 테두리는 고리 하나로
       if (!this.M && !s.dash && this.cr < 90) { this.room(1); this.put(DISC, this.cx, this.cy, this.cr + hw + 0.5, 0, hw, col); return; }
@@ -477,10 +501,9 @@ export class GL2D {
     const ch = this.wd / (this.wd + TOL); this.jd = Math.max(0.3, 2 * ch * ch - 1);   // 꺾임이 이보다 완만하면(cos) 둥근 이음새를 따로 안 만들어도 차이가 TOL 픽셀 이하
     for (let i = 0; i < this.sn; i++) {
       const a = this.ss[i], c = this.sc[i], n = c === 1 ? this.len(i) : (i + 1 < this.sn ? this.ss[i + 1] : this.pn) - a;
-      if (n < 2) { if (c === 2 && s.cap === 'round') { if (this.M) this.pie(X[a], Y[a], 0, TAU); else { this.room(1); this.put(DISC, X[a], Y[a], hw + 0.5, 0, hw, col); } } continue; }
+      if (n < 2) { if (c === 2 && s.cap === 'round') { this.room(2); if (this.M) this.skew(DISC, X[a], Y[a], this.wo, 0, 0); else this.put(DISC, X[a], Y[a], hw + 0.5, 0, hw, col); } continue; }
       if (s.dash) this.dashed(X, Y, a, n, c === 1, this.M ? 1 : sc); else this.line(X, Y, a, n, c === 1 && n > 2);
     }
-    if (this.in) this.free();
   }
   dashed(X, Y, a, n, closed, k) {
     const D = this.st.dash; let j = 0, left = D[0] * k, on = true, qx = [X[a]], qy = [Y[a]], sum = 0; for (const d of D) sum += d; if (!(sum > 0)) return this.line(X, Y, a, n, closed);
@@ -497,7 +520,7 @@ export class GL2D {
   // 선 하나: 점마다 기록 하나. 급하게 꺾인 곳은 끊고 이음새를 따로
   line(X, Y, a, n, closed) {
     if (this.M) return this.lineM(X, Y, a, n, closed);
-    const st = this.st, c = this.col, h = this.hw, wo = this.wo, jd = this.jd; this.room(n * 4 + 8);
+    const st = this.st, c = this.col, h = this.hw, wo = this.wo, jd = this.jd, H = h * 128 + 0.5 | 0, ha = SEG1 | H << 26, hb = H >> 6 << 21; this.room(n * 4 + 8); const U = this.U;
     let x = X[a], y = Y[a], x1 = X[a + 1], y1 = Y[a + 1], l = Math.sqrt((x1 - x) * (x1 - x) + (y1 - y) * (y1 - y)) || 1e-9, dx = (x1 - x) / l, dy = (y1 - y) / l, fx = 0, fy = 0;
     if (closed) {   // 첫 점: 완만하면 시작과 끝이 같은 벌어짐을 쓰고, 급하면 이음새는 마지막에
       const px = X[a + n - 1], py = Y[a + n - 1], q = Math.sqrt((x - px) * (x - px) + (y - py) * (y - py)) || 1e-9, ex = (x - px) / q, ey = (y - py) / q, d = dx * ex + dy * ey;
@@ -508,7 +531,11 @@ export class GL2D {
     for (let i = 1; i < m; i++) {
       x = x1; y = y1; const j = i + 1 < n ? a + i + 1 : a; x1 = X[j]; y1 = Y[j]; let ex = x1 - x, ey = y1 - y; l = Math.sqrt(ex * ex + ey * ey) || 1e-9; ex /= l; ey /= l;
       const d = dx * ex + dy * ey;
-      if (d > jd) { const g = wo / (1 + d); this.put(SEG, x, y, -(dy + ey) * g, (dx + ex) * g, h, c); }
+      if (d > jd) {   // 대부분: put을 풀어 씀
+        const g = wo / (1 + d) * 128, k = this.n++ * REC; let p = x * 128 + 1048576.5 | 0, q = y * 128 + 1048576.5 | 0;
+        if (p < 0) p = 0; else if (p > 2097151) p = 2097151; if (q < 0) q = 0; else if (q > 2097151) q = 2097151;
+        U[k] = p | ha; U[k + 1] = q | hb; U[k + 2] = (65536.5 - (dy + ey) * g | 0) & 65535 | (65536.5 + (dx + ex) * g | 0) << 16; U[k + 3] = c;
+      }
       else { this.put(NONE, x, y, -dy * wo, dx * wo, h, c); this.bend(x, y, dx, dy, ex, ey, d); this.put(SEG, x, y, -ey * wo, ex * wo, h, c); }
       dx = ex; dy = ey;
     }
@@ -528,82 +555,33 @@ export class GL2D {
     } else if (s.join === 'miter' && k * s.ml >= 1) { const g = wo / k / l; this.put(MITER, x, y, mx * g, my * g, h, c); }
     else if (k > 0.02) { const g = wo * k / l; this.put(BEVEL, x, y, mx * g, my * g, h, c); }
   }
-  // ---- 가로세로 배율이 다른 선: 원래 좌표에서 삼각형으로 펴서 점마다 변환 ----
-  free() {
-    const I = this.ix, V = this.vf, U = this.vu; this.room(this.in);
-    for (let i = 0; i < this.in; i++) { const v = I[i] * 4; this.put(i % 3 ? NONE : FREE, V[v], V[v + 1], 0, 0, 0.5, U[v + 3]); }
-    this.vn = this.in = 0;
-  }
-  need(v, i) {
-    if ((this.vn + v) * 4 > this.vf.length) { const f = new Float32Array((this.vn + v) * 8); f.set(this.vf); this.vf = f; this.vu = new Uint32Array(f.buffer); }
-    if (this.in + i > this.ix.length) { const x = new Uint32Array((this.in + i) * 2); x.set(this.ix); this.ix = x; }
-  }
-  // 선 굵기 방향으로 점 하나. o = 가운데에서의 거리
-  e(x, y, c) { const M = this.M, i = this.vn++ * 4; this.vf[i] = M.a * x + M.c * y + M.e; this.vf[i + 1] = M.b * x + M.d * y + M.f; this.vu[i + 3] = c; }
-  // 가로 네 점(바깥·안쪽·안쪽·바깥). (mx, my) = 법선, k = 색
-  col4(x, y, mx, my, c) { const o = this.wo, i = this.wi; this.e(x - mx * o, y - my * o, 0); this.e(x - mx * i, y - my * i, c); this.e(x + mx * i, y + my * i, c); this.e(x + mx * o, y + my * o, 0); }
-  link(p, q) { const I = this.ix; let k = this.in; for (let j = 0; j < 3; j++) { I[k++] = p + j; I[k++] = p + j + 1; I[k++] = q + j + 1; I[k++] = p + j; I[k++] = q + j + 1; I[k++] = q + j; } this.in = k; }
-  // (x, y)를 중심으로 각도 a0에서 d만큼의 부채꼴 (둥근 끝·둥근 모서리)
-  pie(x, y, a0, d) {
-    const n = Math.max(1, Math.ceil(Math.abs(d) / (this.wd > 0.4 ? 2 * Math.acos(1 - Math.min(0.5, TOL / this.wd)) : 1.6)));
-    this.need(n * 2 + 3, n * 9); const v = this.vn, I = this.ix, c = this.col; let k = this.in;
-    this.e(x, y, c); const dc = Math.cos(d / n), ds = Math.sin(d / n); let C1 = Math.cos(a0), S1 = Math.sin(a0);
-    for (let i = 0; i <= n; i++) {
-      const C = C1, S = S1; C1 = C * dc - S * ds; S1 = S * dc + C * ds; this.e(x + C * this.wi, y + S * this.wi, c); this.e(x + C * this.wo, y + S * this.wo, 0);
-      if (i) { const p = v + i * 2 - 1, q = p + 2; I[k++] = v; I[k++] = p; I[k++] = q; I[k++] = p; I[k++] = p + 1; I[k++] = q + 1; I[k++] = p; I[k++] = q + 1; I[k++] = q; }
-    }
-    this.in = k;
-  }
+  // ---- 가로세로 배율이 다른 선: 방향과 굵기는 원래 좌표에서 구하고, 점과 벌어짐만 화면으로 옮김 ----
+  at(t, x, y, ox, oy) { const M = this.M; this.put(t, M.a * x + M.c * y + M.e, M.b * x + M.d * y + M.f, M.a * ox + M.c * oy, M.b * ox + M.d * oy, this.wd, this.col); }
+  skew(t, x, y, ox, oy, c) { this.at(t | SKEW, x, y, ox, oy); const w = this.wd; this.wd = c * 64; this.at(NONE, x, y, -oy, ox); this.wd = w; }   // 다음 기록에 옆 방향과 꺾인 각
   lineM(X, Y, a, n, closed) {
-    const m = closed ? n + 1 : n;
-    this.need(m * 24 + 16, m * 60 + 60);
-    let x = X[a], y = Y[a], x1 = X[a + 1], y1 = Y[a + 1], l = Math.hypot(x1 - x, y1 - y) || 1e-9, dx = (x1 - x) / l, dy = (y1 - y) / l, prev;
-    if (closed) {   // 첫 점의 이음새도 다른 점과 똑같이: 마지막 변에서 이어서 시작
-      const px = X[a + n - 1], py = Y[a + n - 1], q = Math.hypot(x - px, y - py) || 1e-9, ex = (x - px) / q, ey = (y - py) / q;
-      prev = this.joint(x, y, ex, ey, dx, dy, -1);
-    } else prev = this.capAt(x, y, dx, dy, true);
-    for (let i = 1; i < m; i++) {
-      x = x1; y = y1;
-      if (i === m - 1) {
-        if (!closed) { const q = this.capAt(x, y, dx, dy, false); this.link(prev, q); return; }
-        // 닫힘: 첫 이음새로 연결
-        const px = X[a + 1], py = Y[a + 1]; l = Math.hypot(px - x, py - y) || 1e-9; this.joint(x, y, dx, dy, (px - x) / l, (py - y) / l, prev); return;
-      }
-      const j = i + 1 < n ? a + i + 1 : a + i + 1 - n; x1 = X[j]; y1 = Y[j]; let ex = x1 - x, ey = y1 - y; l = Math.sqrt(ex * ex + ey * ey) || 1e-9; ex /= l; ey /= l;
-      prev = this.joint(x, y, dx, dy, ex, ey, prev); dx = ex; dy = ey;
-    }
-  }
-  // 두 선분이 만나는 곳. prev = 앞 선분 시작의 네 점(-1이면 연결 안 함). 다음 선분이 이어 붙일 네 점의 위치를 돌려줌
-  joint(x, y, dx, dy, ex, ey, prev) {
-    const d = dx * ex + dy * ey, c = this.col, s = this.st;
-    if (d > this.jd) {   // 완만하면 네 점을 함께 씀
-      const g = 1 / (1 + d), v = this.vn; this.col4(x, y, -(dy + ey) * g, (dx + ex) * g, c); if (prev >= 0) this.link(prev, v); return v;
-    }
-    let v = this.vn;
-    if (prev >= 0) { this.col4(x, y, -dy, dx, c); this.link(prev, v); }
-    const cr = dx * ey - dy * ex, side = cr > 0 ? -1 : 1, nx = -dy * side, ny = dx * side, mx = -ey * side, my = ex * side;   // 바깥쪽 법선 둘
-    if (prev >= 0) {
-      if (s.join === 'round') { const a0 = Math.atan2(ny, nx); let t = Math.atan2(my, mx) - a0; if (t > Math.PI) t -= TAU; else if (t < -Math.PI) t += TAU; this.pie(x, y, a0, t); }
+    const s = this.st, f = this.fr, wo = this.wo; this.room(n * 5 + 10);
+    let x = X[a], y = Y[a], x1 = X[a + 1], y1 = Y[a + 1], l = Math.hypot(x1 - x, y1 - y) || 1e-9, dx = (x1 - x) / l, dy = (y1 - y) / l;
+    const sq = s.cap === 'square' ? this.hw : 0, rd = s.cap === 'round';
+    if (closed) this.at(SEG, x, y, -dy * wo, dx * wo);
+    else if (rd) { this.skew(CAP, x, y, -dx * wo, -dy * wo, 0); this.at(SEG, x, y, -dy * wo, dx * wo); }
+    else { this.at(HEAD, x - dx * (sq + f), y - dy * (sq + f), -dy * wo, dx * wo); this.at(SEG, x - dx * (sq - f), y - dy * (sq - f), -dy * wo, dx * wo); }
+    for (let i = 1, m = closed ? n + 1 : n - 1; i < m; i++) {
+      x = x1; y = y1; const j = a + (i + 1) % n; x1 = X[j]; y1 = Y[j]; let ex = x1 - x, ey = y1 - y; l = Math.hypot(ex, ey) || 1e-9; ex /= l; ey /= l;
+      const d = dx * ex + dy * ey, end = closed && i === n;
+      if (d > this.jd) { const g = wo / (1 + d); this.at(end ? NONE : SEG, x, y, -(dy + ey) * g, (dx + ex) * g); }
       else {
-        const I = this.ix, o = this.wo, w = this.wi, p = this.vn; let k = this.in;
-        this.e(x, y, c); this.e(x + nx * w, y + ny * w, c); this.e(x + nx * o, y + ny * o, 0); this.e(x + mx * w, y + my * w, c); this.e(x + mx * o, y + my * o, 0);
-        const g = 1 / Math.max(1e-6, 1 + d);
-        if (s.join === 'miter' && 2 * g <= s.ml * s.ml) {   // 뾰족하게: 꼭짓점 하나 더
-          const tx = (nx + mx) * g, ty = (ny + my) * g; this.e(x + tx * w, y + ty * w, c); this.e(x + tx * o, y + ty * o, 0);
-          for (const j of [0, 1, 5, 0, 5, 3, 1, 2, 6, 1, 6, 5, 5, 6, 4, 5, 4, 3]) I[k++] = p + j;
-        } else for (const j of [0, 1, 3, 1, 2, 4, 1, 4, 3]) I[k++] = p + j;
-        this.in = k;
+        this.at(NONE, x, y, -dy * wo, dx * wo); const side = dx * ey - dy * ex > 0 ? -1 : 1; let mx = -(dy + ey) * side, my = (dx + ex) * side; const L = Math.hypot(mx, my) || 1e-9, k = L / 2;
+        if (s.join === 'round') { if (k < 0.3) { const g = wo / 2 / Math.sqrt(1 - k * k); this.skew(CAP, x, y, (dx - ex) * g, (dy - ey) * g, 0); } else this.skew(KITE, x, y, mx * wo / k / L, my * wo / k / L, k); }
+        else if (s.join === 'miter' && k * s.ml >= 1) this.skew(MITER, x, y, mx * wo / k / L, my * wo / k / L, k);
+        else if (k > 0.02) this.skew(BEVEL, x, y, mx * wo * k / L, my * wo * k / L, k);
+        if (!end) this.at(SEG, x, y, -ey * wo, ex * wo);
       }
+      dx = ex; dy = ey;
     }
-    v = this.vn; this.col4(x, y, -ey, ex, c); return v;
-  }
-  // 선의 양 끝. 돌려주는 값은 몸통과 이을 네 점
-  capAt(x, y, dx, dy, first) {
-    const cap = this.st.cap, c = this.col, f = this.fr, t = first ? -1 : 1;
-    if (cap === 'round') { this.pie(x, y, Math.atan2(dy, dx) + (first ? Math.PI / 2 : -Math.PI / 2), Math.PI); const v = this.vn; this.col4(x, y, -dy, dx, c); return v; }
-    const e = (cap === 'square' ? this.hw : 0) * t, v = this.vn;
-    this.col4(x + dx * (e - f * t), y + dy * (e - f * t), -dy, dx, c); this.col4(x + dx * (e + f * t), y + dy * (e + f * t), -dy, dx, 0); this.link(v, v + 4);
-    return v;
+    if (closed) return;
+    x = x1; y = y1;
+    if (rd) { this.at(NONE, x, y, -dy * wo, dx * wo); this.skew(CAP, x, y, dx * wo, dy * wo, 0); }
+    else { this.at(TAIL, x + dx * (sq - f), y + dy * (sq - f), -dy * wo, dx * wo); this.at(NONE, x + dx * (sq + f), y + dy * (sq + f), -dy * wo, dx * wo); }
   }
 
   // ---- 잘라내기 ----
