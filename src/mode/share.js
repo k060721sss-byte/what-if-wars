@@ -1,4 +1,5 @@
 import { tr } from '../lang.js';
+import { shown } from '../units/held.js';
 // 대결 공유 링크: 편성(배치 묶음마다 종류·팀·위치)을 주소 #b= 뒤에 짧게 담는다. 서버 없음.
 // 결과는 열 때마다 새로 싸우므로 같은 편성이라도 달라질 수 있음.
 // 형식 v1: [버전 1바이트] + 묶음마다 [종류(하위 7비트)|팀(최상위 비트), x(0~255), y(0~255)]
@@ -31,7 +32,7 @@ export function decode(str) {
     const out = [];
     for (let i = 1; i + 2 < bin.length; i += 3) {
       const a = bin.charCodeAt(i), type = TYPES[a & 127];
-      if (!type) continue;
+      if (!type || !shown(type)) continue;
       out.push({ type, team: a & 128 ? 1 : 0, nx: bin.charCodeAt(i + 1) / 255, ny: bin.charCodeAt(i + 2) / 255 });
     }
     return out.length ? out : null;

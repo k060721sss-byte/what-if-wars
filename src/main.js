@@ -11,6 +11,7 @@ import { openTape } from './gfx/Tape.js';
 import { createCost } from './mode/cost.js';
 import { createResult } from './mode/result.js';
 import { linkFor, readHash, shareLink, toast } from './mode/share.js';
+import { shown } from './units/held.js';
 import { createOnline } from './mode/online.js';
 import { simRun } from './core/rng.js';
 
@@ -107,7 +108,7 @@ createPalette(document.getElementById('palette'), [
   { label: tr('신화'), items: [{ id: 'dragon', label: tr('드래곤'), icon: unitIcon('dragon', 40) }, { id: 'soulmage', label: tr('영혼 주술사'), icon: unitIcon('soulmage', 40) }, { id: 'icewitch', label: tr('얼음마녀'), icon: unitIcon('icewitch', 40) }, { id: 'golem', label: tr('골렘'), icon: unitIcon('golem', 40) }] },
   { label: tr('고대'), items: [{ id: 'trex', label: tr('티라노'), icon: unitIcon('trex', 40) }, { id: 'saber', label: tr('검치호'), icon: unitIcon('saber', 40) }, { id: 'mammoth', label: tr('매머드'), icon: unitIcon('mammoth', 40) }] },
   ...(DEV ? [{ label: tr('도구'), items: [{ id: 'dummy', label: tr('허수아비') }, { id: 'hit', label: tr('때리기') }] }] : []),
-], (id) => { tool = id; prevTool = id; setErase(false); });
+].map((t) => ({ ...t, items: t.items.filter((i) => shown(i.id)) })).filter((t) => t.items.length), (id) => { tool = id; prevTool = id; setErase(false); });
 
 // 지우개 / 전체 비우기 (작은 아이콘 버튼)
 palEl = document.getElementById('palette');
