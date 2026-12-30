@@ -165,7 +165,7 @@ export class GL2D {
   begin() {
     useGLPaths(true);
     if (this.next) { this.K = this.next; this.next = null; }
-    if (this.K) { const K = this.K; if (this.need > K.cap * 0.8) K.reserve(Math.ceil(this.need * 1.5)); this.px = K.px; this.py = K.py; this.po = K.po; this.ss = K.ss; this.sc = K.sc; this.U = K.U; this.V = K.V; this.need = 0; }
+    if (this.K) { const K = this.K; if (this.need > K.cap * 0.8 || this.tneed) K.reserve(Math.max(K.cap, Math.ceil(this.need * 1.5)), this.tneed || K.tcap); this.tneed = 0; this.px = K.px; this.py = K.py; this.po = K.po; this.ss = K.ss; this.sc = K.sc; this.U = K.U; this.V = K.V; this.need = 0; }
     const s = this.st; this.sp = 0; s.copy(FRESH);
     this.n = this.rn = this.run0 = 0; this.nextClip = 1; this.dropMasks(); this.curTex = this.atlas; this.owner = null; this.beginPath();
     const st = this.stats; st.draws = st.verts = st.exact = st.ear = 0;
@@ -361,7 +361,7 @@ export class GL2D {
     if (this.circ) this.spread();
     const s = this.st, ax = s.a * x1 + s.c * y1 + s.e, ay = s.b * x1 + s.d * y1 + s.f, bx = s.a * x2 + s.c * y2 + s.e, by = s.b * x2 + s.d * y2 + s.f, cx = s.a * x3 + s.c * y3 + s.e, cy = s.b * x3 + s.d * y3 + s.f;
     if (!this.open) this.start(ax, ay); this.last();
-    const x0 = this.px[this.pn - 1], y0 = this.py[this.pn - 1], m = Math.max(Math.hypot(x0 - 2 * ax + bx, y0 - 2 * ay + by), Math.hypot(ax - 2 * bx + cx, ay - 2 * by + cy)), n = Math.min(80, Math.ceil(Math.sqrt(0.75 * m / TOL)) || 1);
+    const x0 = this.px[this.pn - 1], y0 = this.py[this.pn - 1], ux = x0 - 2 * ax + bx, uy = y0 - 2 * ay + by, vx = ax - 2 * bx + cx, vy = ay - 2 * by + cy, m = Math.sqrt(Math.max(ux * ux + uy * uy, vx * vx + vy * vy)), n = Math.min(80, Math.ceil(Math.sqrt(0.75 * m / TOL)) || 1);
     for (let i = 1; i < n; i++) { const t = i / n, u = 1 - t, p = u * u * u, q = 3 * u * u * t, r = 3 * u * t * t, w = t * t * t; this.pt(p * x0 + q * ax + r * bx + w * cx, p * y0 + q * ay + r * by + w * cy); }
     this.pt(cx, cy);
   }
@@ -421,18 +421,18 @@ export class GL2D {
     const sh = this.sn > 1 && this.pn <= 160 && this.shared();
     for (let i = 0; i < this.sn; i++) { const a = this.ss[i], n = this.len(i); if (n > 2) { if (sh) this.facet(a, n, col); else this.poly(this.px, this.py, a, n, col); } }
   }
-  paintK(col) {
+  paintK(col, t = -1) {   // t: 이미 칠하다가 멈췄으면 그 까닭 (gfx/Player.js)
     const K = this.K, x = K.x, pn = this.pn, sn = this.sn, solid = this.ca >= 0.999 ? 1 : 0; let i = 0, l = -1;
     for (;;) {
-      this.n = x.fill(pn, sn, this.U.byteOffset, this.n, this.st.mk, col, solid, i, l); const t = x.stat_(); if (!t) return;
+      if (t < 0) { this.n = x.fill(pn, sn, this.U.byteOffset, this.n, this.st.mk, col, solid, i, l); t = x.stat_(); } if (!t) return;
       i = x.cur_(); l = -1;
       if (t === 4) { if (this.inMask) this.fail = true; else this.exact(col, i === 2 ? 4 : 5); return; }
-      if (t === 2) { const T = Uint16Array.from(new Uint16Array(K.mem.buffer, x.wantT(), x.wantL())), Q = toStrips(T); new Uint16Array(K.mem.buffer, x.wantQ(Q.length), Q.length).set(Q); new Uint8Array(K.mem.buffer, x.wantK(), Q.length).set(T.k); continue; }
+      if (t === 2) { const T = Uint16Array.from(new Uint16Array(K.mem.buffer, x.wantT(), x.wantL())), Q = toStrips(T); new Uint16Array(K.mem.buffer, x.wantQ(Q.length), Q.length).set(Q); new Uint8Array(K.mem.buffer, x.wantK(), Q.length).set(T.k); t = -1; continue; }
       const a = this.ss[i], n = this.len(i);
-      if (t === 1) { const q = new Array(n * 2); for (let j = 0; j < n; j++) { q[j * 2] = this.px[a + j]; q[j * 2 + 1] = this.py[a + j]; } const T = earcut(q); this.stats.ear++; if (T.length <= K.tmp.length) { K.tmp.set(T); l = T.length; continue; } }
+      if (t === 1) { const q = new Array(n * 2); for (let j = 0; j < n; j++) { q[j * 2] = this.px[a + j]; q[j * 2 + 1] = this.py[a + j]; } const T = earcut(q); this.stats.ear++; if (T.length <= K.tmp.length) { K.tmp.set(T); l = T.length; t = -1; continue; } }
       if (this.inMask) { this.fail = true; return; }   // 스스로 꼬인 모양
       this.exact1(this.px, this.py, a, n, col); this.room(pn * 4 + sn * 4 + 8); if (!this.kon()) { for (i++; i < sn; i++) { const m = this.len(i); if (m > 2) this.poly(this.px, this.py, this.ss[i], m, col); } return; }
-      if (++i >= sn) return;
+      if (++i >= sn) return; t = -1;
     }
   }
   // 조각끼리 맞닿은 변 찾기 (골렘의 돌 면처럼 이어 붙인 다각형). 그런 변은 옅게 하지 않아야 이음매에 실금이 안 보임

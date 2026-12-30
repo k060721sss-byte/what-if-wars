@@ -14,12 +14,13 @@ const dry = (C) => class extends C { flush() { this.cut(); if (this.n || this.vn
 const cv = () => ({ width: 1500, height: 900, getContext: () => any, addEventListener() {} });
 globalThis.OffscreenCanvas = class { constructor(w, h) { this.width = w; this.height = h; } getContext() { return any; } transferToImageBitmap() { return { close() {} }; } };
 const A = new (dry(GL2D))(cv()), P = new (dry(Player))(cv()); await A.boost(); await P.boost();
-const paths = new Map(), imgs = new Map(); let took = [0, 0, 0], words = 0;
+const imgs = new Map(); let took = [0, 0, 0], words = 0;
 const T = new Tape({ width: 1500, height: 900, transferControlToOffscreen: () => null }, { postMessage(m) {
-  if (!m.buf) return; const s = performance.now(); for (const q of m.imgs) imgs.set(q.id, q); P.got = []; P.begin(); P.play(new Float64Array(m.buf), m.n, paths, imgs); P.end(); took[2] += performance.now() - s; words += m.n; T.got({ seq: m.seq, buf: m.buf });
+  if (!m.buf) return; const s = performance.now(); for (const q of m.imgs) imgs.set(q.id, q); P.got = []; P.begin(); P.play(new Float64Array(m.buf), m.n, imgs); P.end(); took[2] += performance.now() - s; words += m.n; T.got({ seq: m.seq, buf: m.buf });
 } });
 let bad = 0, big = 0, recs = 0;
-for (const r of [A, P]) { const p = r.paint; r.paint = function (c) { this.topo.clear(); this.K?.x.setHeap(this.K.base, this.K.base + (2 << 20)); p.call(this, c); }; const q = r.raw; r.raw = function (...a) { this.topo.clear(); q.apply(this, a); }; }   // 다각형 나눔을 외워 두는 순서는 달라도 되므로 매번 잊게 함
+for (const r of [A, P]) { const p = r.paint; r.paint = function (c) { this.topo.clear(); p.call(this, c); }; const q = r.raw; r.raw = function (...a) { this.topo.clear(); q.apply(this, a); }; }   // 다각형 나눔을 외워 두는 순서는 달라도 되므로 매번 잊게 함
+for (const r of [A, P]) r.next.x.dullOn(r.next.base, r.next.base + (2 << 20));
 const scene = (r) => { r.begin(); r.setTransform(0.75, 0, 0, 0.75, 0, 0); w.render(r, 0.5, false); r.end(); };
 for (let f = 0; f < F; f++) {
   simRun(() => w.update(1 / 60)); if (f % 3) continue;

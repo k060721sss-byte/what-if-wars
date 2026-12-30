@@ -1,5 +1,7 @@
-// GL2D의 도형 계산(칠하기·선)을 웹어셈블리로. 계산은 src/gfx/GL2D.js의 같은 이름 함수와 한 글자도 다르지 않은 결과를 내야 함 (비교: tools/kernel/check.mjs)
+// GL2D의 도형 계산을 웹어셈블리로. fill·stroke는 칠하기·선만, run은 적어 둔 명령 묶음(gfx/Tape.js)을 통째로 읽어 경로 만들기부터 전부.
+// 계산은 src/gfx/GL2D.js의 같은 이름 함수와 한 글자도 다르지 않은 결과를 내야 함 (비교: tools/kernel/check.mjs, tools/tape-check/check.mjs)
 // 빌드: node tools/kernel/build.mjs → src/gfx/kernel.js
+#include <wasm_simd128.h>
 typedef unsigned int u32; typedef unsigned short u16; typedef unsigned char u8;
 #define EXP(n) __attribute__((export_name(#n)))
 #define CAP 16384
@@ -19,9 +21,15 @@ EXP(at) void *at(int i) { switch (i) { case 0: return px; case 1: return py; cas
 static u32 *U; static int N; static u32 MK, COL;
 static inline double rt(double x) { return __builtin_sqrt(x); }
 static inline double ab(double x) { return __builtin_fabs(x); }
-static inline u32 pack(double x, double y) { return ((u32)(int)(x * 128 + 65536.5) & 65535u) | ((u32)(int)(y * 128 + 65536.5) << 16); }
-static inline u32 co(double v) { int x = (int)(v * 32 + 262144.5); return x < 0 ? 0 : x > 524287 ? 524287u : (u32)x; }
-static inline void raw4(double x, double y, u32 a, u32 b, u32 o) { u32 *p = U + 4 * (u32)N++; p[0] = co(x) | a | MK; p[1] = co(y) | b; p[2] = o; p[3] = COL; }
+static inline u32 pack(double x, double y) {
+  v128_t v = wasm_i32x4_trunc_sat_f64x2_zero(wasm_f64x2_add(wasm_f64x2_mul(wasm_f64x2_make(x, y), wasm_f64x2_const_splat(128)), wasm_f64x2_const_splat(65536.5)));
+  return (u32)wasm_i32x4_extract_lane(wasm_i8x16_shuffle(v, v, 0, 1, 4, 5, 0, 1, 4, 5, 0, 1, 4, 5, 0, 1, 4, 5), 0);
+}
+static inline void raw4(double x, double y, u32 a, u32 b, u32 o) {
+  v128_t v = wasm_i32x4_trunc_sat_f64x2_zero(wasm_f64x2_add(wasm_f64x2_mul(wasm_f64x2_make(x, y), wasm_f64x2_const_splat(32)), wasm_f64x2_const_splat(262144.5)));
+  v = wasm_i32x4_min(wasm_i32x4_max(v, wasm_i32x4_const_splat(0)), wasm_i32x4_const_splat(524287));
+  wasm_v128_store(U + 4 * (u32)N++, wasm_v128_or(v, wasm_i32x4_make(a | MK, b, o, COL)));
+}
 static inline u32 hb(double h) { int H = (int)(h * 64 + 0.5); return (u32)(H > 8191 ? 8191 : H) << 19; }
 static inline void put(int t, double x, double y, double ox, double oy, double h) { raw4(x, y, (u32)t << 19, hb(h), pack(ox, oy)); }
 
@@ -141,11 +149,17 @@ static int tangled(int sn) {
   return mixed ? 2 : over;
 }
 // 조각끼리 맞닿은 변 찾기 (sf에 표시)
+// 점이 놓인 칸마다 몇 개인지 세어 두고, 겹친 점이 있는 칸만 훑음
+static u16 cnt[4096];
+static inline int cell(double v) { return (int)(v * 16); }
+#define HASH(a, b) (((u32)(a) * 73u + (u32)(b) * 1031u) & 4095u)
 static int shared(int sn) {
-  int k = 0, any = 0;
-  for (int i = 0; i < sn; i++) { int a = ss[i], n = len_[i]; if (n > 2) for (int j = 0; j < n; j++) { sf[a + j] = 0; ea[k++] = a + j; ea[k++] = j + 1 < n ? a + j + 1 : a; } }
+  int k = 0, any = 0; __builtin_memset(cnt, 0, sizeof cnt);
+  for (int i = 0; i < sn; i++) { int a = ss[i], n = len_[i]; if (n > 2) for (int j = 0; j < n; j++) { sf[a + j] = 0; ea[k++] = a + j; ea[k++] = j + 1 < n ? a + j + 1 : a;
+    double x = px[a + j], y = py[a + j]; int c = cell(x - 1.1e-3), c1 = cell(x + 1.1e-3), d = cell(y - 1.1e-3), d1 = cell(y + 1.1e-3);
+    cnt[HASH(c, d)]++; if (c1 != c) cnt[HASH(c1, d)]++; if (d1 != d) { cnt[HASH(c, d1)]++; if (c1 != c) cnt[HASH(c1, d1)]++; } } }
   for (int i = 0; i < k; i += 2) {
-    int p = ea[i], q = ea[i + 1]; double x = px[p], y = py[p]; if (sf[p]) continue;
+    int p = ea[i], q = ea[i + 1]; double x = px[p], y = py[p]; if (sf[p] || cnt[HASH(cell(x), cell(y))] < 2) continue;
     for (int j = i + 2; j < k; j += 2) {
       int r = ea[j + 1]; double dx = px[r] - x; if (dx > 1e-3 || dx < -1e-3) continue; double dy = py[r] - y; if (dy > 1e-3 || dy < -1e-3) continue;
       int s = ea[j]; if (ab(px[s] - px[q]) < 1e-3 && ab(py[s] - py[q]) < 1e-3) { sf[p] = sf[s] = 1; any = 1; break; }
@@ -165,10 +179,12 @@ static int facet(int a, int n, int len) {
   zig(X, Y, n, F); return 1;
 }
 // 지금 경로를 칠함. i0 = 이어서 할 조각, len = tmp에 넣어 준 나눔(없으면 -1). stat 0이면 끝, 4 = 스텐실로 해야 함(cur = 1 겹침, 2 섞임)
-static int sh;
+static int sh, dull; static u32 h0, h1;
+EXP(dullOn) void dullOn(u32 a, u32 b) { dull = 1; h0 = a; h1 = b; }   // 비교 도구용: 나눈 방식을 매번 잊음
 EXP(fill) int fill(int pn, int sn, u32 *u, int n, u32 mk, u32 col, int solid, int i0, int len) {
   U = u; N = n; MK = mk; COL = col; stat = 0;
   if (!i0 && len < 0) {
+    if (dull) setHeap(h0, h1);
     for (int i = 0; i < sn; i++) len_[i] = subLen(i, pn, sn);
     if (sn > 1) { int t = tangled(sn); if (t == 2 || (t && !solid)) { stat = 4; cur = t; return N; } }
     sh = sn > 1 && pn <= 160 && shared(sn);
@@ -246,4 +262,165 @@ EXP(stroke) int stroke(int pn, int sn, u32 *u, int n, u32 mk, u32 col, int cap, 
     line(X + s, Y + s, m, k == 1 && m > 2);
   }
   return N;
+}
+
+// ---- 명령 묶음 읽기 (src/gfx/ops.js) ----
+#define IMP(n) __attribute__((import_module("env"), import_name(#n)))
+IMP(sin) double sin_(double); IMP(cos) double cos_(double); IMP(acos) double acos_(double); IMP(fmod) double fmod_(double, double);
+enum { MAT = 1, BEGIN, CLOSE, MOVE, LINE, QUAD, CUBIC, ELLIPSE, RING, LOOP, USE, FILL, STROKE, CLIP, SAVE, RESTORE, RECT, IMAGE, DEF };
+#define TAU 6.283185307179586
+#define TOL 0.25
+// JS와 주고받는 상태: 0~5 변환, 6·7 조각 시작점, 8~15 원 하나뿐인 경로, 16~18 그 중심·반지름, 19 점 수, 20 조각 수, 21 열림, 22 원 하나인지, 23 지금 펼친 미리 만든 경로(적힌 자리)
+static double G[24], ok[6]; static int pn, sn, opn, circ;
+EXP(state) double *state(void) { return G; }
+EXP(n_) int n_(void) { return N; }
+#define X_(x, y) (G[0] * (x) + G[2] * (y) + G[4])
+#define Y_(x, y) (G[1] * (x) + G[3] * (y) + G[5])
+static inline double mx2(double a, double b) { return a > b ? a : b; }
+static inline double up(double v) { return __builtin_ceil(v); }
+static void pt(double x, double y) {
+  int n = pn, i = ss[sn - 1]; if (n > i) { double dx = x - px[n - 1], dy = y - py[n - 1]; if (dx * dx + dy * dy < 1e-4) return; }
+  px[n] = x; py[n] = y; pn = n + 1;
+}
+static void start(double x, double y) { if (opn && pn == ss[sn - 1] + 1 && !sc[sn - 1]) { pn--; sn--; } ss[sn] = pn; sc[sn] = 0; sn++; opn = 1; pt(x, y); G[6] = x; G[7] = y; }
+static void last(void) { if (sc[sn - 1] == 1) start(G[6], G[7]); }
+static void cont(double x, double y) { last(); int n = pn; pt(x, y); if (n == pn && n == ss[sn - 1] + 1) sc[sn - 1] = 2; }
+static void round_(double ox, double oy, double ux, double uy, double vx, double vy, double a, double d) {
+  double R = rt(mx2(ux * ux + uy * uy, vx * vx + vy * vy)); int full = ab(d) >= TAU - 1e-9;
+  double q = up(ab(d) / (R > TOL ? 2 * acos_(1 - TOL / R) : 1.6)); int n = q > 2 ? (int)q : 2;
+  double dc = cos_(d / n), ds = sin_(d / n), c = cos_(a), e = sin_(a);
+  for (int i = 0; i <= n; i++) {
+    double X = ox + ux * c + vx * e, Y = oy + uy * c + vy * e, c1 = c * dc - e * ds; e = e * dc + c * ds; c = c1;
+    if (i) pt(X, Y); else if (opn) cont(X, Y); else start(X, Y);
+  }
+  if (full && pn - ss[sn - 1] == n + 1) { pn--; sc[sn - 1] = 1; int i = ss[sn - 1]; G[6] = px[i]; G[7] = py[i]; }
+}
+static void spread(void) { if (circ) { circ = 0; round_(G[8], G[9], G[10], G[11], G[12], G[13], G[14], G[15]); } }
+static void ellipse(double x, double y, double rx, double ry, double rot, double a, double b, int ccw) {
+  spread(); double d = b - a;
+  if (!ccw) { if (d >= TAU) d = TAU; else { if (d <= -TAU) d = fmod_(d, TAU); if (d < 0) d += TAU; } } else if (d <= -TAU) d = -TAU; else { if (d >= TAU) d = fmod_(d, TAU); if (d > 0) d -= TAU; }
+  double cr = 1, sr = 0; if (rot != 0) { cr = cos_(rot); sr = sin_(rot); }
+  double ux = (G[0] * cr + G[2] * sr) * rx, uy = (G[1] * cr + G[3] * sr) * rx, vx = (G[2] * cr - G[0] * sr) * ry, vy = (G[3] * cr - G[1] * sr) * ry, ox = X_(x, y), oy = Y_(x, y);
+  if (!sn && ab(d) >= TAU - 1e-9) {
+    double l = ux * ux + uy * uy, r = rt(l);
+    if (r > 1 && ab(l - vx * vx - vy * vy) < 0.002 * l && ab(ux * vx + uy * vy) < 0.002 * l) { circ = 1; G[8] = ox; G[9] = oy; G[10] = ux; G[11] = uy; G[12] = vx; G[13] = vy; G[14] = a; G[15] = d; G[16] = ox; G[17] = oy; G[18] = r; return; }
+  }
+  round_(ox, oy, ux, uy, vx, vy, a, d);
+}
+static void moveTo(double x, double y) { spread(); start(X_(x, y), Y_(x, y)); }
+static void lineTo(double x, double y) { spread(); double X = X_(x, y), Y = Y_(x, y); if (!opn) start(X, Y); else cont(X, Y); }
+static void closePath(void) { if (!circ && opn && pn - ss[sn - 1] > 1) sc[sn - 1] = 1; }
+static void quad(double x1, double y1, double x2, double y2) {
+  spread(); double ax = X_(x1, y1), ay = Y_(x1, y1), bx = X_(x2, y2), by = Y_(x2, y2);
+  if (!opn) start(ax, ay);
+  last();
+  double x0 = px[pn - 1], y0 = py[pn - 1], qx = x0 - 2 * ax + bx, qy = y0 - 2 * ay + by, q = up(rt(rt(qx * qx + qy * qy) / (4 * TOL))); int n = q >= 60 ? 60 : q > 1 ? (int)q : 1, k = pn;
+  if (n > 1) {
+    double t = 1.0 / n, ex = qx * t * t, ey = qy * t * t, dx = 2 * (ax - x0) * t + ex, dy = 2 * (ay - y0) * t + ey, x = x0, y = y0;
+    for (int i = 1; i < n; i++) { x += dx; y += dy; dx += 2 * ex; dy += 2 * ey; px[k] = x; py[k++] = y; }
+    pn = k;
+  }
+  pt(bx, by);
+}
+static void cubic(const double *p) {
+  spread(); double ax = X_(p[0], p[1]), ay = Y_(p[0], p[1]), bx = X_(p[2], p[3]), by = Y_(p[2], p[3]), cx = X_(p[4], p[5]), cy = Y_(p[4], p[5]);
+  if (!opn) start(ax, ay);
+  last();
+  double x0 = px[pn - 1], y0 = py[pn - 1], ux = x0 - 2 * ax + bx, uy = y0 - 2 * ay + by, vx = ax - 2 * bx + cx, vy = ay - 2 * by + cy, m = rt(mx2(ux * ux + uy * uy, vx * vx + vy * vy)), q = up(rt(0.75 * m / TOL)); int n = q >= 80 ? 80 : q > 1 ? (int)q : 1;
+  for (int i = 1; i < n; i++) { double t = (double)i / n, u = 1 - t, a = u * u * u, b = 3 * u * u * t, r = 3 * u * t * t, w = t * t * t; pt(a * x0 + b * ax + r * bx + w * cx, a * y0 + b * ay + r * by + w * cy); }
+  pt(cx, cy);
+}
+static int sub(void) { spread(); if (opn && pn == ss[sn - 1] + 1 && !sc[sn - 1]) { pn--; sn--; } int k = pn; ss[sn] = k; sc[sn++] = 1; opn = 1; return k; }
+static void shut(int k, int i) { pn = k; G[6] = px[i]; G[7] = py[i]; if (k - i < 2) sc[sn - 1] = 0; }
+static void ring(const double *q, int n) {
+  int i0 = sub(), k = i0; double u = 1e9, v = 1e9;
+  for (int i = 0; i < n; i++, q += 2) { double x = X_(q[0], q[1]), y = Y_(q[0], q[1]), dx = x - u, dy = y - v; if (dx * dx + dy * dy < 1e-4) continue; px[k] = u = x; py[k++] = v = y; }
+  shut(k, i0);
+}
+static void loop(const double *q, int n) {
+  int i0 = sub(), k = i0; const double *z = q + n * 2 - 2; double ox = X_(z[0], z[1]), oy = Y_(z[0], z[1]), x = X_(q[0], q[1]), y = Y_(q[0], q[1]), sx = (ox + x) / 2, sy = (oy + y) / 2;
+  for (int i = 1; i <= n; i++) {
+    const double *h = i < n ? q + i * 2 : q; double nx = X_(h[0], h[1]), ny = Y_(h[0], h[1]), tx = (x + nx) / 2, ty = (y + ny) / 2, ex = sx - 2 * x + tx, ey = sy - 2 * y + ty, m2 = ex * ex + ey * ey;
+    px[k] = sx; py[k++] = sy;
+    if (m2 > 16 * TOL * TOL) {
+      double w = up(rt(rt(m2) / (4 * TOL))); int m = w >= 60 ? 60 : (int)w; double t = 1.0 / m, gx = ex * t * t, gy = ey * t * t, dx = 2 * (x - sx) * t + gx, dy = 2 * (y - sy) * t + gy, u = sx, v = sy;
+      for (int j = 1; j < m; j++) { u += dx; v += dy; dx += 2 * gx; dy += 2 * gy; px[k] = u; py[k++] = v; }
+    }
+    sx = tx; sy = ty; x = nx; y = ny;
+  }
+  shut(k, i0);
+}
+static void begin(void) { pn = sn = 0; opn = circ = 0; G[23] = 0; }
+// 미리 만든 경로 (gfx/paths.js의 GLPath.ops). 자리가 모자라면 0
+static int use(const double *B, int at) {
+  if (G[23] == at) { int same = 1; for (int j = 0; j < 6; j++) same &= ok[j] == G[j]; if (same) return 1; }
+  begin(); const double *o = B + at + 1; int m = (int)B[at];
+  for (int i = 0; i < m;) {
+    if (pn > CAP - 1024 || sn > SCAP - 4) return 0;
+    switch ((int)o[i]) {
+      case 0: moveTo(o[i + 1], o[i + 2]); i += 3; break;
+      case 1: lineTo(o[i + 1], o[i + 2]); i += 3; break;
+      case 2: ellipse(o[i + 1], o[i + 2], o[i + 3], o[i + 3], 0, o[i + 4], o[i + 5], 0); i += 6; break;
+      case 3: closePath(); i++; break;
+      default: opn = 0; i++;
+    }
+  }
+  G[23] = at; for (int j = 0; j < 6; j++) ok[j] = G[j];
+  return 1;
+}
+static inline u32 fd(u32 c, double k) { return (u32)(int)((c >> 24) * k + 0.5) << 24 | (u32)(int)((c >> 16 & 255) * k + 0.5) << 16 | (u32)(int)((c >> 8 & 255) * k + 0.5) << 8 | (u32)(int)((c & 255) * k + 0.5); }
+// 선 (점선이 아닌 것). p = 색, 진하기, 굵기, 끝 모양, 이음 모양, 뾰족함 한도. 자리가 모자라면 0
+static int pen(const double *p, u32 *u, u32 mk, int cap) {
+  u32 col = (u32)p[0]; if (p[1] <= 0.002) return 1;
+  double a = G[0], b = G[1], c = G[2], d = G[3], la = a * a + b * b, lb = c * c + d * d, dt = a * c + b * d, det = a * d - b * c; int sim = ab(la - lb) < 0.002 * la && ab(dt) < 0.002 * la;
+  if (det == 0) return 1;
+  double s = rt(ab(det)), hw = p[2] / 2 * s, f = 0.5; if (!sim) { hw = p[2] / 2; f = 0.5 / s; }
+  if (hw < f) { double w = sim ? hw : hw * s; col = fd(col, 2 * w / ((w + 0.5) * (w + 0.5))); }
+  double wd = sim ? hw : hw * s;
+  if (circ) { if (sim && G[18] < 90) { if (N + 3 > cap) return 0; U = u; MK = mk; COL = col; put(DISC, G[16], G[17], G[18] + hw + 0.5, 0, hw); return 1; } spread(); }
+  if (N + pn * 6 + sn * 10 + 10 > cap) return 0;
+  double ch = wd / (wd + TOL);
+  stroke(pn, sn, u, N, mk, col, (int)p[3], (int)p[4], p[5], hw, hw + f, wd, mx2(0.3, 2 * ch * ch - 1), f, !sim, G[0], G[1], G[2], G[3], G[4], G[5]);
+  return 1;
+}
+// 명령 묶음 B의 i번부터 읽음. 끝까지 읽으면 stat 0. 아니면 JS가 해야 할 명령의 자리를 돌려줌: stat 1~4 = 칠하다가 도움 필요(fill과 같음), 9 = 그 명령을 통째로 JS에서
+EXP(run) int run(const double *B, int i, int n, u32 *u, int n0, u32 mk, int cap) {
+  N = n0; U = u; stat = 0; pn = (int)G[19]; sn = (int)G[20]; opn = (int)G[21]; circ = (int)G[22];
+  while (i < n) {
+    const double *p = B + i + 1; int op = (int)B[i];
+    if (pn > CAP - 1024 || sn > SCAP - 4) goto js;
+    switch (op) {
+      case MAT: for (int j = 0; j < 6; j++) G[j] = p[j]; i += 7; break;
+      case BEGIN: begin(); i++; break;
+      case CLOSE: closePath(); i++; break;
+      case MOVE: moveTo(p[0], p[1]); i += 3; break;
+      case LINE: lineTo(p[0], p[1]); i += 3; break;
+      case QUAD: quad(p[0], p[1], p[2], p[3]); i += 5; break;
+      case CUBIC: cubic(p); i += 7; break;
+      case ELLIPSE: ellipse(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7] == 1); i += 9; break;
+      case RING: { int m = (int)p[0]; if (pn + m > CAP - 1024) goto js; ring(p + 1, m); i += 2 + m * 2; break; }
+      case LOOP: { int m = (int)p[0]; if (pn + m * 60 > CAP - 1024) goto js; loop(p + 1, m); i += 2 + m * 2; break; }
+      case USE: if (!use(B, (int)p[0])) { begin(); goto js; } i += 2; break;
+      case DEF: i += 2 + (int)p[0]; break;
+      case FILL: {
+        if (p[1] <= 0.002) { i += 3; break; }
+        if (N + pn * 4 + sn * 4 + 10 > cap) goto js;
+        if (circ) { U = u; MK = mk; COL = (u32)p[0]; put(DISC, G[16], G[17], G[18] + 0.5, 0, G[18]); }
+        else { fill(pn, sn, u, N, mk, (u32)p[0], p[1] >= 0.999, 0, -1); if (stat) goto out; }
+        i += 3; break;
+      }
+      case STROKE: if (p[6] != 0 || !pen(p, u, mk, cap)) goto js; i += 8; break;
+      case RECT: {
+        double x = p[2], y = p[3], w = p[4], h = p[5]; if (p[1] <= 0.002 || w == 0 || h == 0) { i += 7; break; }
+        double RX[4] = { X_(x, y), X_(x + w, y), X_(x + w, y + h), X_(x, y + h) }, RY[4] = { Y_(x, y), Y_(x + w, y), Y_(x + w, y + h), Y_(x, y + h) };
+        if (N + 24 > cap) goto js;
+        U = u; MK = mk; COL = (u32)p[0]; if (!convex(RX, RY, 4)) goto js;
+        poly(RX, RY, 4, -1); i += 7; break;
+      }
+      default: goto js;
+    }
+  }
+  goto out;
+js: stat = 9;
+out: G[19] = pn; G[20] = sn; G[21] = opn; G[22] = circ; return i;
 }

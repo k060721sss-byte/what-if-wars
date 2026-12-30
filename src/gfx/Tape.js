@@ -3,7 +3,7 @@
 //  변환·색·굵기는 여기서 들고 있다가 쓰일 때만 적음. 경로는 적는 순간의 변환을 따름 (캔버스와 같음)
 import { parse } from './GL2D.js';
 import { GLPath, useGLPaths } from './paths.js';
-import { MAT, BEGIN, CLOSE, MOVE, LINE, QUAD, CUBIC, ELLIPSE, RING, LOOP, USE, FILL, STROKE, CLIP, SAVE, RESTORE, RECT, IMAGE, DEF, FORGET } from './ops.js';
+import { MAT, BEGIN, CLOSE, MOVE, LINE, QUAD, CUBIC, ELLIPSE, RING, LOOP, USE, FILL, STROKE, CLIP, SAVE, RESTORE, RECT, IMAGE, DEF } from './ops.js';
 
 const AHEAD = 2;            // 아직 안 끝난 장면이 이만큼이면 새 장면을 보내지 않음
 const SPARE = 1 << 14;      // 한 번에 적는 양보다 넉넉한 여유
@@ -31,7 +31,7 @@ export class Tape {
     this.isGL = true; this.lost = true; this.seen = false; this.w = worker; this.W = canvas.width; this.H = canvas.height;   // lost: 일꾼이 준비될 때까지는 캔버스 2D로. seen: 일꾼이 그린 것이 화면에 나왔는지
     this.st = new State(); this.stack = []; this.sp = 0; this.moved = true;
     this.B = new Float64Array(1 << 17); this.n = 0; this.lim = this.B.length - SPARE; this.spare = []; this.cap = 0;   // cap: 이보다 작은 묶음은 다시 안 씀
-    this.ids = new WeakMap(); this.nid = 0; this.imgs = []; this.epoch = 1; this.np = 0;
+    this.ids = new WeakMap(); this.nid = 0; this.imgs = []; this.frame = 0;
     this.seq = this.back = 0; this.stats = { ms: 0, main: 0 };
     worker.onmessage = (e) => this.got(e.data); worker.onerror = (e) => { e.preventDefault?.(); console.warn('그림 일꾼 멈춤:', e.message); this.lost = true; };
     const c = canvas.transferControlToOffscreen(); worker.postMessage({ canvas: c, js, any }, [c]);
@@ -45,7 +45,7 @@ export class Tape {
   size(W, H) { this.W = W; this.H = H; }
 
   begin() {
-    useGLPaths(true); this.t0 = performance.now(); const s = this.st; s.copy(FRESH); this.sp = 0; this.n = 0; this.moved = true;
+    useGLPaths(true); this.t0 = performance.now(); this.frame++; const s = this.st; s.copy(FRESH); this.sp = 0; this.n = 0; this.moved = true;
     if (!this.B.length) { const b = this.spare.pop(); this.B = b ? new Float64Array(b) : new Float64Array(this.lim + SPARE); }
     this.lim = this.B.length - SPARE;
   }
@@ -103,15 +103,13 @@ export class Tape {
     if (this.moved) this.mat(); const m = q.length; let n = this.n; if (n + m * 2 > this.lim) this.grow(m * 2);
     const B = this.B; B[n++] = op; B[n++] = m; for (let i = 0; i < m; i++) { const p = q[i]; B[n++] = p[0]; B[n++] = p[1]; } this.n = n;
   }
-  use(p) {   // 미리 만든 경로는 처음 한 번만 내용을 보내고 다음부터는 번호로
+  use(p) {   // 미리 만든 경로는 한 장면에 처음 한 번만 내용을 적고 다음부터는 적힌 자리로
     const o = p.ops, m = o.length;
-    if (p.epoch !== this.epoch || p.sent !== m) {
-      if (++this.np > 3000) { this.B[this.n++] = FORGET; this.epoch++; this.np = 1; }
-      if (p.epoch !== this.epoch || p.sent !== m) p.id = this.np;
-      p.epoch = this.epoch; p.sent = m; if (this.n + m > this.lim) this.grow(m);
-      const B = this.B; let n = this.n; B[n++] = DEF; B[n++] = p.id; B[n++] = m; for (let i = 0; i < m; i++) B[n++] = o[i]; this.n = n;
+    if (p.frame !== this.frame || p.sent !== m) {
+      p.frame = this.frame; p.sent = m; if (this.n + m > this.lim) this.grow(m);
+      const B = this.B; let n = this.n; B[n++] = DEF; p.at = n; B[n++] = m; for (let i = 0; i < m; i++) B[n++] = o[i]; this.n = n;
     }
-    if (this.moved) this.mat(); this.B[this.n++] = USE; this.B[this.n++] = p.id;
+    if (this.moved) this.mat(); this.B[this.n++] = USE; this.B[this.n++] = p.at;
   }
 
   // ---- 그리기 ----
