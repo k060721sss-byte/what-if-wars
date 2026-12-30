@@ -10,11 +10,12 @@ const TAU = Math.PI * 2, TOL = 0.12;         // TOL: 곡선을 직선으로 나�
 const ATLAS = 2048, BIG = 600;               // 작은 이미지는 한 장(ATLAS)에 모아 둠. BIG보다 크면 따로
 const CLIP_MAX = 31;                         // 스텐실 8비트 = clip 번호(위 5비트) + 겹침 세기(아래 3비트)
 
+// centroid: 삼각형 가장자리에 걸친 픽셀이 바깥쪽 색을 넘겨짚어 밝은 점으로 튀는 것을 막음
 const VS = `#version 300 es
-in vec2 p; in vec2 t; in vec4 c; uniform vec2 s; out vec2 v; out vec4 k;
+in vec2 p; in vec2 t; in vec4 c; uniform vec2 s; centroid out vec2 v; centroid out vec4 k;
 void main(){ v = t; k = c; gl_Position = vec4(p.x * s.x - 1.0, 1.0 - p.y * s.y, 0.0, 1.0); }`;
 const FS = `#version 300 es
-precision mediump float; uniform sampler2D i; in vec2 v; in vec4 k; out vec4 o;
+precision mediump float; uniform sampler2D i; centroid in vec2 v; centroid in vec4 k; out vec4 o;
 void main(){ o = texture(i, v) * k; }`;
 
 // ---- 색 ----
@@ -253,7 +254,35 @@ export class GL2D {
     if (p instanceof GLPath) this.use(p);
     const col = this.color(this.st.fill); if (this.ca <= 0.002) return;
     if (this.sn > 1 && this.tangled()) { this.exact(col, this.mixed ? 4 : 5); return; }
-    for (let i = 0; i < this.sn; i++) { const a = this.ss[i], n = this.len(i); if (n > 2) this.poly(this.px, this.py, a, n, col); }
+    const sh = this.sn > 1 && this.pn <= 160 && this.shared();
+    for (let i = 0; i < this.sn; i++) { const a = this.ss[i], n = this.len(i); if (n > 2) { if (sh) this.facet(a, n, col); else this.poly(this.px, this.py, a, n, col); } }
+  }
+  // 조각끼리 맞닿은 변 찾기 (골렘의 돌 면처럼 이어 붙인 다각형). 그런 변은 옅게 하지 않아야 이음매에 실금이 안 보임
+  shared() {
+    const X = this.px, Y = this.py, F = this.sf || (this.sf = new Uint8Array(160)), A = this.ea || (this.ea = new Int32Array(320)); let k = 0, any = false;
+    for (let i = 0; i < this.sn; i++) { const a = this.ss[i], n = this.len(i); if (n > 2) for (let j = 0; j < n; j++) { F[a + j] = 0; A[k++] = a + j; A[k++] = j + 1 < n ? a + j + 1 : a; } }
+    for (let i = 0; i < k; i += 2) {
+      const p = A[i], q = A[i + 1], x = X[p], y = Y[p]; if (F[p]) continue;
+      for (let j = i + 2; j < k; j += 2) {
+        const r = A[j + 1], dx = X[r] - x; if (dx > 1e-3 || dx < -1e-3) continue; const dy = Y[r] - y; if (dy > 1e-3 || dy < -1e-3) continue;
+        const s = A[j]; if (Math.abs(X[s] - X[q]) < 1e-3 && Math.abs(Y[s] - Y[q]) < 1e-3) { F[p] = F[s] = 1; any = true; break; }
+      }
+    }
+    return any;
+  }
+  // 맞닿은 변(sf)은 그대로 두고 나머지 변만 옅게 하는 볼록 다각형
+  facet(a, n, col) {
+    const X = this.px, Y = this.py, F = this.sf; if (!this.convex(X, Y, a, n)) return this.poly(X, Y, a, n, col);
+    if (!this.ar) return;
+    this.need(n * 2, n * 9); const g = this.ar > 0 ? 1 : -1, I = this.ix, v = this.vn; let k = this.in;
+    for (let i = 0; i < n; i++) {
+      const o = a + (i + n - 1) % n, p = a + i, q = a + (i + 1) % n, x = X[p], y = Y[p], ax = x - X[o], ay = y - Y[o], bx = X[q] - x, by = Y[q] - y, l = Math.hypot(ax, ay) || 1, m = Math.hypot(bx, by) || 1;
+      const ux = ay / l * g, uy = -ax / l * g, wx = by / m * g, wy = -bx / m * g, s = F[o] ? 0 : 0.5, t = F[p] ? 0 : 0.5, d = ux * wx + uy * wy, e = Math.max(0.15, 1 - d * d), c0 = (s - t * d) / e, c1 = (t - s * d) / e, mx = c0 * ux + c1 * wx, my = c0 * uy + c1 * wy;
+      this.v(x - mx, y - my, col); this.v(x + mx, y + my, 0);
+      if (!F[p]) { const P = v + i * 2, Q = i + 1 < n ? P + 2 : v; I[k++] = P; I[k++] = P + 1; I[k++] = Q + 1; I[k++] = P; I[k++] = Q + 1; I[k++] = Q; }
+      if (i > 1) { I[k++] = v; I[k++] = v + i * 2 - 2; I[k++] = v + i * 2; }
+    }
+    this.in = k;
   }
   len(i) {   // 조각의 점 수 (끝점이 시작점과 같으면 뺌)
     const a = this.ss[i], b = i + 1 < this.sn ? this.ss[i + 1] : this.pn; let n = b - a;
