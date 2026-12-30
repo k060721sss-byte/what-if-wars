@@ -2,6 +2,7 @@
 //  → 유닛마다 악령 그림을 새로 만들 필요가 없음. 새 유닛의 눈은 흰자(#f1ede4·#f7f3ea)나 EYE 색으로 칠하면 자동으로 빛남
 import { EYE, OUT } from '../units/parts.js';
 import { nativeRandom } from '../core/rng.js';
+import { useGLPaths } from '../gfx/paths.js';
 
 export const SOUL = '90,255,215';          // 영혼 빛깔
 const SMOKE = '44,34,76';                  // 악령 연기
@@ -26,6 +27,7 @@ function shade(v) {   // 밝기만 남겨 어두운 보라 계열로
 }
 export class GhostCtx {
   constructor(c) { this.c = c; this.ghost = true; this.eyes = []; this.eye = false; this.pupil = 0; this.px = this.py = this.pr = 0; }
+  get isGL() { return this.c.isGL; }
   get fillStyle() { return this.c.fillStyle; }
   set fillStyle(v) {
     this.eye = EYES[v] === 1;
@@ -116,7 +118,7 @@ export function prepareWraiths(ctx, list, a) {
     if (Ht <= MAX_H && W <= MAX_W) break;
   }
   if (AT.width < W || AT.height < Ht) { AT.width = Math.min(MAX_W, Math.max(AT.width, Math.ceil(W / 256) * 256)); AT.height = Math.min(MAX_H, Math.max(AT.height, Math.ceil(Ht / 256) * 256)); }
-  const g = GC.c;
+  const g = GC.c, was = useGLPaths(false);   // 이 모음 그림은 늘 캔버스 2D로 그림
   g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, AT.width, AT.height);
   for (const u of list) {
     const s = wraithSize(u), H = u.H, c = u._wr, ox = c.x + 1 + s.b * H * c.k, oy = c.y + 1 + s.up * H * c.k;
@@ -136,6 +138,7 @@ export function prepareWraiths(ctx, list, a) {
     const y1 = fy + f * 0.08 - 0.5; if (y1 < c.y + c.h) { g.fillStyle = '#000'; g.fillRect(c.x, y1, c.w, c.y + c.h - y1); }
     g.globalCompositeOperation = 'source-over';
   }
+  useGLPaths(was); AT.ver = (AT.ver || 0) + 1;
 }
 
 export function drawWraith(ctx, u) {

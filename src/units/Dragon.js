@@ -1,3 +1,4 @@
+import { newPath } from '../gfx/paths.js';
 import { fireHit } from '../ai/Burn.js';
 import { Unit } from './Unit.js';
 import { Spring } from '../anim/Spring.js';
@@ -775,11 +776,11 @@ function chain(x, y, r, segs, base = 0) {
 function cap(p, q, k = 1) {
   const dx = q.x - p.x, dy = q.y - p.y, L = Math.hypot(dx, dy) || 1e-6, a = Math.atan2(dy, dx), r0 = p.r * k, r1 = q.r * k;
   const c = Math.max(-1, Math.min(1, (r0 - r1) / L)), b = Math.acos(c);
-  const pa = new Path2D();
+  const pa = newPath();
   pa.arc(p.x, p.y, r0, a + b, a + 2 * Math.PI - b); pa.arc(q.x, q.y, r1, a - b, a + b); pa.closePath();
   return pa;
 }
-function chainPath(J, k = 1) { const P = new Path2D(); for (let i = 0; i < J.length - 1; i++) P.addPath(cap(J[i], J[i + 1], k)); return P; }
+function chainPath(J, k = 1) { const P = newPath(); for (let i = 0; i < J.length - 1; i++) P.addPath(cap(J[i], J[i + 1], k)); return P; }
 // 외곽선을 전부 먼저, 채우기를 나중에 → 겹친 부위 사이 선이 사라져 한 덩어리
 function mergedDraw(ctx, paths, col, lw = 0.038) {
   ctx.strokeStyle = OUT; ctx.lineWidth = lw;

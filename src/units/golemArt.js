@@ -1,3 +1,4 @@
+import { newPath } from '../gfx/paths.js';
 import { OUT, EYE } from './parts.js';
 import { K } from '../anim/View.js';
 import { hull } from '../anim/Hull.js';
@@ -131,7 +132,7 @@ function drawRock(g, v, H, p, col, ow, L, keep) {
     const q = P[i], x = p.c[0] + q[0] * ax[0] + q[1] * ay[0] + q[2] * as[0], y = p.c[1] + q[0] * ax[1] + q[1] * ay[1] + q[2] * as[1], s = p.c[2] + q[0] * ax[2] + q[1] * ay[2] + q[2] * as[2];
     X[i] = (x * c - s * n) * H; Y[i] = (y + x * n * K + s * c * KS) * H; const h = HP[i]; h[0] = X[i]; h[1] = Y[i]; hp.push(h);
   }
-  const h = hull(hp), o = keep ? (p.path = new Path2D()) : g;
+  const h = hull(hp), o = keep ? (p.path = newPath()) : g;
   if (!keep) g.beginPath();
   for (let i = 0; i < h.length; i++) if (i) o.lineTo(h[i][0], h[i][1]); else o.moveTo(h[i][0], h[i][1]);
   o.closePath(); g.lineWidth = ow; g.strokeStyle = OUT; g.fillStyle = col[1];

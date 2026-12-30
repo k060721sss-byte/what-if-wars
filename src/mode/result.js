@@ -148,6 +148,7 @@ export function createResult(world, { el, teams, isOn, onReplay, onEdit, onNew, 
   res.timeLeft = () => (isOn() ? Math.max(0, TIME_LIMIT - world.time) : null);
 
   // 셀 때 유닛 머리 위 번호 배지 (월드 좌표계에서 호출)
+  Object.defineProperty(res, 'drawing', { get: () => badge.size > 0 });   // 그릴 배지가 있는지
   res.draw = (ctx) => {
     if (!badge.size) return;
     ctx.save();

@@ -6,6 +6,7 @@ import { createHud } from './ui/Counter.js';
 import { tr, applyStaticLang } from './lang.js';
 applyStaticLang();   // index.html의 고정 글자를 현재 언어로
 import * as SFX from './audio/Sfx.js';
+import { GL2D } from './gfx/GL2D.js';
 import { createCost } from './mode/cost.js';
 import { createResult } from './mode/result.js';
 import { linkFor, readHash, shareLink, toast } from './mode/share.js';
@@ -14,6 +15,12 @@ import { simRun } from './core/rng.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
+// 전투 그림은 그래픽카드로 한꺼번에 그리는 캔버스(glCanvas, gfx/GL2D.js)에. #game은 그 위에 투명하게 겹쳐 입력과 글자(온라인 가림막·점수 배지)만 맡음
+//  WebGL을 못 쓰는 기기이거나 도중에 끊기면 예전처럼 #game에 전부 그림 (주소에 ?2d를 붙이면 일부러 예전 방식)
+const glCanvas = document.createElement('canvas'); glCanvas.id = 'gl'; canvas.before(glCanvas);
+let gfx = null;
+if (!new URLSearchParams(location.search).has('2d')) try { gfx = new GL2D(glCanvas); } catch (e) { console.warn('캔버스 2D로 그림:', e.message); }
+let glOn = null, overDirty = false;
 const world = new World();
 let W = 0, H = 0, dpr = 1;
 // 그림 해상도: 기기 배율 그대로(최대 3). 렉이 생길 때만 자동으로 낮추고 여유 생기면 되돌림
@@ -31,6 +38,7 @@ function resize() {
   // 캔버스가 실제로 보이는 크기 기준. (폰에선 100vh가 주소창 높이만큼 innerHeight보다 커서, 섞어 쓰면 그림이 늘어나 터치 위치와 어긋남)
   SW = canvas.clientWidth || window.innerWidth; SH = canvas.clientHeight || window.innerHeight;
   canvas.width = SW * dpr; canvas.height = SH * dpr;
+  if (gfx) { glCanvas.width = canvas.width; glCanvas.height = canvas.height; }
   W = SW / ZOOM; H = SH / ZOOM;
   // 노치/다이내믹 아일랜드/홈바 안전영역만큼 전투 영역을 안쪽으로 (모바일은 카운터 줄도 상단에 있음)
   const si = safeInsets();
@@ -70,6 +78,7 @@ function buildPaper() {
   const v = g.createRadialGradient(SW / 2, SH / 2, Math.min(SW, SH) * .35, SW / 2, SH / 2, Math.max(SW, SH) * .75);
   v.addColorStop(0, 'rgba(120,100,60,0)'); v.addColorStop(1, 'rgba(120,100,60,.2)');
   g.fillStyle = v; g.fillRect(0, 0, SW, SH);
+  paper.crisp = true; paper.ver = (paper.ver || 0) + 1;   // GL2D에 다시 올리라고 알림
 }
 window.addEventListener('resize', () => { resize(); buildPaper(); });
 // 주소창이 접히거나 펴질 때 resize 이벤트 없이 캔버스 크기만 바뀌는 경우도 따라감
@@ -414,6 +423,29 @@ function adaptQuality(real) {
   const nd = Math.max(1, DPR_MAX * q);
   if (Math.abs(nd - dpr) > 0.01) { resize(); buildPaper(); }
 }
+// 한 장면 그리기
+function draw(a) {
+  const on = !!gfx && !gfx.lost && !opts.debug, k = dpr * ZOOM, vx = view.x * ZOOM * dpr, vy = view.y * ZOOM * dpr;
+  if (on !== glOn) { glOn = on; glCanvas.style.display = on ? '' : 'none'; overDirty = true; }
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  if (on) {
+    gfx.begin();
+    try { gfx.drawImage(paper, 0, 0); gfx.setTransform(k, 0, 0, k, vx, vy); world.render(gfx, a, false); } finally { gfx.end(); }
+    const over = online.active || result.drawing;
+    if (over || overDirty) ctx.clearRect(0, 0, canvas.width, canvas.height);
+    overDirty = over;
+    if (!over) return;
+  } else {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = '#f4f0e6'; ctx.fillRect(0, 0, SW, SH);   // 바닥 이미지가 비어도 매 프레임 지워지게
+    ctx.drawImage(paper, 0, 0, SW, SH);
+  }
+  ctx.setTransform(k, 0, 0, k, vx, vy);
+  if (!on) world.render(ctx, a, opts.debug);
+  online.drawOverlay(ctx);
+  result.draw(ctx);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
 let errN = 0;
 function frame(now) {
   requestAnimationFrame(frame);   // 먼저 예약: 한 프레임에서 예외가 나도 게임이 멈추지 않게
@@ -433,15 +465,7 @@ function step(now) {
   }
   adaptQuality(real);
 
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
-  ctx.fillStyle = '#f4f0e6'; ctx.fillRect(0, 0, SW, SH);   // 바닥 이미지가 비어도 매 프레임 지워지게
-  ctx.drawImage(paper, 0, 0, SW, SH);
-  ctx.setTransform(dpr * ZOOM, 0, 0, dpr * ZOOM, view.x * ZOOM * dpr, view.y * ZOOM * dpr);
-  world.render(ctx, acc / STEP, opts.debug);
-  online.drawOverlay(ctx);
-  result.draw(ctx);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  draw(acc / STEP);
   if (hudT++ % 10 === 0) hud(fps);
   updateTimer();
   cost.update();
@@ -449,7 +473,7 @@ function step(now) {
   if (!paused) result.update(real);
 }
 if (DEV) scene1();
-window.__world = world; window.__online = online; window.__scenes = { scene1, sceneSoldier, sceneN, sceneTanker }; window.__zoom = ZOOM;
+window.__world = world; window.__gfx = gfx; window.__online = online; window.__scenes = { scene1, sceneSoldier, sceneN, sceneTanker }; window.__zoom = ZOOM;
 requestAnimationFrame(frame);
 
 // 모바일 확대 방지 (iOS 핀치/더블탭)
