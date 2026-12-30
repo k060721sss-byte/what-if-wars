@@ -8,7 +8,8 @@ import { SHEETS } from '../pose-sheet/scenes.js';
 const q = new URLSearchParams(location.search), type = q.get('u') || 'soldier', S = +(q.get('s') || 1.2), top = +(q.get('n') || 4);
 const sheet = SHEETS[type], CW = Math.ceil(+(q.get('w') || sheet.w || 150) * S), CH = Math.ceil(+(q.get('h') || sheet.h || 130) * S);
 const mk = () => { const c = document.createElement('canvas'); c.width = CW; c.height = CH; return c; };
-const g2 = mk().getContext('2d', { willReadFrequently: true }), gl = new GL2D(mk(), true), rd = mk().getContext('2d', { willReadFrequently: true });
+const g2 = mk().getContext('2d', { willReadFrequently: true }), gl = (GL2D.AA = q.has('aa'), new GL2D(mk(), true)), rd = mk().getContext('2d', { willReadFrequently: true });
+if (!q.has('js')) await gl.boost();   // js: 웹어셈블리 없이
 installDeterminism();
 const res = [], fail = [];
 for (const c of sheet.cells) {

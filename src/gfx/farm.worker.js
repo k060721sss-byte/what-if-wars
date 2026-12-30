@@ -32,4 +32,4 @@ onmessage = ({ data: m }) => {
     postMessage(out, [p.U, ...p.imgs.map((i) => i.d)]); rec.U = new Uint32Array(0);
   } catch (e) { out.bad = String(e && e.message || e); postMessage(out); }
 };
-postMessage({ up: true });
+rec.boost().then(() => postMessage({ up: true }));

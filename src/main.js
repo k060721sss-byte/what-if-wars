@@ -20,7 +20,7 @@ const ctx = canvas.getContext('2d');
 //  WebGL을 못 쓰는 기기이거나 도중에 끊기면 예전처럼 #game에 전부 그림 (주소에 ?2d를 붙이면 일부러 예전 방식)
 const glCanvas = document.createElement('canvas'); glCanvas.id = 'gl'; canvas.before(glCanvas);
 let gfx = null;
-if (!new URLSearchParams(location.search).has('2d')) try { gfx = new GL2D(glCanvas); } catch (e) { console.warn('캔버스 2D로 그림:', e.message); }
+if (!new URLSearchParams(location.search).has('2d')) try { gfx = new GL2D(glCanvas); if (!new URLSearchParams(location.search).has('js')) gfx.boost(); } catch (e) { console.warn('캔버스 2D로 그림:', e.message); }
 let glOn = null, overDirty = false;
 const world = new World();
 // 유닛이 많으면 일꾼 몇이 나눠 그림 (?1t를 붙이면 혼자)

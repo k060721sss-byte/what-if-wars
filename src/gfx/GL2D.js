@@ -7,6 +7,7 @@
 //  - 글자(fillText)와 그라데이션은 지원 안 함 (글자는 위에 겹친 2D 캔버스에 그림: main.js)
 import earcut from 'earcut';
 import { GLPath, useGLPaths } from './paths.js';
+import { makeKernel } from './kern.js';
 
 const TAU = Math.PI * 2, TOL = 0.25;         // TOL: 곡선을 직선으로 나눌 때 허용 오차 (픽셀). 캔버스 2D(크롬)와 같은 값
 const ATLAS = 2048, BIG = 600;               // 작은 이미지는 한 장(ATLAS)에 모아 둠. BIG보다 크면 따로
@@ -104,12 +105,13 @@ class State {
 const FRESH = new State();
 
 export class GL2D {
+  static AA = false;   // MSAA. 가장자리는 도형마다 스스로 옅게 하므로 없어도 됨 (그래픽카드 일이 1/4쯤 줄어듦)
   // 못 쓰는 기기면 예외를 던짐 → 부르는 쪽에서 캔버스 2D로
   constructor(canvas, anyGPU = false) {   // anyGPU: 그래픽카드 없이 CPU로 흉내 내는 WebGL도 허용 (비교 도구용)
     this.isGL = true; this.fields();
     if (!canvas) return;   // 기록만 하는 쪽 (gfx/Rec.js)
     this.canvas = canvas;
-    const gl = this.gl = canvas.getContext('webgl2', { alpha: false, antialias: true, stencil: true, depth: false, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: !anyGPU });
+    const gl = this.gl = canvas.getContext('webgl2', { alpha: false, antialias: GL2D.AA, stencil: true, depth: false, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: !anyGPU });
     if (!gl) throw new Error('webgl2 없음');
     this.lost = false;
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; });
@@ -120,6 +122,7 @@ export class GL2D {
     this.st = new State(); this.stack = []; this.sp = 0;
     this.px = new Float64Array(4096); this.py = new Float64Array(4096); this.pn = 0; this.po = new Int32Array(4096);   // po = 점마다 바깥으로 벌어지는 양 (pack)
     this.ss = []; this.sc = []; this.sn = 0; this.open = false; this.mx = this.my = 0;   // 조각 시작 위치·닫힘
+    this.K = null; this.need = 0;   // K: 웹어셈블리 계산 (kern.js). 준비되기 전이나 못 쓰는 브라우저에선 아래 JS 계산
     this.owner = null; this.rx = new Float64Array(4); this.ry = new Float64Array(4); this.kx = new Float64Array(256); this.ky = new Float64Array(256);   // 사각형·점선용. 점 배열은 늘 같은 종류로 넘겨야 브라우저가 빠르게 돌림
     this.U = new Uint32Array(1 << 18); this.n = 0; this.circ = null; this.cx = this.cy = this.cr = 0;   // 점 기록, 지금 경로가 온전한 원 하나면 그 중심·반지름
     this.V = new Uint32Array(1 << 14); this.vn = 0; this.tab = new Uint32Array(256 * REC); this.mn = 0; this.ax2 = this.ay2 = this.ah2 = 0; this.inMask = this.fail = this.dirty = false;   // 가림 그림: 점 기록, 번호별 자리표, 번호 수, 다음 자리
@@ -154,7 +157,7 @@ export class GL2D {
     return t;
   }
   resetAtlas() { this.gen = (this.gen || 0) + 1; this.slots = new WeakMap(); this.ax = this.ay = this.ah = 0; }
-  room(k) { const m = (this.n + k + 2) * REC; if (m > this.U.length) { const u = new Uint32Array(Math.max(m, this.U.length * 2)); u.set(this.U.subarray(0, this.n * REC)); this.U = u; } }
+  room(k) { const m = (this.n + k + 2) * REC; if (m > this.U.length) { if (!this.inMask) this.need = m / REC; const u = new Uint32Array(Math.max(m, this.U.length * 2)); u.set(this.U.subarray(0, this.n * REC)); this.U = u; } }
   // 점 기록 하나 (넣기 전에 room으로 자리 확보). o = 벌어짐, h = 반폭
   put(t, x, y, ox, oy, h, c) {
     const H = h * 64 + 0.5 | 0; this.raw4(this.n++ * REC, x, y, t << 19, (H > 8191 ? 8191 : H) << 19, pack(ox, oy), c);
@@ -170,8 +173,13 @@ export class GL2D {
     this.fresh(); this.clear();
     const st = this.stats; st.draws = st.verts = st.exact = st.ear = 0;
   }
+  async boost() { try { this.next = await makeKernel(); } catch (e) { console.warn('웹어셈블리 못 씀:', e.message); } }
+  // 점·기록 배열이 웹어셈블리 메모리에 있는지 (넘쳐서 JS 배열로 옮겨 갔으면 그 장면은 JS로 계산)
+  kon() { const K = this.K; return K !== null && this.px === K.px && this.ss === K.ss && this.U.buffer === K.mem.buffer; }
   fresh() {
     useGLPaths(true);
+    if (this.next) { this.K = this.next; this.next = null; }
+    if (this.K) { const K = this.K; if (this.need > K.cap * 0.8) K.reserve(Math.ceil(this.need * 1.5)); this.px = K.px; this.py = K.py; this.po = K.po; this.ss = K.ss; this.sc = K.sc; this.U = K.U; this.V = K.V; this.need = 0; }
     const s = this.st; this.sp = 0; s.copy(FRESH);
     this.n = this.rn = this.run0 = 0; this.nextClip = 1; this.dropMasks(); this.curTex = this.atlas; this.owner = null; this.beginPath();
   }
@@ -234,7 +242,7 @@ export class GL2D {
     x0 = Math.max(0, Math.floor(x0) - 1); y0 = Math.max(0, Math.floor(y0) - 1); x1 = Math.min(W, Math.ceil(x1) + 1); y1 = Math.min(H, Math.ceil(y1) + 1);
     const w = Math.max(1, x1 - x0), h = Math.max(1, y1 - y0), out = !(x1 > x0 && y1 > y0); if (out) x0 = y0 = 0;
     if (w > MASK / 2 || h > MASK / 2) return false;
-    this.ca = 1; if (!this.circ && this.sn > 1 && this.tangled()) return false;
+    this.ca = 1; if (!this.circ && this.sn > 1 && !this.K && this.tangled()) return false;
     if (this.full(w, h)) this.flush();
     if (this.ax2 + w > MASK) { this.ax2 = 0; this.ay2 += this.ah2; this.ah2 = 0; }
     const id = ++this.mn, T = this.tab, U = this.U, n = this.n, v0 = this.vn; this.U = this.V; this.n = v0; s.mk = id << 24; this.inMask = true; this.fail = false;
@@ -353,9 +361,11 @@ export class GL2D {
     if (n === this.px.length) this.more();
     this.px[n] = x; this.py[n] = y; this.pn = n + 1;
   }
+  moreS() { this.ss = Array.from(this.ss); this.sc = Array.from(this.sc); }
   more() { const g = (o, T) => { const q = new T(o.length * 2); q.set(o); return q; }; this.px = g(this.px, Float64Array); this.py = g(this.py, Float64Array); this.po = g(this.po, Int32Array); }
   start(x, y) {
     if (this.open && this.pn === this.ss[this.sn - 1] + 1 && !this.sc[this.sn - 1]) this.pn--, this.sn--;   // moveTo만 하고 만 조각은 버림
+    if (this.sn === 4096 && this.K && this.ss === this.K.ss) this.moreS();
     this.ss[this.sn] = this.pn; this.sc[this.sn] = 0; this.sn++; this.open = true; this.pt(x, y); this.mx = x; this.my = y;
   }
   moveTo(x, y) { if (this.circ) this.spread(); const s = this.st; this.start(s.a * x + s.c * y + s.e, s.b * x + s.d * y + s.f); }
@@ -385,7 +395,7 @@ export class GL2D {
     this.pt(bx, by);
   }
   // 닫힌 도형 하나를 한 번에 더함 (gfx/curve.js): ring = 다각형, loop = 각 변의 중점을 지나는 2차 곡선 고리
-  sub(n) { if (this.circ) this.spread(); if (this.open && this.pn === this.ss[this.sn - 1] + 1 && !this.sc[this.sn - 1]) this.pn--, this.sn--; while (this.pn + n >= this.px.length) this.more(); const k = this.pn; this.ss[this.sn] = k; this.sc[this.sn++] = 1; this.open = true; return k; }
+  sub(n) { if (this.circ) this.spread(); if (this.open && this.pn === this.ss[this.sn - 1] + 1 && !this.sc[this.sn - 1]) this.pn--, this.sn--; while (this.pn + n >= this.px.length) this.more(); if (this.sn === 4096 && this.K && this.ss === this.K.ss) this.moreS(); const k = this.pn; this.ss[this.sn] = k; this.sc[this.sn++] = 1; this.open = true; return k; }
   shut(k, i) { this.pn = k; this.mx = this.px[i]; this.my = this.py[i]; if (k - i < 2) this.sc[this.sn - 1] = 0; }
   ring(q) {
     const s = this.st, n = q.length, { a, b, c, d, e, f } = s, i0 = this.sub(n), X = this.px, Y = this.py; let k = i0, u = 1e9, v = 1e9;
@@ -466,9 +476,24 @@ export class GL2D {
   }
   paint(col) {
     if (this.circ) { this.room(1); this.put(DISC, this.cx, this.cy, this.cr + 0.5, 0, this.cr, col); return; }
+    if (this.K) { this.room(this.pn * 4 + this.sn * 4 + 8); if (this.kon()) return this.paintK(col); }
     if (this.sn > 1 && this.tangled()) { this.exact(col, this.mixed ? 4 : 5); return; }
     const sh = this.sn > 1 && this.pn <= 160 && this.shared();
     for (let i = 0; i < this.sn; i++) { const a = this.ss[i], n = this.len(i); if (n > 2) { if (sh) this.facet(a, n, col); else this.poly(this.px, this.py, a, n, col); } }
+  }
+  paintK(col) {
+    const K = this.K, x = K.x, pn = this.pn, sn = this.sn, solid = this.ca >= 0.999 ? 1 : 0; let i = 0, l = -1;
+    for (;;) {
+      this.n = x.fill(pn, sn, this.U.byteOffset, this.n, this.st.mk, col, solid, i, l); const t = x.stat_(); if (!t) return;
+      i = x.cur_(); l = -1;
+      if (t === 4) { if (this.inMask) this.fail = true; else this.exact(col, i === 2 ? 4 : 5); return; }
+      if (t === 2) { const T = Uint16Array.from(new Uint16Array(K.mem.buffer, x.wantT(), x.wantL())), Q = toStrips(T); new Uint16Array(K.mem.buffer, x.wantQ(Q.length), Q.length).set(Q); new Uint8Array(K.mem.buffer, x.wantK(), Q.length).set(T.k); continue; }
+      const a = this.ss[i], n = this.len(i);
+      if (t === 1) { const q = new Array(n * 2); for (let j = 0; j < n; j++) { q[j * 2] = this.px[a + j]; q[j * 2 + 1] = this.py[a + j]; } const T = earcut(q); this.stats.ear++; if (T.length <= K.tmp.length) { K.tmp.set(T); l = T.length; continue; } }
+      if (this.inMask) { this.fail = true; return; }   // 스스로 꼬인 모양
+      this.exact1(this.px, this.py, a, n, col); this.room(pn * 4 + sn * 4 + 8); if (!this.kon()) { for (i++; i < sn; i++) { const m = this.len(i); if (m > 2) this.poly(this.px, this.py, this.ss[i], m, col); } return; }
+      if (++i >= sn) return;
+    }
   }
   // 조각끼리 맞닿은 변 찾기 (골렘의 돌 면처럼 이어 붙인 다각형). 그런 변은 옅게 하지 않아야 이음매에 실금이 안 보임
   shared() {
@@ -537,6 +562,7 @@ export class GL2D {
     for (let i = 0; i < this.sn; i++) { const n = this.len(i); if (n > 2) this.raw(X, Y, this.ss[i], n, kind === 4); }
     this.push(kind, s, this.n - s, c);
     const s2 = this.n; this.quad(x0 - 1, y0 - 1, x1 + 1, y1 + 1, col); this.push(6, s2, 2, c); this.run0 = this.n;
+    for (let i = 0; i < this.sn; i++) { const n = this.len(i); if (n > 2) this.hem(X, Y, this.ss[i], n, col); }
   }
   quad(x0, y0, x1, y1, col) { this.room(4); this.put(INNER, x0, y0, 0, 0, 0.5, col); this.put(INNER, x1, y0, 0, 0, 0.5, col); this.put(NONE, x0, y1, 0, 0, 0.5, col); this.put(NONE, x1, y1, 0, 0, 0.5, col); }
   // 가장자리 처리 없는 다각형 (스텐실용). fan이면 오목해도 그대로 띠로: 띠의 삼각형이 번갈아 뒤집혀 있어 도는 횟수를 세면 원래 모양이 됨
@@ -591,6 +617,12 @@ export class GL2D {
     let T = null; this.bad = false;
     if (!this.convex(X, Y, a, n)) { T = this.tris(X, Y, a, n); if (this.bad) { if (this.inMask) this.fail = true; else this.exact1(X, Y, a, n, col); return; } }
     if (this.ar === 0) return;
+    this.lean(X, Y, a, n);
+    if (!T) return this.zig(X, Y, a, n, col, null);
+    this.edges(X, Y, a, n, col); this.strips(X, Y, a, T, col, true);
+  }
+  // 점마다 바깥으로 반 픽셀 벌어질 양(po). 바깥쪽은 면적 부호(this.ar)로
+  lean(X, Y, a, n) {
     const s = this.ar > 0 ? 0.5 : -0.5, PO = this.po;
     let px = X[a + n - 1], py = Y[a + n - 1], x = X[a], y = Y[a], dx = x - px, dy = y - py, l = Math.sqrt(dx * dx + dy * dy) || 1, ux = dy / l, uy = -dx / l;   // 바깥쪽 법선 (면적 > 0일 때)
     for (let i = 0; i < n; i++) {
@@ -598,15 +630,16 @@ export class GL2D {
       const wx = dy / l, wy = -dx / l, d = 1 + ux * wx + uy * wy, g = s / (d < 0.3 ? 0.3 : d); PO[i] = pack((ux + wx) * g, (uy + wy) * g);
       x = nx; y = ny; ux = wx; uy = wy;
     }
-    if (!T) return this.zig(X, Y, a, n, col, null);
-    this.room(n + 1); let k = this.n * REC; this.n += n + 1; for (let i = 0; i <= n; i++, k += REC) { const j = i < n ? i : 0; this.raw4(k, X[a + j], Y[a + j], i < n ? EDG1 : 0, HALF, PO[j], col); }
-    this.strips(X, Y, a, T, col, true);
   }
+  edges(X, Y, a, n, col) { const PO = this.po;
+    this.room(n + 1); let k = this.n * REC; this.n += n + 1; for (let i = 0; i <= n; i++, k += REC) { const j = i < n ? i : 0; this.raw4(k, X[a + j], Y[a + j], i < n ? EDG1 : 0, HALF, PO[j], col); }
+  }
+  hem(X, Y, a, n, col) { if (this.ca > 0.99) { this.convex(X, Y, a, n); this.lean(X, Y, a, n); this.edges(X, Y, a, n, col); } }   // 스텐실로 칠한 면은 가장자리가 딱딱하므로 옅은 테두리를 덧댐
   exact1(X, Y, a, n, col) {   // 스스로 꼬인 다각형 하나
     this.stats.exact++; this.cut(); const s = this.n, c = this.st.clip; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
     for (let i = a; i < a + n; i++) { if (X[i] < x0) x0 = X[i]; if (X[i] > x1) x1 = X[i]; if (Y[i] < y0) y0 = Y[i]; if (Y[i] > y1) y1 = Y[i]; }
     this.raw(X, Y, a, n, true); this.push(4, s, this.n - s, c);
-    const s2 = this.n; this.quad(x0 - 1, y0 - 1, x1 + 1, y1 + 1, col); this.push(6, s2, 2, c); this.run0 = this.n;
+    const s2 = this.n; this.quad(x0 - 1, y0 - 1, x1 + 1, y1 + 1, col); this.push(6, s2, 2, c); this.run0 = this.n; this.hem(X, Y, a, n, col);
   }
   fillRect(x, y, w, h) {
     const s = this.st, col = this.color(s.fill), X = this.rx, Y = this.ry; if (this.ca <= 0.002 || !w || !h) return;
@@ -623,7 +656,8 @@ export class GL2D {
     if (!det) return;
     // 가로세로 배율이 다르면 원래 좌표에서 굵기를 준 뒤 눌러야 캔버스와 같음
     const sc = Math.sqrt(Math.abs(det)); let X = this.px, Y = this.py, hw = s.lw / 2 * sc; this.fr = 0.5; this.M = null;
-    if (!sim) {
+    const K = this.K && !s.dash;
+    if (!sim && K) { hw = s.lw / 2; this.fr = 0.5 / sc; this.M = s; } else if (!sim) {
       const n = this.pn; if (!this.qx || this.qx.length < n) { this.qx = new Float64Array(n * 2); this.qy = new Float64Array(n * 2); }
       for (let i = 0; i < n; i++) { const x = X[i] - s.e, y = Y[i] - s.f; this.qx[i] = (s.d * x - s.c * y) / det; this.qy[i] = (s.a * y - s.b * x) / det; }
       X = this.qx; Y = this.qy; hw = s.lw / 2; this.fr = 0.5 / sc; this.M = s;
@@ -637,6 +671,11 @@ export class GL2D {
     }
     X = this.M ? this.qx : this.px; Y = this.M ? this.qy : this.py;
     const ch = this.wd / (this.wd + TOL); this.jd = Math.max(0.3, 2 * ch * ch - 1);   // 꺾임이 이보다 완만하면(cos) 둥근 이음새를 따로 안 만들어도 차이가 TOL 픽셀 이하
+    if (K) {
+      this.room(this.pn * 6 + this.sn * 10 + 8);
+      if (this.kon()) { this.n = this.K.x.stroke(this.pn, this.sn, this.U.byteOffset, this.n, s.mk, col, s.cap === 'round' ? 1 : s.cap === 'square' ? 2 : 0, s.join === 'round' ? 1 : s.join === 'miter' ? 0 : 2, s.ml, hw, this.wo, this.wd, this.jd, f, sim ? 0 : 1, s.a, s.b, s.c, s.d, s.e, s.f); return; }
+      if (this.M) { const n = this.pn; if (!this.qx || this.qx.length < n) { this.qx = new Float64Array(n * 2); this.qy = new Float64Array(n * 2); } for (let i = 0; i < n; i++) { const x = this.px[i] - s.e, y = this.py[i] - s.f; this.qx[i] = (s.d * x - s.c * y) / det; this.qy[i] = (s.a * y - s.b * x) / det; } X = this.qx; Y = this.qy; }
+    }
     for (let i = 0; i < this.sn; i++) {
       const a = this.ss[i], c = this.sc[i], n = c === 1 ? this.len(i) : (i + 1 < this.sn ? this.ss[i + 1] : this.pn) - a;
       if (n < 2) { if (c === 2 && s.cap === 'round') { this.room(2); if (this.M) this.skew(DISC, X[a], Y[a], this.wo, 0, 0); else this.put(DISC, X[a], Y[a], hw + 0.5, 0, hw, col); } continue; }

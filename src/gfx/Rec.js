@@ -11,7 +11,7 @@ export class Rec extends GL2D {
     this.segs = []; this.pages = []; this.tabs = []; this.pv = 0;
   }
   take(W, H, buf) {
-    this.canvas.width = W; this.canvas.height = H; if (buf) this.U = new Uint32Array(buf); if (this.host) this.atlas = this.host.atlas;
+    this.canvas.width = W; this.canvas.height = H; this.out = buf ? new Uint32Array(buf) : null; if (this.out) this.U = this.out; if (this.host) this.atlas = this.host.atlas;
     this.segs.length = this.pages.length = this.tabs.length = 0; this.pv = 0; this.dirty = false; this.fresh();
   }
   // 여기부터는 순서 at의 조각
@@ -30,7 +30,7 @@ export class Rec extends GL2D {
     const n = this.n, v = this.vn, P = this.pages, T = this.tabs; let m = v; for (const t of T) m += t.length / REC;
     this.room(m); this.U.set(this.V.subarray(0, v * REC), n * REC); let k = n + v;
     for (let i = 0; i < T.length; i++) { P[i * 3] += n; P[i * 3 + 2] = k; this.U.set(T[i], k * REC); k += T[i].length / REC; }
-    const full = Math.ceil((k + 2) / ROW) * ROW * REC; if (this.U.length < full) { const u = new Uint32Array(full); u.set(this.U.subarray(0, k * REC)); this.U = u; }
+    const full = Math.ceil((k + 2) / ROW) * ROW * REC; if (this.U.length < full || (this.K && this.U.buffer === this.K.mem.buffer)) { const u = this.out && this.out.length >= full ? this.out : new Uint32Array(full + (full >> 2)); u.set(this.U.subarray(0, k * REC)); this.U = u; }   // 웹어셈블리 메모리는 넘길 수 없어 복사
     this.U.fill(0, k * REC, (k + 2) * REC);
     const R = new Int32Array(this.rn * RUN), tex = this.host ? [] : null;
     for (let i = 0; i < this.rn; i++) { const r = this.runs[i], j = i * RUN; R[j] = r.kind; R[j + 1] = r.start; R[j + 2] = r.count; R[j + 3] = r.ref; R[j + 4] = r.tab; if (tex) { let t = tex.indexOf(r.tex); if (t < 0) t = tex.push(r.tex) - 1; R[j + 5] = t; } }

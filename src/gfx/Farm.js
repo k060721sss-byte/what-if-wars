@@ -19,7 +19,7 @@ export class Farm {
     this.seq = 0; this.shown = 0; this.wait = new Map(); this.bufs = []; this.sizes = new WeakMap(); this.speed = []; this.last = 0; this.interval = 1 / 60;
     this.stats = { ms: 0, sim: 0, main: 0, frames: 0 };
     if (this.dead) return;
-    this.rec = new Rec(gfx); world.tap = this; setMirror(true); this.live = true;
+    this.rec = new Rec(gfx); this.rec.boost(); world.tap = this; setMirror(true); this.live = true;
     try {
       this.ws = Array.from({ length: n }, (_, k) => {
         const w = new Worker(new URL('./farm.worker.js', import.meta.url), { type: 'module' });
