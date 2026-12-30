@@ -30,8 +30,12 @@ class IceCtx extends GhostCtx {
   fill(p, r) { if (r !== undefined) this.c.fill(p, r); else if (p !== undefined) this.c.fill(p); else this.c.fill(); }
 }
 const IC = new IceCtx();
-// 푸르게 물들인 ctx. k 0~1
-export function iceCtx(ctx, k) { IC.c = ctx; IC.k = Math.round(Math.min(1, k) * STEPS) / STEPS; return IC; }
+// 푸르게 물들인 ctx로 fn을 부름. k 0~1. 언 티라노가 언 유닛을 물고 있으면 안에서 또 불리므로, 겹치면 원래 ctx를 쓰고 끝나면 되돌림
+export function iced(ctx, k, fn) {
+  const c0 = IC.c, k0 = IC.k;
+  IC.c = ctx === IC ? c0 : ctx; IC.k = Math.round(Math.min(1, k) * STEPS) / STEPS;
+  try { fn(IC); } finally { IC.c = c0; IC.k = k0; }
+}
 
 // 발밑에 돋은 얼음 결정 (느려진 정도 k만큼 자람). front면 몸 앞쪽 것만
 const GROW = [[-0.95, -0.25, 0.7], [0.9, -0.2, 0.8], [-0.5, 0.3, 1], [0.55, 0.34, 0.85], [0.05, 0.42, 0.7]];

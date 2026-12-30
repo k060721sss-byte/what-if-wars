@@ -2,7 +2,7 @@ import { isFoe } from '../ai/Steering.js';
 import { scareAllies } from '../ai/Morale.js';
 import { matchup } from './Matchup.js';
 import { drawShard } from '../units/iceArt.js';
-import { iceCtx, drawFrostFeet, chips, mist, snow, frostRing, FROST } from '../fx/frost.js';
+import { iced, drawFrostFeet, chips, mist, snow, frostRing, FROST } from '../fx/frost.js';
 import { glow } from '../fx/wraith.js';
 import * as SFX from '../audio/Sfx.js';
 
@@ -117,10 +117,10 @@ export function drawFrosted(ctx, u, fn) {
   if (u.iced > 0) {
     const x = u.x, y = u.y, s = u.iced < 0.12 ? Math.sin(u.iced * 160) * 1.2 : 0;   // 부서지기 직전 떨림
     ctx.save(); ctx.translate(s, 0);
-    drawFrostFeet(ctx, u, x, y, 1, false); fn(iceCtx(ctx, 1)); drawFrostFeet(ctx, u, x, y, 1, true); ctx.restore(); return;
+    drawFrostFeet(ctx, u, x, y, 1, false); iced(ctx, 1, fn); drawFrostFeet(ctx, u, x, y, 1, true); ctx.restore(); return;
   }
   const k = u.chill, x = u.drawX ?? u.x, y = u.drawY ?? u.y, feet = k > 0.3 && !(u.lifted > 0) && !(u.alt > 6) && !u.rideOn;
   if (feet) drawFrostFeet(ctx, u, x, y, k, false);
-  if (k > 0.1 && !u.wraith) fn(iceCtx(ctx, 0.2 + 0.5 * k)); else fn(ctx);
+  if (k > 0.1 && !u.wraith) iced(ctx, 0.2 + 0.5 * k, fn); else fn(ctx);
   if (feet) drawFrostFeet(ctx, u, x, y, k, true);
 }

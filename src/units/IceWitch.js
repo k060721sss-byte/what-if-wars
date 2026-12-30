@@ -40,7 +40,7 @@ export class IceWitch extends Unit {
     this.aimK = 0; this.aimA = 0;   // 창끝이 위에서 적 쪽으로 돌아간 정도와 그 각도
     this.act = ''; this.shot = 0;
     this.alt = this.altPrev = 0; this.tilt = this.tiltPrev = 0; this.fallV = 0;
-    this.fly = null; this.spot = null; this.flyCD = rnd(0, 0.6); this.ribbon = [];
+    this.fly = null; this.spot = null; this.volleys = 0; this.flyCD = rnd(0, 0.6); this.ribbon = [];
     this.engaged = false; this.backing = false; this.closeT = 0; this.trail = 0;
     this.glowK = 0;
     initMorale(this);
@@ -85,6 +85,7 @@ export class IceWitch extends Unit {
       else if (t) this.engaged = true;
       if (!this.attacking && t) {
         if ((this.novaCD <= 0 || this.flyCD <= 0) && this.crowded()) this.begin('nova');
+        else if (this.flyCD <= 0 && this.volleys > 0 && this.engaged && !near && !flee && this.cooldown <= 0) { takeoff(this, true); this.computePose(dt); return; }   // 한 차례 쏜 뒤엔 날아올라 뿌림
         else if (dist < R * 1.1 && this.cooldown <= 0 && this.dashT <= 0 && !(flee && !hidden && dist < MORALE.kiteR * H && sp1 > 12 && this.closeT < d.closeMax)) this.begin('lance');
       }
       if (this.attacking) { const k = this.act === 'lance' ? d.castMove : 0; dvx *= k; dvy *= k; }
@@ -123,7 +124,7 @@ export class IceWitch extends Unit {
       if (this.act === 'lance') while (this.shot < 3 && ts >= this.shot * T.gap) this.fire(this.shot++);
       if (ts >= T.strike) this.setState('recover');
     } else if (st === 'recover' && ts >= T.recover) {
-      if (this.act === 'nova') { this.novaCD = T.cooldown * this.variance.cooldown; this.dashT = T.dash; } else this.cooldown = T.cooldown * this.variance.cooldown;
+      if (this.act === 'nova') { this.novaCD = T.cooldown * this.variance.cooldown; this.dashT = T.dash; } else { this.cooldown = T.cooldown * this.variance.cooldown; this.volleys++; }
       this.setState('idle');
     } else if (st === 'hit' && !this.flying && ts >= Math.max(0.3, this.stunDur || 0)) { if (this.stunDur > 0) addFear(this, MORALE.stunWake); this.stunDur = 0; this.setState('idle'); }
   }
