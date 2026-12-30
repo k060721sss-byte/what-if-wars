@@ -17,13 +17,13 @@ const CLIP_MAX = 31;                         // 스텐실 8비트 = clip 번호(
 // ---- 점 기록 ----
 // 32비트 넷: [x(19비트, 1/32픽셀) | 종류(5) | clip 번호(8)] [y(19비트) | 반폭 h(13비트, 1/64픽셀)] [벌어짐 ox, oy (16비트씩, 1/128픽셀)] [색]
 //  기록 i는 뒤따르는 i+1, i+2번 점까지 써서 도형 하나(꼭짓점 5개짜리 띠)를 만듦
-export const REC = 4, ROW = 2048, RUN = 6, FW = 2048, FH = 512;   // RUN: 나눠 그릴 때 묶음 하나의 칸 수, FW·FH: 일꾼 하나가 쓰는 이미지 모음 크기. ROW: 기록 텍스처 한 줄에 들어가는 기록 수
+const REC = 4, ROW = 2048;                   // 기록 텍스처 한 줄에 들어가는 기록 수
 const NONE = 0, SEG = 1, TRI = 2, INNER = 3, INNER2 = 4, CAP = 5, DISC = 6, IMG = 7, EDGE = 8, HEAD = 9, TAIL = 10, KITE = 11, MITER = 12, BEVEL = 13, SKEW = 16;
 //  SEG 선분 i→i+1 / TRI 삼각형(i,i+1,i+2) + 변 i→i+2의 옅은 테두리 / INNER 테두리 없는 삼각형(INNER2는 도는 방향 반대) / CAP 반원 / DISC 원·고리 / IMG 이미지
 //  EDGE 변 i→i+1의 옅은 테두리만 / HEAD·TAIL 납작한 선 끝(옅어짐) / KITE·MITER·BEVEL 둥근·뾰족한·깎인 이음새 / +SKEW 가로세로 배율이 다른 선의 둥근 곳: 다음 기록의 벌어짐이 옆 방향
 const VS = `#version 300 es
 precision highp float; precision highp int; precision highp usampler2D;
-uniform usampler2D D; uniform vec2 s; uniform int b, c0, mo; uniform bool mk;
+uniform usampler2D D; uniform vec2 s; uniform int b, c0; uniform bool mk;
 centroid out vec2 v; centroid out vec4 k; flat out vec2 h; flat out ivec4 x; flat out ivec2 y;
 vec2 P(uvec4 r){ return vec2(int(r.x & 0x7ffffu) - 262144, int(r.y & 0x7ffffu) - 262144) / 32.0; }
 vec2 O(uvec4 r){ return vec2(int(r.z << 16) >> 16, int(r.z) >> 16) / 128.0; }
@@ -31,7 +31,7 @@ vec4 C(uvec4 r){ return vec4(r.w & 255u, r.w >> 8 & 255u, r.w >> 16 & 255u, r.w 
 uvec4 R(int n){ return texelFetch(D, ivec2(n & ${ROW - 1}, n / ${ROW}), 0); }
 void main(){
   int n = b + gl_InstanceID, q = gl_VertexID; uvec4 A = R(n); int t = int(A.x >> 19 & 15u), z = int(A.x >> 24); bool w = (A.x >> 23 & 1u) == 1u;
-  x = ivec4(0); y = ivec2(0); if (z > 0) { uvec4 B = R(c0 + z); ivec2 u = ivec2(B.x & 65535u, B.x >> 16), l = ivec2(B.y & 65535u, B.y >> 16), a = ivec2(B.z & 65535u, int(B.z >> 16) + mo); if (mk) x = ivec4(a, a + l); else { x = ivec4(u, u + l); y = a - u; } }
+  x = ivec4(0); y = ivec2(0); if (z > 0) { uvec4 B = R(c0 + z); ivec2 u = ivec2(B.x & 65535u, B.x >> 16), l = ivec2(B.y & 65535u, B.y >> 16), a = ivec2(B.z & 65535u, B.z >> 16); if (mk) x = ivec4(a, a + l); else { x = ivec4(u, u + l); y = a - u; } }
   v = vec2(0); k = C(A); h = vec2(float(A.y >> 19) / 64.0, 0); vec2 p = P(A), o = O(A);
   if (t == ${SEG} || t == ${EDGE} || t == ${HEAD} || t == ${TAIL}) {
     bool e = q > 1; if (e) { uvec4 B = R(n + 1); p = P(B); o = O(B); }
@@ -55,19 +55,17 @@ void main(){
     uvec4 B = R(n + 1), E = R(n + 2); vec2 f = O(B); o *= 128.0 / 16384.0; f *= 128.0 / 16384.0; bool X = (q & 1) == 1, Y = q > 1;
     v = vec2(X ? f.x : o.x, Y ? f.y : o.y); p += (X ? P(B) - p : vec2(0)) + (Y ? P(E) - p : vec2(0)); h.x = -1.0;
   }
-  if (mk) p.y += float(mo);
   gl_Position = vec4(p.x * s.x - 1.0, 1.0 - p.y * s.y, 0.0, 1.0);
 }`;
 // v = 가운데에서의 거리(이미지면 그림 위치), h = [반폭, 고리 반지름]. centroid: 가장자리에 걸친 픽셀이 바깥쪽 값을 넘겨짚어 밝은 점으로 튀는 것을 막음
-// mh = 가림 그림 높이, mo = 그 안에서 이 묶음의 자리가 시작하는 높이 (여럿이 나눠 그릴 때)
 // x = clip이 차지하는 네모(그 밖은 안 보임), y = 화면 → 가림 그림 위치. mk = 가림 그림을 만드는 중
 const FS = `#version 300 es
-precision highp float; precision highp int; uniform sampler2D i, m; uniform int H, mh; uniform bool mk; centroid in vec2 v; centroid in vec4 k; flat in vec2 h; flat in ivec4 x; flat in ivec2 y; out vec4 o;
+precision highp float; precision highp int; uniform sampler2D i, m; uniform int H; uniform bool mk; centroid in vec2 v; centroid in vec4 k; flat in vec2 h; flat in ivec4 x; flat in ivec2 y; out vec4 o;
 void main(){
   float a = 1.0;
   if (x.z > 0) {
     ivec2 f = ivec2(int(gl_FragCoord.x), H - 1 - int(gl_FragCoord.y));
-    if (f.x < x.x || f.y < x.y || f.x >= x.z || f.y >= x.w) a = 0.0; else if (!mk) { f += y; a = texelFetch(m, ivec2(f.x, mh - 1 - f.y), 0).r; }
+    if (f.x < x.x || f.y < x.y || f.x >= x.z || f.y >= x.w) a = 0.0; else if (!mk) { f += y; a = texelFetch(m, ivec2(f.x, ${MASK - 1} - f.y), 0).r; }
   }
   o = k * (h.x < 0.0 ? textureLod(i, v, 0.0) * a : vec4(clamp(h.x + 0.5 - abs(length(v) - h.y), 0.0, 1.0) * a));
 }`;
@@ -108,27 +106,23 @@ export class GL2D {
   static AA = false;   // MSAA. 가장자리는 도형마다 스스로 옅게 하므로 없어도 됨 (그래픽카드 일이 1/4쯤 줄어듦)
   // 못 쓰는 기기면 예외를 던짐 → 부르는 쪽에서 캔버스 2D로
   constructor(canvas, anyGPU = false) {   // anyGPU: 그래픽카드 없이 CPU로 흉내 내는 WebGL도 허용 (비교 도구용)
-    this.isGL = true; this.fields();
-    if (!canvas) return;   // 기록만 하는 쪽 (gfx/Rec.js)
-    this.canvas = canvas;
+    this.canvas = canvas; this.isGL = true;
     const gl = this.gl = canvas.getContext('webgl2', { alpha: false, antialias: GL2D.AA, stencil: true, depth: false, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: !anyGPU });
     if (!gl) throw new Error('webgl2 없음');
     this.lost = false;
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; });
-    canvas.addEventListener('webglcontextrestored', () => { this.init(); this.lost = false; this.onrestore?.(); });
-    this.init();
-  }
-  fields() {
+    canvas.addEventListener('webglcontextrestored', () => { this.init(); this.lost = false; });
     this.st = new State(); this.stack = []; this.sp = 0;
     this.px = new Float64Array(4096); this.py = new Float64Array(4096); this.pn = 0; this.po = new Int32Array(4096);   // po = 점마다 바깥으로 벌어지는 양 (pack)
     this.ss = []; this.sc = []; this.sn = 0; this.open = false; this.mx = this.my = 0;   // 조각 시작 위치·닫힘
     this.K = null; this.need = 0;   // K: 웹어셈블리 계산 (kern.js). 준비되기 전이나 못 쓰는 브라우저에선 아래 JS 계산
     this.owner = null; this.rx = new Float64Array(4); this.ry = new Float64Array(4); this.kx = new Float64Array(256); this.ky = new Float64Array(256);   // 사각형·점선용. 점 배열은 늘 같은 종류로 넘겨야 브라우저가 빠르게 돌림
     this.U = new Uint32Array(1 << 18); this.n = 0; this.circ = null; this.cx = this.cy = this.cr = 0;   // 점 기록, 지금 경로가 온전한 원 하나면 그 중심·반지름
-    this.V = new Uint32Array(1 << 14); this.vn = 0; this.tab = new Uint32Array(256 * REC); this.mn = 0; this.ax2 = this.ay2 = this.ah2 = 0; this.inMask = this.fail = this.dirty = false;   // 가림 그림: 점 기록, 번호별 자리표, 번호 수, 다음 자리
+    this.V = new Uint32Array(1 << 14); this.vn = 0; this.tab = new Uint32Array(256 * REC); this.mn = 0; this.ax2 = this.ay2 = this.ah2 = 0; this.inMask = this.fail = false;   // 가림 그림: 점 기록, 번호별 자리표, 번호 수, 다음 자리
     this.runs = []; this.rn = 0; this.run0 = 0;
-    this.topo = new Map(); this.ps = { tex: null, test: false, mode: -1, ref: -1, mask: true };
+    this.topo = new Map();
     this.stats = { draws: 0, verts: 0, exact: 0, ear: 0 };
+    this.init();
   }
   init() {
     const gl = this.gl, sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; };
@@ -136,19 +130,15 @@ export class GL2D {
     gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS));
     gl.linkProgram(pr);
     if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error('셰이더 실패: ' + gl.getProgramInfoLog(pr));
-    gl.useProgram(pr); this.us = gl.getUniformLocation(pr, 's'); this.ub = gl.getUniformLocation(pr, 'b'); this.uc = gl.getUniformLocation(pr, 'c0'); this.uh = gl.getUniformLocation(pr, 'H'); this.um = gl.getUniformLocation(pr, 'mk'); this.uo = gl.getUniformLocation(pr, 'mo'); this.uy = gl.getUniformLocation(pr, 'mh'); gl.uniform1i(gl.getUniformLocation(pr, 'm'), 2); gl.uniform1i(gl.getUniformLocation(pr, 'D'), 1); gl.uniform1i(gl.getUniformLocation(pr, 'i'), 0);
+    gl.useProgram(pr); this.us = gl.getUniformLocation(pr, 's'); this.ub = gl.getUniformLocation(pr, 'b'); this.uc = gl.getUniformLocation(pr, 'c0'); this.uh = gl.getUniformLocation(pr, 'H'); this.um = gl.getUniformLocation(pr, 'mk'); gl.uniform1i(gl.getUniformLocation(pr, 'm'), 2); gl.uniform1i(gl.getUniformLocation(pr, 'D'), 1); gl.uniform1i(gl.getUniformLocation(pr, 'i'), 0);
     this.data = []; this.turn = 0;   // 기록 텍스처 셋을 돌려 씀: 아직 그리는 중인 것을 덮어쓰느라 기다리지 않게
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.disable(gl.DITHER); gl.disable(gl.CULL_FACE);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     this.big = new WeakMap();
     this.atlas = this.tex(gl.LINEAR); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, ATLAS, ATLAS, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     this.resetAtlas();
-    this.fb = gl.createFramebuffer(); this.mask = null; this.maskTex(MASK); this.farmTex = [];   // farmTex: 일꾼마다 쓰는 이미지 모음
-  }
-  maskTex(h) {
-    const gl = this.gl; if (this.mask) gl.deleteTexture(this.mask);
-    this.mask = this.tex(gl.NEAREST); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8, MASK, h); this.mh = h; gl.uniform1i(this.uy, h);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.mask, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindTexture(gl.TEXTURE_2D, this.atlas);
+    this.mask = this.tex(gl.NEAREST); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8, MASK, MASK);
+    this.fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, this.fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.mask, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindTexture(gl.TEXTURE_2D, this.atlas);
   }
   tex(f) {
     const gl = this.gl, t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
@@ -156,7 +146,7 @@ export class GL2D {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     return t;
   }
-  resetAtlas() { this.gen = (this.gen || 0) + 1; this.slots = new WeakMap(); this.ax = this.ay = this.ah = 0; }
+  resetAtlas() { this.slots = new WeakMap(); this.ax = this.ay = this.ah = 0; }
   room(k) { const m = (this.n + k + 2) * REC; if (m > this.U.length) { if (!this.inMask) this.need = m / REC; const u = new Uint32Array(Math.max(m, this.U.length * 2)); u.set(this.U.subarray(0, this.n * REC)); this.U = u; } }
   // 점 기록 하나 (넣기 전에 room으로 자리 확보). o = 벌어짐, h = 반폭
   put(t, x, y, ox, oy, h, c) {
@@ -169,21 +159,16 @@ export class GL2D {
   }
 
   // ---- 한 장면 시작·끝 ----
-  begin() {
-    this.fresh(); this.clear();
-    const st = this.stats; st.draws = st.verts = st.exact = st.ear = 0;
-  }
   async boost() { try { this.next = await makeKernel(); } catch (e) { console.warn('웹어셈블리 못 씀:', e.message); } }
   // 점·기록 배열이 웹어셈블리 메모리에 있는지 (넘쳐서 JS 배열로 옮겨 갔으면 그 장면은 JS로 계산)
   kon() { const K = this.K; return K !== null && this.px === K.px && this.ss === K.ss && this.U.buffer === K.mem.buffer; }
-  fresh() {
+  begin() {
     useGLPaths(true);
     if (this.next) { this.K = this.next; this.next = null; }
     if (this.K) { const K = this.K; if (this.need > K.cap * 0.8) K.reserve(Math.ceil(this.need * 1.5)); this.px = K.px; this.py = K.py; this.po = K.po; this.ss = K.ss; this.sc = K.sc; this.U = K.U; this.V = K.V; this.need = 0; }
     const s = this.st; this.sp = 0; s.copy(FRESH);
     this.n = this.rn = this.run0 = 0; this.nextClip = 1; this.dropMasks(); this.curTex = this.atlas; this.owner = null; this.beginPath();
-  }
-  clear() {
+    const st = this.stats; st.draws = st.verts = st.exact = st.ear = 0;
     const gl = this.gl;
     gl.viewport(0, 0, this.canvas.width, this.canvas.height); gl.disable(gl.STENCIL_TEST); gl.stencilMask(255); gl.clearStencil(0); gl.clearColor(0.957, 0.941, 0.902, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
   }
@@ -200,37 +185,34 @@ export class GL2D {
     if (this.rn && !this.lost) {
       const n = this.n; if (this.vn) this.addMasks(); this.upload(); this.n = n; if (this.vn) this.drawMasks(n);
       gl.uniform2f(this.us, 2 / this.canvas.width, 2 / this.canvas.height); gl.uniform1i(this.uh, this.canvas.height); gl.uniform1i(this.uc, n + this.vn);
-      this.playStart();
-      for (let i = 0; i < this.rn; i++) { const r = this.runs[i]; this.play(r.kind, r.start, r.count, r.ref, r.tex); }
-      this.playEnd();
+      let tex = null, test = false, mode = -1, ref = -1, mask = true;
+      for (let i = 0; i < this.rn; i++) {
+        const r = this.runs[i], k = r.kind;
+        if (r.tex !== tex) gl.bindTexture(gl.TEXTURE_2D, tex = r.tex);
+        if (k === 7) { gl.stencilMask(255); gl.clear(gl.STENCIL_BUFFER_BIT); mode = -1; continue; }
+        const want = k !== 0 || r.ref !== 0;
+        if (want !== test) { test = want; if (want) gl.enable(gl.STENCIL_TEST); else gl.disable(gl.STENCIL_TEST); mode = -1; }
+        const paint = k === 0 || k === 6;
+        if (paint !== mask) { mask = paint; gl.colorMask(paint, paint, paint, paint); }
+        if (want && (mode !== k || ref !== r.ref)) {
+          mode = k; ref = r.ref;
+          const c = r.ref << 3, cm = c ? 248 : 0;
+          gl.stencilMask(k === 0 ? 0 : k < 3 ? 248 : 7);
+          if (k === 0) { gl.stencilFunc(gl.EQUAL, c, 248); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP); }
+          else if (k === 1) { gl.stencilFunc(gl.ALWAYS, c, 255); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE); }
+          else if (k === 2) { gl.stencilFunc(gl.EQUAL, c | 1, 7); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE); }
+          else if (k === 3) { gl.stencilFunc(gl.ALWAYS, 0, 255); gl.stencilOp(gl.KEEP, gl.KEEP, gl.ZERO); }
+          else if (k === 4) { gl.stencilFunc(gl.EQUAL, c, cm); gl.stencilOpSeparate(gl.FRONT, gl.KEEP, gl.KEEP, gl.INCR_WRAP); gl.stencilOpSeparate(gl.BACK, gl.KEEP, gl.KEEP, gl.DECR_WRAP); }
+          else if (k === 5) { gl.stencilFunc(gl.EQUAL, c | 1, cm); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE); }
+          else { gl.stencilFunc(gl.NOTEQUAL, 0, 7); gl.stencilOp(gl.KEEP, gl.KEEP, gl.ZERO); }
+        }
+        gl.uniform1i(this.ub, r.start); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 5, r.count); this.stats.draws++;
+      }
+      if (!mask) gl.colorMask(true, true, true, true);
+      gl.disable(gl.STENCIL_TEST);
     }
     this.stats.verts += this.n + this.vn;
     this.n = this.rn = this.run0 = 0; if (!this.st.mk) this.dropMasks();   // clip 안에서 끊겼으면 그 가림 모양은 다음 묶음에서도 필요
-  }
-  // 묶음 하나를 그림. 앞 묶음과 같은 설정은 다시 하지 않음
-  playStart() { const p = this.ps; p.tex = null; p.test = false; p.mode = p.ref = -1; p.mask = true; }
-  playEnd() { const gl = this.gl; if (!this.ps.mask) gl.colorMask(true, true, true, true); gl.disable(gl.STENCIL_TEST); }
-  play(k, start, count, rf, tex) {
-    const gl = this.gl, p = this.ps;
-    if (tex !== p.tex) gl.bindTexture(gl.TEXTURE_2D, p.tex = tex);
-    if (k === 7) { gl.stencilMask(255); gl.clear(gl.STENCIL_BUFFER_BIT); p.mode = -1; return; }
-    const want = k !== 0 || rf !== 0;
-    if (want !== p.test) { p.test = want; if (want) gl.enable(gl.STENCIL_TEST); else gl.disable(gl.STENCIL_TEST); p.mode = -1; }
-    const paint = k === 0 || k === 6;
-    if (paint !== p.mask) { p.mask = paint; gl.colorMask(paint, paint, paint, paint); }
-    if (want && (p.mode !== k || p.ref !== rf)) {
-      p.mode = k; p.ref = rf;
-      const c = rf << 3, cm = c ? 248 : 0;
-      gl.stencilMask(k === 0 ? 0 : k < 3 ? 248 : 7);
-      if (k === 0) { gl.stencilFunc(gl.EQUAL, c, 248); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP); }
-      else if (k === 1) { gl.stencilFunc(gl.ALWAYS, c, 255); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE); }
-      else if (k === 2) { gl.stencilFunc(gl.EQUAL, c | 1, 7); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE); }
-      else if (k === 3) { gl.stencilFunc(gl.ALWAYS, 0, 255); gl.stencilOp(gl.KEEP, gl.KEEP, gl.ZERO); }
-      else if (k === 4) { gl.stencilFunc(gl.EQUAL, c, cm); gl.stencilOpSeparate(gl.FRONT, gl.KEEP, gl.KEEP, gl.INCR_WRAP); gl.stencilOpSeparate(gl.BACK, gl.KEEP, gl.KEEP, gl.DECR_WRAP); }
-      else if (k === 5) { gl.stencilFunc(gl.EQUAL, c | 1, cm); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE); }
-      else { gl.stencilFunc(gl.NOTEQUAL, 0, 7); gl.stencilOp(gl.KEEP, gl.KEEP, gl.ZERO); }
-    }
-    gl.uniform1i(this.ub, start); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 5, count); this.stats.draws++;
   }
   // ---- 가림 그림 ----
   dropMasks() { this.vn = this.mn = this.ax2 = this.ay2 = this.ah2 = 0; }
@@ -243,7 +225,7 @@ export class GL2D {
     const w = Math.max(1, x1 - x0), h = Math.max(1, y1 - y0), out = !(x1 > x0 && y1 > y0); if (out) x0 = y0 = 0;
     if (w > MASK / 2 || h > MASK / 2) return false;
     this.ca = 1; if (!this.circ && this.sn > 1 && !this.K && this.tangled()) return false;
-    if (this.full(w, h)) this.flush();
+    if (this.mn > 254 || (this.ax2 + w > MASK && this.ay2 + this.ah2 + h > MASK) || this.ay2 + h > MASK) this.flush();
     if (this.ax2 + w > MASK) { this.ax2 = 0; this.ay2 += this.ah2; this.ah2 = 0; }
     const id = ++this.mn, T = this.tab, U = this.U, n = this.n, v0 = this.vn; this.U = this.V; this.n = v0; s.mk = id << 24; this.inMask = true; this.fail = false;
     if (!out) this.paint(0xffffffff);
@@ -254,71 +236,25 @@ export class GL2D {
     this.vn = v1; this.ax2 += w; if (h > this.ah2) this.ah2 = h;
     return true;
   }
-  full(w, h) { return this.mn > 254 || (this.ax2 + w > MASK && this.ay2 + this.ah2 + h > MASK) || this.ay2 + h > MASK; }
   addMasks() { const v = this.vn, m = this.mn + 1; this.room(v + m); this.U.set(this.V.subarray(0, v * REC), this.n * REC); this.n += v; this.U.set(this.tab.subarray(0, m * REC), this.n * REC); this.n += m; }
   drawMasks(at) {
-    this.maskStart(Math.min(MASK, this.ay2 + this.ah2)); this.maskPage(at, this.vn, at + this.vn, 0); this.maskEnd();
-  }
-  maskStart(h) {
-    const gl = this.gl;
-    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, null); gl.bindFramebuffer(gl.FRAMEBUFFER, this.fb); gl.viewport(0, 0, MASK, this.mh);
-    gl.enable(gl.SCISSOR_TEST); gl.scissor(0, this.mh - h, MASK, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.disable(gl.SCISSOR_TEST);
-    gl.uniform2f(this.us, 2 / MASK, 2 / this.mh); gl.uniform1i(this.uh, this.mh); gl.uniform1i(this.um, 1);
-  }
-  maskPage(at, n, tab, mo) { const gl = this.gl; gl.uniform1i(this.uo, mo); gl.uniform1i(this.uc, tab); gl.uniform1i(this.ub, at); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 5, n); this.stats.draws++; }
-  maskEnd() { const gl = this.gl; gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, this.canvas.width, this.canvas.height); gl.uniform1i(this.um, 0); gl.uniform1i(this.uo, 0); gl.bindTexture(gl.TEXTURE_2D, this.mask); gl.activeTexture(gl.TEXTURE0); }
-  // ---- 여럿이 나눠 기록한 것(gfx/Rec.js)을 한 장면으로 ----
-  putImgs(p) {   // 일꾼이 처음 쓰는 이미지
-    const gl = this.gl;
-    for (const m of p.imgs) {
-      let t = this.farmTex[p.k]; if (!t) { t = this.farmTex[p.k] = this.tex(gl.LINEAR); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, FW, FH); }
-      gl.bindTexture(gl.TEXTURE_2D, t); gl.texSubImage2D(gl.TEXTURE_2D, 0, m.x, m.y, m.w, m.h, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(m.d));
-    }
-  }
-  // parts: [{ U, n(기록 수), segs, runs, pages, maskH, imgs, tex }]
-  drawParts(parts) {
-    const gl = this.gl, st = this.stats; st.draws = st.verts = 0;
-    let rows = 0, mh = 0;
-    for (const p of parts) { p.row = rows; rows += Math.ceil((p.n + 2) / ROW); p.mo = mh; mh += p.maskH; st.verts += p.n; }
-    if (mh > this.mh) { const max = Math.min(8192, gl.getParameter(gl.MAX_TEXTURE_SIZE)); if (mh > max) return false; gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0); this.maskTex(Math.min(max, Math.ceil(mh / 1024) * 1024)); }
-    this.clear();
-    for (const p of parts) this.putImgs(p);
-    this.dataTex(rows); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    for (const p of parts) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, p.row, ROW, Math.ceil((p.n + 2) / ROW), gl.RGBA_INTEGER, gl.UNSIGNED_INT, p.U);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.activeTexture(gl.TEXTURE0);
-    if (mh) { this.maskStart(mh); for (const p of parts) for (let i = 0; i < p.pages.length; i += 3) if (p.pages[i + 1]) this.maskPage(p.row * ROW + p.pages[i], p.pages[i + 1], p.row * ROW + p.pages[i + 2], p.mo); this.maskEnd(); }
-    gl.uniform2f(this.us, 2 / this.canvas.width, 2 / this.canvas.height); gl.uniform1i(this.uh, this.canvas.height);
-    // 조각(segs: [순서, 시작 묶음])을 순서대로. 조각의 끝은 다음 조각의 시작
-    for (const p of parts) p.at = 0;
-    this.playStart(); let lp = null, lt = -1;
-    for (;;) {
-      let p = null; for (const q of parts) if (q.at < q.segs.length && (!p || q.segs[q.at] < p.segs[p.at])) p = q;
-      if (!p) break;
-      const S = p.segs, R = p.runs, a = S[p.at + 1], b = p.at + 2 < S.length ? S[p.at + 3] : R.length / RUN, base = p.row * ROW; p.at += 2;
-      for (let i = a * RUN; i < b * RUN; i += RUN) {
-        const t = R[i + 4]; if (lp !== p) { gl.uniform1i(this.uo, p.mo); lt = -1; lp = p; }
-        if (t !== lt) { lt = t; gl.uniform1i(this.uc, base + p.pages[t * 3 + 2]); }
-        this.play(R[i], base + R[i + 1], R[i + 2], R[i + 3], p.tex ? p.tex[R[i + 5]] : this.farmTex[p.k] || this.atlas);
-      }
-    }
-    this.playEnd(); gl.uniform1i(this.uo, 0);
-    return true;
+    const gl = this.gl, h = Math.min(MASK, this.ay2 + this.ah2);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, null); gl.bindFramebuffer(gl.FRAMEBUFFER, this.fb); gl.viewport(0, 0, MASK, MASK);
+    gl.enable(gl.SCISSOR_TEST); gl.scissor(0, MASK - h, MASK, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.disable(gl.SCISSOR_TEST);
+    gl.uniform2f(this.us, 2 / MASK, 2 / MASK); gl.uniform1i(this.uh, MASK); gl.uniform1i(this.um, 1); gl.uniform1i(this.uc, at + this.vn); gl.uniform1i(this.ub, at); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 5, this.vn); this.stats.draws++;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, this.canvas.width, this.canvas.height); gl.uniform1i(this.um, 0); gl.bindTexture(gl.TEXTURE_2D, this.mask); gl.activeTexture(gl.TEXTURE0);
   }
   upload() {
     const gl = this.gl, n = this.n + 2; this.room(0); this.U.fill(0, this.n * REC, n * REC);
-    const rows = Math.ceil(n / ROW); this.dataTex(rows);
-    if (this.U.length < rows * ROW * REC) { const u = new Uint32Array(rows * ROW * REC); u.set(this.U.subarray(0, n * REC)); this.U = u; }
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, ROW, rows, gl.RGBA_INTEGER, gl.UNSIGNED_INT, this.U); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-    gl.activeTexture(gl.TEXTURE0);
-  }
-
-  dataTex(rows) {
-    const gl = this.gl, j = this.turn = (this.turn + 1) % 3; let d = this.data[j];
+    const j = this.turn = (this.turn + 1) % 3, rows = Math.ceil(n / ROW); let d = this.data[j];
     gl.activeTexture(gl.TEXTURE1);
     if (!d || d.rows < rows) {
       if (d) gl.deleteTexture(d.t); d = this.data[j] = { t: this.tex(gl.NEAREST), rows: Math.max(32, rows * 1.5 | 0) };
       gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32UI, ROW, d.rows);
     } else gl.bindTexture(gl.TEXTURE_2D, d.t);
+    if (this.U.length < rows * ROW * REC) { const u = new Uint32Array(rows * ROW * REC); u.set(this.U.subarray(0, n * REC)); this.U = u; }
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, ROW, rows, gl.RGBA_INTEGER, gl.UNSIGNED_INT, this.U); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.activeTexture(gl.TEXTURE0);
   }
 
   // ---- 상태 ----
@@ -350,7 +286,7 @@ export class GL2D {
   get miterLimit() { return this.st.ml; } set miterLimit(v) { if (v > 0) this.st.ml = v; }
   get globalCompositeOperation() { return 'source-over'; } set globalCompositeOperation(v) { /* 기본 합성만 */ }
   setLineDash(d) { this.st.dash = d.length ? (d.length % 2 ? d.concat(d) : d.slice()) : null; }
-  color(str) { const c = parse(str), a = c[3] * this.st.alpha; this.ca = a; return ((a * 255 + 0.5) << 24 | (c[2] * a + 0.5) << 16 | (c[1] * a + 0.5) << 8 | (c[0] * a + 0.5)) >>> 0; }
+  color(str) { const c = str === this.cs ? this.cc : (this.cc = parse(this.cs = str)), a = c[3] * this.st.alpha; this.ca = a; return ((a * 255 + 0.5) << 24 | (c[2] * a + 0.5) << 16 | (c[1] * a + 0.5) << 8 | (c[0] * a + 0.5)) >>> 0; }
 
   // ---- 경로 ----
   beginPath() { this.pn = this.sn = 0; this.open = false; this.owner = null; this.circ = null; }
@@ -384,9 +320,9 @@ export class GL2D {
     if (this.circ) this.spread();
     const s = this.st, ax = s.a * x1 + s.c * y1 + s.e, ay = s.b * x1 + s.d * y1 + s.f, bx = s.a * x2 + s.c * y2 + s.e, by = s.b * x2 + s.d * y2 + s.f;
     if (!this.open) this.start(ax, ay); this.last();
-    const x0 = this.px[this.pn - 1], y0 = this.py[this.pn - 1], n = Math.min(60, Math.ceil(Math.sqrt(Math.hypot(x0 - 2 * ax + bx, y0 - 2 * ay + by) / (4 * TOL))) || 1);
+    const x0 = this.px[this.pn - 1], y0 = this.py[this.pn - 1], qx = x0 - 2 * ax + bx, qy = y0 - 2 * ay + by, n = Math.min(60, Math.ceil(Math.sqrt(Math.sqrt(qx * qx + qy * qy) / (4 * TOL))) || 1);
     let k = this.pn; if (k + n >= this.px.length) this.more();
-    const X = this.px, Y = this.py, t = 1 / n, ex = (x0 - 2 * ax + bx) * t * t, ey = (y0 - 2 * ay + by) * t * t;   // 앞 점에서 조금씩 더해 가며(차분) 곡선 위의 점을 구함
+    const X = this.px, Y = this.py, t = 1 / n, ex = qx * t * t, ey = qy * t * t;   // 앞 점에서 조금씩 더해 가며(차분) 곡선 위의 점을 구함
     if (n > 1) {
       let dx = 2 * (ax - x0) * t + ex, dy = 2 * (ay - y0) * t + ey, x = x0, y = y0;
       for (let i = 1; i < n; i++) { x += dx; y += dy; dx += 2 * ex; dy += 2 * ey; X[k] = x; Y[k++] = y; }
@@ -438,7 +374,7 @@ export class GL2D {
     this.round(ox, oy, ux, uy, vx, vy, a, d);
   }
   round(ox, oy, ux, uy, vx, vy, a, d) {
-    const R = Math.max(Math.hypot(ux, uy), Math.hypot(vx, vy)), full = Math.abs(d) >= TAU - 1e-9;
+    const R = Math.sqrt(Math.max(ux * ux + uy * uy, vx * vx + vy * vy)), full = Math.abs(d) >= TAU - 1e-9;
     const n = Math.max(2, Math.ceil(Math.abs(d) / (R > TOL ? 2 * Math.acos(1 - TOL / R) : 1.6)));
     const dc = Math.cos(d / n), ds = Math.sin(d / n); let c = Math.cos(a), e = Math.sin(a);   // 각도마다 sin·cos를 새로 구하지 않고 조금씩 돌림
     for (let i = 0; i <= n; i++) {
@@ -477,7 +413,7 @@ export class GL2D {
   paint(col) {
     if (this.circ) { this.room(1); this.put(DISC, this.cx, this.cy, this.cr + 0.5, 0, this.cr, col); return; }
     if (this.K) { this.room(this.pn * 4 + this.sn * 4 + 8); if (this.kon()) return this.paintK(col); }
-    if (this.sn > 1 && this.tangled()) { this.exact(col, this.mixed ? 4 : 5); return; }
+    if (this.sn > 1 && this.tangled()) { if (this.inMask) this.fail = true; else this.exact(col, this.mixed ? 4 : 5); return; }
     const sh = this.sn > 1 && this.pn <= 160 && this.shared();
     for (let i = 0; i < this.sn; i++) { const a = this.ss[i], n = this.len(i); if (n > 2) { if (sh) this.facet(a, n, col); else this.poly(this.px, this.py, a, n, col); } }
   }
@@ -767,7 +703,7 @@ export class GL2D {
     if (p instanceof GLPath) this.use(p);
     if (!this.st.mk && !this.st.clip && this.cover()) return;
     if (this.circ) this.spread(); this.cut(); const s = this.st, pts = [];
-    if (!s.clip && (this.nextClip > CLIP_MAX - 3 || this.dirty)) { this.push(7, 0, 0, 0); this.nextClip = 1; this.dirty = false; }   // 번호를 다 쓰면 비우고 처음부터 (겹친 clip용으로 조금 남김)
+    if (!s.clip && this.nextClip > CLIP_MAX - 3) { this.push(7, 0, 0, 0); this.nextClip = 1; }   // 번호를 다 쓰면 비우고 처음부터 (겹친 clip용으로 조금 남김)
     for (let i = 0; i < this.sn; i++) { const n = this.len(i); if (n > 2) pts.push([this.ss[i], n]); }
     const id = Math.min(CLIP_MAX, this.nextClip++), g = { parent: s.clip, up: s.clipG };
     if (s.clip) { g.X = this.px.slice(0, this.pn); g.Y = this.py.slice(0, this.pn); g.pts = pts; this.reclip(g.X, g.Y, pts, s.clip, id); }

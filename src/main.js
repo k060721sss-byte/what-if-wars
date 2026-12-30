@@ -7,7 +7,6 @@ import { tr, applyStaticLang } from './lang.js';
 applyStaticLang();   // index.html의 고정 글자를 현재 언어로
 import * as SFX from './audio/Sfx.js';
 import { GL2D } from './gfx/GL2D.js';
-import { Farm } from './gfx/Farm.js';
 import { createCost } from './mode/cost.js';
 import { createResult } from './mode/result.js';
 import { linkFor, readHash, shareLink, toast } from './mode/share.js';
@@ -23,9 +22,6 @@ let gfx = null;
 if (!new URLSearchParams(location.search).has('2d')) try { gfx = new GL2D(glCanvas); if (!new URLSearchParams(location.search).has('js')) gfx.boost(); } catch (e) { console.warn('캔버스 2D로 그림:', e.message); }
 let glOn = null, overDirty = false;
 const world = new World();
-// 유닛이 많으면 일꾼 몇이 나눠 그림 (?1t를 붙이면 혼자)
-const farm = gfx && !new URLSearchParams(location.search).has('1t') ? new Farm(world, gfx) : null;
-const stepWorld = (dt) => { if (farm) farm.step(dt); else simRun(() => world.update(dt)); };
 let W = 0, H = 0, dpr = 1;
 // 그림 해상도: 기기 배율 그대로(최대 3). 렉이 생길 때만 자동으로 낮추고 여유 생기면 되돌림
 const DPR_MAX = Math.min(3, window.devicePixelRatio || 1);
@@ -433,8 +429,8 @@ function draw(a) {
   if (on !== glOn) { glOn = on; glCanvas.style.display = on ? '' : 'none'; overDirty = true; }
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   if (on) {
-    const t0 = performance.now(), shared = farm && farm.draw(paper, k, vx, vy, a);
-    if (!shared) { gfx.begin(); try { gfx.drawImage(paper, 0, 0); gfx.setTransform(k, 0, 0, k, vx, vy); world.render(gfx, a, false); } finally { gfx.end(); } farm?.alone(performance.now() - t0); }
+    gfx.begin();
+    try { gfx.drawImage(paper, 0, 0); gfx.setTransform(k, 0, 0, k, vx, vy); world.render(gfx, a, false); } finally { gfx.end(); }
     const over = online.active || result.drawing;
     if (over || overDirty) ctx.clearRect(0, 0, canvas.width, canvas.height);
     overDirty = over;
@@ -450,7 +446,6 @@ function draw(a) {
   result.draw(ctx);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
-if (farm) farm.onshow = adaptQuality;   // 나눠 그릴 땐 화면에 나온 간격으로 봄
 let errN = 0;
 function frame(now) {
   requestAnimationFrame(frame);   // 먼저 예약: 한 프레임에서 예외가 나도 게임이 멈추지 않게
@@ -461,15 +456,14 @@ function step(now) {
   last = now;
   fpsAcc += real; fpsN++;
   if (fpsAcc > 0.5) { fps = Math.round(fpsN / fpsAcc); fpsAcc = 0; fpsN = 0; }
-  farm?.begin();
   if (!paused && !result.frozen) {
     acc += real * speed * (opts.slow ? 0.25 : 1);
     // 한 프레임에 따라잡는 로직 횟수 제한: 느려진 프레임에서 업데이트가 몰려 더 느려지는 악순환(렉 폭주) 방지 → 대신 잠깐 슬로모션처럼 됨
     acc = Math.min(acc, STEP * (speed > 1 ? 5 : 3));
     // 결과 판정(result.tick)도 스텝마다: 시간 종료 순간에 멈춰야 온라인 양쪽 결과가 같음
-    while (acc >= STEP && !result.frozen) { stepWorld(STEP); acc -= STEP; result.tick(); online.onStep(); }
+    while (acc >= STEP && !result.frozen) { simRun(() => world.update(STEP)); acc -= STEP; result.tick(); online.onStep(); }
   }
-  if (!farm || !farm.on) adaptQuality(real);
+  adaptQuality(real);
 
   draw(acc / STEP);
   if (hudT++ % 10 === 0) hud(fps);
@@ -479,7 +473,7 @@ function step(now) {
   if (!paused) result.update(real);
 }
 if (DEV) scene1();
-window.__world = world; window.__gfx = gfx; window.__farm = farm; window.__online = online; window.__scenes = { scene1, sceneSoldier, sceneN, sceneTanker }; window.__zoom = ZOOM;
+window.__world = world; window.__gfx = gfx; window.__online = online; window.__scenes = { scene1, sceneSoldier, sceneN, sceneTanker }; window.__zoom = ZOOM;
 requestAnimationFrame(frame);
 
 // 모바일 확대 방지 (iOS 핀치/더블탭)
