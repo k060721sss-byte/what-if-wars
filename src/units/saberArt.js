@@ -1,5 +1,6 @@
 import { quadProj } from '../anim/Quad.js';
 import { clamp, lerp } from '../anim/Ease.js';
+import { loop, smoothPath as smooth } from '../gfx/curve.js';
 
 // 검치호 그림. 도형 조합(등뼈를 따라가는 몸통·굵은 목·머리·긴 송곳니·세 마디 다리)으로 이루어짐.
 // 단위 H = 어깨 높이. 앞 = +x, 위 = -y, s = 옆. 각도는 도(°)
@@ -24,12 +25,6 @@ export const STAND = {
 const HIP = [-0.5, -0.73], CHEST = [0.38, -0.745], PIV = [0, -0.62];
 
 // ---- 도형 도구 ----
-function smooth(ctx, q) {
-  const n = q.length; ctx.beginPath();
-  ctx.moveTo((q[n - 1][0] + q[0][0]) / 2, (q[n - 1][1] + q[0][1]) / 2);
-  for (let i = 0; i < n; i++) { const a = q[i], b = q[(i + 1) % n]; ctx.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); }
-  ctx.closePath();
-}
 // 외곽선을 전부 먼저, 채우기를 나중에 → 겹친 부위가 한 덩어리로 보임
 function merged(ctx, parts, lw = LW) {
   ctx.lineWidth = lw; ctx.strokeStyle = OUT;
@@ -173,9 +168,7 @@ export function drawSaber(ctx, P, v, H, c, L = SHAPE, opt = {}) {
     for (const { t } of torso) {
       let A = 0; const m = t.length; for (let i = 0; i < m; i++) { const a = t[i], b = t[(i + 1) % m]; A += a[0] * b[1] - b[0] * a[1]; }
       const q = A < 0 ? t.slice().reverse() : t;
-      ctx.moveTo((q[m - 1][0] + q[0][0]) / 2, (q[m - 1][1] + q[0][1]) / 2);
-      for (let i = 0; i < m; i++) { const a = q[i], b = q[(i + 1) % m]; ctx.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); }
-      ctx.closePath();
+      loop(ctx, q);
     }
     ctx.clip();
   };
@@ -263,7 +256,7 @@ rosette(p, r + 0.35 * v.f, z, Math.max(0.6, Math.abs(v.c)));
       face(h, D, headP); }
     drawEar(v.f); eyes(h, D);
   };
-  const smoothAdd = (cx, q) => { const m = q.length; let A = 0; for (let i = 0; i < m; i++) { const a = q[i], b = q[(i + 1) % m]; A += a[0] * b[1] - b[0] * a[1]; } if (A < 0) q = q.slice().reverse(); cx.moveTo((q[m - 1][0] + q[0][0]) / 2, (q[m - 1][1] + q[0][1]) / 2); for (let i = 0; i < m; i++) { const a = q[i], b = q[(i + 1) % m]; cx.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); } cx.closePath(); };
+  const smoothAdd = (cx, q) => { const m = q.length; let A = 0; for (let i = 0; i < m; i++) { const a = q[i], b = q[(i + 1) % m]; A += a[0] * b[1] - b[0] * a[1]; } if (A < 0) q = q.slice().reverse(); loop(cx, q); };
   const neckCoat = (h, D) => {
     if (opt.white) return;
     ctx.fillStyle = c.back; smooth(ctx, [B(R.off(0.8, 0, 0.5)), D(h(-0.2, -0.5)), D(h(0.1, -0.3)), D(h(-0.05, -0.12)), B(R.off(1, 0, 0.14)), B(R.off(0.75, 0, 0.13))]); ctx.fill();

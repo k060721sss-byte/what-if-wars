@@ -13,6 +13,7 @@ import { RANGED } from '../ai/Guard.js';
 import { bleed } from '../core/Bleed.js';
 import { View } from '../anim/View.js';
 import { quadProj } from '../anim/Quad.js';
+import { smoothPath } from '../gfx/curve.js';
 const SW = { x: 0, y: 0, run: false };
 
 const OUT = '#1a1a1a';
@@ -803,13 +804,6 @@ const v = this.view, m = Math.abs(v.n);
 }
 
 // --- 도형 조합 (고릴라·코뿔소와 같은 방식) ---
-function smoothPath(ctx, q) {
-  const n = q.length;
-  ctx.beginPath();
-  ctx.moveTo((q[n - 1][0] + q[0][0]) / 2, (q[n - 1][1] + q[0][1]) / 2);
-  for (let i = 0; i < n; i++) { const a = q[i], b = q[(i + 1) % n]; ctx.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); }
-  ctx.closePath();
-}
 function drawMerged(ctx, parts, lw) {
   for (let pass = 0; pass < 2; pass++) for (const p of parts) {
     smoothPath(ctx, p.t);

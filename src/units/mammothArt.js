@@ -2,6 +2,7 @@ import { K } from '../anim/View.js';
 import { quadProj } from '../anim/Quad.js';
 import { hull, even } from '../anim/Hull.js';
 import { clamp, lerp } from '../anim/Ease.js';
+import { loop, smoothPath as smooth } from '../gfx/curve.js';
 
 // 매머드 그림. 도형 조합(몸·머리·코·상아·다리) + 털 자락(끝이 갈라진 치마 모양)으로 이루어짐.
 // 단위 H = 어깨 혹까지의 높이. 앞 = +x, 위 = -y, s = 옆. 각도는 도(°)
@@ -28,12 +29,6 @@ export const LEGS = {
 };
 
 // ---- 도형 도구 ----
-function smooth(ctx, q) {
-  const n = q.length; ctx.beginPath();
-  ctx.moveTo((q[n - 1][0] + q[0][0]) / 2, (q[n - 1][1] + q[0][1]) / 2);
-  for (let i = 0; i < n; i++) { const a = q[i], b = q[(i + 1) % n]; ctx.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); }
-  ctx.closePath();
-}
 // 외곽선을 전부 먼저, 채우기를 나중에 → 겹친 부위가 한 덩어리로 보임. part = { t: 조절점 } 또는 { path }
 function merged(ctx, parts, lw) {
   ctx.lineWidth = lw; ctx.strokeStyle = OUT;
@@ -77,9 +72,7 @@ function overlay(ctx, parts, path, fill, lw) {
   for (const { t } of parts) {
     let A = 0; const n = t.length; for (let i = 0; i < n; i++) { const a = t[i], b = t[(i + 1) % n]; A += a[0] * b[1] - b[0] * a[1]; }
     const q = A < 0 ? t.slice().reverse() : t;   // 도는 방향을 맞춰야 겹친 곳이 비지 않음
-    ctx.moveTo((q[n - 1][0] + q[0][0]) / 2, (q[n - 1][1] + q[0][1]) / 2);
-    for (let i = 0; i < n; i++) { const a = q[i], b = q[(i + 1) % n]; ctx.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); }
-    ctx.closePath();
+    loop(ctx, q);
   }
   ctx.clip(); path(ctx); ctx.fillStyle = fill; ctx.fill();
   path(ctx, true); ctx.lineWidth = lw; ctx.strokeStyle = OUT; ctx.stroke(); ctx.restore();

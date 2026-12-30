@@ -31,8 +31,17 @@ export function even(h, n) {
   return o;
 }
 const byXY = (a, b) => a[0] - b[0] || a[1] - b[1];
+// 점이 적을 땐 비교 함수를 부르지 않는 끼워 넣기 정렬이 훨씬 빠름 (결과는 같음)
+function sortXY(p) {
+  const n = p.length; if (n > 60) return p.sort(byXY);
+  for (let i = 1; i < n; i++) {
+    const q = p[i], x = q[0], y = q[1]; let j = i - 1;
+    for (; j >= 0; j--) { const r = p[j], d = r[0]; if (d < x || (d === x && r[1] <= y)) break; p[j + 1] = r; }
+    p[j + 1] = q;
+  }
+}
 export function hull(p) {   // 매 프레임 유닛마다 여러 번 불리므로 함수 호출 없이 풀어 씀
-  p.sort(byXY);
+  sortXY(p);
   const n = p.length, o = []; let k = 0;
   for (let i = 0; i < n; i++) {
     const q = p[i], x = q[0], y = q[1];

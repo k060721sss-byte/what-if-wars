@@ -11,6 +11,7 @@ import { findTarget, separation, isFoe } from '../ai/Steering.js';
 import { skyWait, swat } from '../ai/Sky.js';
 import * as FX from '../fx/effects.js';
 import * as SFX from '../audio/Sfx.js';
+import { smoothPath } from '../gfx/curve.js';
 const SW = { x: 0, y: 0, run: false };
 
 const OUT = '#1a1a1a';
@@ -858,15 +859,7 @@ function drawMerged(ctx, parts) {
         smoothPath(ctx, p.t);
         if (pass) ctx.fill(); else { ctx.lineWidth = 3.6; ctx.stroke(); }
       } else if (p.p) {
-        // 닫힌 곡선: 각 변의 중점을 지나는 2차 곡선 (꼭짓점은 조절점)
-        const q = p.p, n = q.length;
-        ctx.beginPath();
-        ctx.moveTo((q[n - 1][0] + q[0][0]) / 2, (q[n - 1][1] + q[0][1]) / 2);
-        for (let i = 0; i < n; i++) {
-          const a = q[i], b = q[(i + 1) % n];
-          ctx.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
-        }
-        ctx.closePath();
+        smoothPath(ctx, p.p);
         if (pass) ctx.fill(); else { ctx.lineWidth = 3.6; ctx.stroke(); ctx.fill(); }
       } else {
         const [x, y, rx, ry, rot] = p.e;
@@ -917,12 +910,4 @@ function taper(l, w, end, f, H, cs = 1) {
     cap.push([ax + (-fs * n1[0] * cx + ux * sx) * r0, ay + (-fs * n1[1] * cx + uy * sx) * r0]);
   }
   return [...front, ...tip, ...back.reverse(), ...cap];
-}
-
-function smoothPath(ctx, q) {
-  const n = q.length;
-  ctx.beginPath();
-  ctx.moveTo((q[n - 1][0] + q[0][0]) / 2, (q[n - 1][1] + q[0][1]) / 2);
-  for (let i = 0; i < n; i++) { const a = q[i], b = q[(i + 1) % n]; ctx.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); }
-  ctx.closePath();
 }

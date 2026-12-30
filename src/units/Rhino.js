@@ -11,6 +11,7 @@ import { drawShield } from './Tanker.js';
 import { View, K } from '../anim/View.js';
 import { hull } from '../anim/Hull.js';
 import { quadProj } from '../anim/Quad.js';
+import { smoothPath } from '../gfx/curve.js';
 const SW = { x: 0, y: 0, run: false };
 const NEAR = [];   // chargeHits 후보 목록 재사용
 
@@ -600,13 +601,6 @@ export function drawFlyingShield(ctx, p, x, y) {
 }
 
 // --- 도형 조합 (고릴라와 같은 방식) ---
-function smoothPath(ctx, q) {
-  const n = q.length;
-  ctx.beginPath();
-  ctx.moveTo((q[n - 1][0] + q[0][0]) / 2, (q[n - 1][1] + q[0][1]) / 2);
-  for (let i = 0; i < n; i++) { const a = q[i], b = q[(i + 1) % n]; ctx.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); }
-  ctx.closePath();
-}
 // 외곽선을 전부 먼저, 채우기를 나중에 → 겹친 부위 사이 선이 사라져 한 덩어리
 function drawMerged(ctx, parts) {
   for (let pass = 0; pass < 2; pass++) for (const p of parts) {

@@ -1,5 +1,6 @@
 import { OUT, EYE } from './parts.js';
 import { hull } from '../anim/Hull.js';
+import { ring as trace } from '../gfx/curve.js';
 import { K } from '../anim/View.js';
 import { clamp, lerp } from '../anim/Ease.js';
 
@@ -56,7 +57,6 @@ const bone = (a, b, r0, r1) => {
   }
   return o;
 };
-function trace(ctx, q) { ctx.moveTo(q[0][0], q[0][1]); for (let i = 1; i < q.length; i++) ctx.lineTo(q[i][0], q[i][1]); ctx.closePath(); }
 // 모서리를 굴린 다각형
 function round(ctx, q, r) {
   const n = q.length;
@@ -126,8 +126,8 @@ export function drawTrex(ctx, P, v, H, C, W = false, mode = '', spin = 0, held =
   ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   const fillAll = (list, rr) => { ctx.beginPath(); for (const q of list) rr ? round(ctx, q, rr) : trace(ctx, q); };
   const merged = (list, c, lw = LW, rr = 0) => {
-    if (lw) { fillAll(list, rr); ctx.lineWidth = lw * 2; ctx.strokeStyle = OUT; ctx.stroke(); }
-    fillAll(list, rr); ctx.fillStyle = c; ctx.fill('nonzero');      // 한 번에 칠해야 마디 사이에 실선이 안 비침
+    fillAll(list, rr); if (lw) { ctx.lineWidth = lw * 2; ctx.strokeStyle = OUT; ctx.stroke(); }
+    ctx.fillStyle = c; ctx.fill('nonzero');      // 한 번에 칠해야 마디 사이에 실선이 안 비침
   };
   const poly = (q, c, lw = LW2) => { ctx.beginPath(); trace(ctx, q); ctx.fillStyle = c; ctx.fill(); if (lw) { ctx.lineWidth = lw; ctx.strokeStyle = OUT; ctx.stroke(); } };
   const line = (q, lw = LW2, c = OUT) => { ctx.beginPath(); q.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.lineWidth = lw; ctx.strokeStyle = c; ctx.stroke(); };

@@ -10,6 +10,7 @@ import * as SFX from '../audio/Sfx.js';
 import { View } from '../anim/View.js';
 import { hull } from '../anim/Hull.js';
 import { quadProj } from '../anim/Quad.js';
+import { loop, smoothPath } from '../gfx/curve.js';
 const SW = { x: 0, y: 0, run: false }; const FLOCK = [];
 
 const OUT = '#1a1a1a';
@@ -503,23 +504,16 @@ function wingPath(ctx, H) {
   ctx.quadraticCurveTo(-.4 * H, -.1 * H, -.42 * H, .06 * H);
   ctx.quadraticCurveTo(-.1 * H, .26 * H, .3 * H, -.04 * H);
 }
-function smoothPath(ctx, q, begin = true) {
-  const n = q.length;
-  if (begin) ctx.beginPath();
-  ctx.moveTo((q[n - 1][0] + q[0][0]) / 2, (q[n - 1][1] + q[0][1]) / 2);
-  for (let i = 0; i < n; i++) { const a = q[i], b = q[(i + 1) % n]; ctx.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); }
-  ctx.closePath();
-}
 // 윤곽선은 한 번에 그리고, 채우기는 같은 색끼리 묶어서 (그리기 호출 10번 → 4번)
 function drawMerged(ctx, parts, lw) {
   ctx.beginPath();
-  for (const p of parts) smoothPath(ctx, p.t, false);
+  for (const p of parts) loop(ctx, p.t);
   ctx.lineWidth = lw; ctx.strokeStyle = OUT; ctx.stroke();
   let i = 0;
   while (i < parts.length) {
     const col = parts[i].color;
     ctx.beginPath();
-    while (i < parts.length && parts[i].color === col) smoothPath(ctx, parts[i++].t, false);
+    while (i < parts.length && parts[i].color === col) loop(ctx, parts[i++].t);
     ctx.fillStyle = col; ctx.fill('nonzero');
   }
 }

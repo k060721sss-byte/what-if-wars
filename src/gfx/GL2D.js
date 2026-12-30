@@ -277,6 +277,29 @@ export class GL2D {
     }
     this.pt(bx, by);
   }
+  // 닫힌 도형 하나를 한 번에 더함 (gfx/curve.js): ring = 다각형, loop = 각 변의 중점을 지나는 2차 곡선 고리
+  sub(n) { if (this.circ) this.spread(); if (this.open && this.pn === this.ss[this.sn - 1] + 1 && !this.sc[this.sn - 1]) this.pn--, this.sn--; while (this.pn + n >= this.px.length) this.more(); const k = this.pn; this.ss[this.sn] = k; this.sc[this.sn++] = 1; this.open = true; return k; }
+  shut(k, i) { this.pn = k; this.mx = this.px[i]; this.my = this.py[i]; if (k - i < 2) this.sc[this.sn - 1] = 0; }
+  ring(q) {
+    const s = this.st, n = q.length, { a, b, c, d, e, f } = s, i0 = this.sub(n), X = this.px, Y = this.py; let k = i0, u = 1e9, v = 1e9;
+    for (let i = 0; i < n; i++) { const p = q[i], x = a * p[0] + c * p[1] + e, y = b * p[0] + d * p[1] + f, dx = x - u, dy = y - v; if (dx * dx + dy * dy < 1e-4) continue; X[k] = u = x; Y[k++] = v = y; }
+    this.shut(k, i0);
+  }
+  loop(q) {
+    const s = this.st, n = q.length, { a, b, c, d, e, f } = s, i0 = this.sub(n * 8), z = q[n - 1]; let k = i0, X = this.px, Y = this.py;
+    let ox = a * z[0] + c * z[1] + e, oy = b * z[0] + d * z[1] + f, p = q[0], x = a * p[0] + c * p[1] + e, y = b * p[0] + d * p[1] + f, sx = (ox + x) / 2, sy = (oy + y) / 2;   // (sx, sy) = 조각의 시작점
+    for (let i = 1; i <= n; i++) {
+      p = q[i < n ? i : 0]; const nx = a * p[0] + c * p[1] + e, ny = b * p[0] + d * p[1] + f, tx = (x + nx) / 2, ty = (y + ny) / 2, ex = sx - 2 * x + tx, ey = sy - 2 * y + ty, m2 = ex * ex + ey * ey;
+      X[k] = sx; Y[k++] = sy;
+      if (m2 > 16 * TOL * TOL) {
+        const m = Math.min(60, Math.ceil(Math.sqrt(Math.sqrt(m2) / (4 * TOL)))), t = 1 / m, gx = ex * t * t, gy = ey * t * t; let dx = 2 * (x - sx) * t + gx, dy = 2 * (y - sy) * t + gy, u = sx, v = sy;
+        if (k + m + n >= X.length) { this.more(); X = this.px; Y = this.py; }
+        for (let j = 1; j < m; j++) { u += dx; v += dy; dx += 2 * gx; dy += 2 * gy; X[k] = u; Y[k++] = v; }
+      }
+      sx = tx; sy = ty; x = nx; y = ny;
+    }
+    this.shut(k, i0);
+  }
   bezierCurveTo(x1, y1, x2, y2, x3, y3) {
     if (this.circ) this.spread();
     const s = this.st, ax = s.a * x1 + s.c * y1 + s.e, ay = s.b * x1 + s.d * y1 + s.f, bx = s.a * x2 + s.c * y2 + s.e, by = s.b * x2 + s.d * y2 + s.f, cx = s.a * x3 + s.c * y3 + s.e, cy = s.b * x3 + s.d * y3 + s.f;
@@ -414,6 +437,11 @@ export class GL2D {
   }
   // 나눠 둔 삼각형들을 띠로 이어서 기록. ins면 ox·oy만큼 안쪽으로
   strips(X, Y, a, T, col, ins) {
+    if (!T.s && (T.used = (T.used || 0) + 1) < 4) {   // 한두 번 쓰고 말 모양이면 띠로 잇는 계산이 더 비쌈 → 삼각형 그대로
+      const PO = this.po; this.room(T.length); let k = this.n * REC; this.n += T.length;
+      for (let i = 0; i < T.length; i++) { const j = T[i]; this.raw4(k, X[a + j], Y[a + j], i % 3 ? 0 : INN1, HALF, ins ? PO[j] : 0, col); k += REC; }
+      return;
+    }
     const Q = T.s || (T.s = toStrips(T)), K = T.k, n = Q.length, PO = this.po; this.room(n); let k = this.n * REC; this.n += n;
     for (let i = 0; i < n; i++) { const j = Q[i]; this.raw4(k, X[a + j], Y[a + j], K[i] << 21, HALF, ins ? PO[j] : 0, col); k += REC; }
   }
