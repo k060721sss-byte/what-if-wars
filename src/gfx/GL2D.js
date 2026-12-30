@@ -2,17 +2,19 @@
 //  캔버스 2D는 도형 하나마다 그래픽카드에 따로 일을 시켜서 유닛이 많으면 느림 → 여기선 도형을 모두 모았다가 몇 번 만에 그림
 //  - 여기서는 '점'만 모으고(점 하나 = 기록 하나 = 16바이트), 점을 삼각형으로 펴는 일은 그래픽카드(VS)가 함. 삼각형을 여기서 다 만들어 보내면 계산도 전송도 6배쯤 무거움
 //  - 가장자리는 1픽셀 폭으로 옅어지게 만들어(fringe) 캔버스 2D와 같은 매끈함을 냄. 원과 선의 둥근 끝은 픽셀마다 거리를 재서 정확히 둥글게. MSAA는 clip 경계를 맡음
-//  - clip은 스텐실 버퍼의 번호로 구분
+//  - clip은 먼저 그 모양들을 가림 그림(MASK) 한 장에 모아 그려 두고, 칠할 때 픽셀마다 거기서 읽어 곱함 → clip이 많아도 그리기 명령이 늘지 않음
+//    clip 안의 clip이나 꼬인 모양만 스텐실 버퍼의 번호로 구분 (그때마다 묶음이 끊김)
 //  - 글자(fillText)와 그라데이션은 지원 안 함 (글자는 위에 겹친 2D 캔버스에 그림: main.js)
 import earcut from 'earcut';
 import { GLPath, useGLPaths } from './paths.js';
 
 const TAU = Math.PI * 2, TOL = 0.25;         // TOL: 곡선을 직선으로 나눌 때 허용 오차 (픽셀). 캔버스 2D(크롬)와 같은 값
 const ATLAS = 2048, BIG = 600;               // 작은 이미지는 한 장(ATLAS)에 모아 둠. BIG보다 크면 따로
+const MASK = 2048;                           // 가림 그림 크기. 자리가 모자라거나 번호(255개)를 다 쓰면 거기까지 그리고 새로 시작
 const CLIP_MAX = 31;                         // 스텐실 8비트 = clip 번호(위 5비트) + 겹침 세기(아래 3비트)
 
 // ---- 점 기록 ----
-// 32비트 넷: [x(21비트) | 종류(5) | h 아래 6비트] [y(21비트) | h 위 11비트] [벌어짐 ox, oy (16비트씩)] [색]. x·y·o·h는 1/128 픽셀 단위
+// 32비트 넷: [x(19비트, 1/32픽셀) | 종류(5) | clip 번호(8)] [y(19비트) | 반폭 h(13비트, 1/64픽셀)] [벌어짐 ox, oy (16비트씩, 1/128픽셀)] [색]
 //  기록 i는 뒤따르는 i+1, i+2번 점까지 써서 도형 하나(꼭짓점 5개짜리 띠)를 만듦
 const REC = 4, ROW = 2048;                   // 기록 텍스처 한 줄에 들어가는 기록 수
 const NONE = 0, SEG = 1, TRI = 2, INNER = 3, INNER2 = 4, CAP = 5, DISC = 6, IMG = 7, EDGE = 8, HEAD = 9, TAIL = 10, KITE = 11, MITER = 12, BEVEL = 13, SKEW = 16;
@@ -20,15 +22,16 @@ const NONE = 0, SEG = 1, TRI = 2, INNER = 3, INNER2 = 4, CAP = 5, DISC = 6, IMG 
 //  EDGE 변 i→i+1의 옅은 테두리만 / HEAD·TAIL 납작한 선 끝(옅어짐) / KITE·MITER·BEVEL 둥근·뾰족한·깎인 이음새 / +SKEW 가로세로 배율이 다른 선의 둥근 곳: 다음 기록의 벌어짐이 옆 방향
 const VS = `#version 300 es
 precision highp float; precision highp int; precision highp usampler2D;
-uniform usampler2D D; uniform vec2 s; uniform int b;
-centroid out vec2 v; centroid out vec4 k; flat out vec2 h;
-vec2 P(uvec4 r){ return vec2(int(r.x & 0x1fffffu) - 1048576, int(r.y & 0x1fffffu) - 1048576) / 128.0; }
+uniform usampler2D D; uniform vec2 s; uniform int b, c0; uniform bool mk;
+centroid out vec2 v; centroid out vec4 k; flat out vec2 h; flat out ivec4 x; flat out ivec2 y;
+vec2 P(uvec4 r){ return vec2(int(r.x & 0x7ffffu) - 262144, int(r.y & 0x7ffffu) - 262144) / 32.0; }
 vec2 O(uvec4 r){ return vec2(int(r.z << 16) >> 16, int(r.z) >> 16) / 128.0; }
 vec4 C(uvec4 r){ return vec4(r.w & 255u, r.w >> 8 & 255u, r.w >> 16 & 255u, r.w >> 24) / 255.0; }
 uvec4 R(int n){ return texelFetch(D, ivec2(n & ${ROW - 1}, n / ${ROW}), 0); }
 void main(){
-  int n = b + gl_InstanceID, q = gl_VertexID; uvec4 A = R(n); int t = int(A.x >> 21 & 15u); bool w = (A.x >> 25 & 1u) == 1u;
-  v = vec2(0); k = C(A); h = vec2(float((A.x >> 26) | (A.y >> 21) << 6) / 128.0, 0); vec2 p = P(A), o = O(A);
+  int n = b + gl_InstanceID, q = gl_VertexID; uvec4 A = R(n); int t = int(A.x >> 19 & 15u), z = int(A.x >> 24); bool w = (A.x >> 23 & 1u) == 1u;
+  x = ivec4(0); y = ivec2(0); if (z > 0) { uvec4 B = R(c0 + z); ivec2 u = ivec2(B.x & 65535u, B.x >> 16), l = ivec2(B.y & 65535u, B.y >> 16), a = ivec2(B.z & 65535u, B.z >> 16); if (mk) x = ivec4(a, a + l); else { x = ivec4(u, u + l); y = a - u; } }
+  v = vec2(0); k = C(A); h = vec2(float(A.y >> 19) / 64.0, 0); vec2 p = P(A), o = O(A);
   if (t == ${SEG} || t == ${EDGE} || t == ${HEAD} || t == ${TAIL}) {
     bool e = q > 1; if (e) { uvec4 B = R(n + 1); p = P(B); o = O(B); }
     float g = (q & 1) == 0 ? 1.0 : -1.0; p += o * g;
@@ -43,20 +46,28 @@ void main(){
     p += o * a + (w ? O(R(n + 1)) : vec2(-o.y, o.x)) * g; v = vec2(a, g) * r; if (t == ${DISC} && !w) h.y = max(0.0, r - h.x - 0.5);
   } else if (t == ${KITE} || t == ${MITER} || t == ${BEVEL}) {   // o = 바깥 꼭짓점, c = 꺾인 각 절반의 cos
     float r = h.x + 0.5, l = length(o), c = t == ${BEVEL} ? l / r : r / l; vec2 u = vec2(-o.y, o.x);
-    if (w) { uvec4 B = R(n + 1); u = O(B); c = float((B.x >> 26) | (B.y >> 21) << 6) / 8192.0; }
-    float z = sqrt(max(0.0, 1.0 - c * c)), g = q == 0 ? 1.0 : -1.0;
+    if (w) { uvec4 B = R(n + 1); u = O(B); c = float(B.y >> 19) / 4096.0; }
+    float j = sqrt(max(0.0, 1.0 - c * c)), g = q == 0 ? 1.0 : -1.0;
     if (q == 2) { p += o; v = vec2(t == ${KITE} ? r / c : r, 0); }
-    else if (q != 1) { p += t == ${BEVEL} ? o + u * (g * z / c) : (o * c + u * (g * z)) * c; v = t == ${KITE} ? vec2(c, g * z) * r : vec2(r, 0); }
+    else if (q != 1) { p += t == ${BEVEL} ? o + u * (g * j / c) : (o * c + u * (g * j)) * c; v = t == ${KITE} ? vec2(c, g * j) * r : vec2(r, 0); }
   } else if (t == ${IMG}) {
-    uvec4 B = R(n + 1), E = R(n + 2); vec2 f = O(B); o *= 128.0 / 16384.0; f *= 128.0 / 16384.0; bool x = (q & 1) == 1, y = q > 1;
-    v = vec2(x ? f.x : o.x, y ? f.y : o.y); p += (x ? P(B) - p : vec2(0)) + (y ? P(E) - p : vec2(0)); h.x = -1.0;
+    uvec4 B = R(n + 1), E = R(n + 2); vec2 f = O(B); o *= 128.0 / 16384.0; f *= 128.0 / 16384.0; bool X = (q & 1) == 1, Y = q > 1;
+    v = vec2(X ? f.x : o.x, Y ? f.y : o.y); p += (X ? P(B) - p : vec2(0)) + (Y ? P(E) - p : vec2(0)); h.x = -1.0;
   }
   gl_Position = vec4(p.x * s.x - 1.0, 1.0 - p.y * s.y, 0.0, 1.0);
 }`;
 // v = 가운데에서의 거리(이미지면 그림 위치), h = [반폭, 고리 반지름]. centroid: 가장자리에 걸친 픽셀이 바깥쪽 값을 넘겨짚어 밝은 점으로 튀는 것을 막음
+// x = clip이 차지하는 네모(그 밖은 안 보임), y = 화면 → 가림 그림 위치. mk = 가림 그림을 만드는 중
 const FS = `#version 300 es
-precision highp float; uniform sampler2D i; centroid in vec2 v; centroid in vec4 k; flat in vec2 h; out vec4 o;
-void main(){ o = k * (h.x < 0.0 ? textureLod(i, v, 0.0) : vec4(clamp(h.x + 0.5 - abs(length(v) - h.y), 0.0, 1.0))); }`;
+precision highp float; precision highp int; uniform sampler2D i, m; uniform int H; uniform bool mk; centroid in vec2 v; centroid in vec4 k; flat in vec2 h; flat in ivec4 x; flat in ivec2 y; out vec4 o;
+void main(){
+  float a = 1.0;
+  if (x.z > 0) {
+    ivec2 f = ivec2(int(gl_FragCoord.x), H - 1 - int(gl_FragCoord.y));
+    if (f.x < x.x || f.y < x.y || f.x >= x.z || f.y >= x.w) a = 0.0; else if (!mk) { f += y; a = texelFetch(m, ivec2(f.x, ${MASK - 1} - f.y), 0).r; }
+  }
+  o = k * (h.x < 0.0 ? textureLod(i, v, 0.0) * a : vec4(clamp(h.x + 0.5 - abs(length(v) - h.y), 0.0, 1.0) * a));
+}`;
 
 // ---- 색 ----
 const COLORS = new Map();
@@ -81,11 +92,11 @@ function parse(s) {
 
 // 벌어짐 두 값을 16비트씩 한 칸에
 const pack = (x, y) => (x * 128 + 65536.5 | 0) & 65535 | (y * 128 + 65536.5 | 0) << 16;
-const SEG1 = SEG << 21, TRI1 = TRI << 21, INN1 = INNER << 21, HALF = 1 << 21;   // 면은 반폭 0.5 (= 64/128 → 둘째 칸에 HALF)
+const SEG1 = SEG << 19, TRI1 = TRI << 19, INN1 = INNER << 19, EDG1 = EDGE << 19, HALF = 32 << 19;   // 면은 반폭 0.5 (= 32/64 → 둘째 칸에 HALF)
 
 class State {
-  constructor() { this.a = this.d = 1; this.b = this.c = this.e = this.f = 0; this.alpha = 1; this.fill = this.stroke = '#000'; this.lw = 1; this.cap = 'butt'; this.join = 'miter'; this.ml = 10; this.dash = null; this.clip = 0; this.clipG = null; }
-  copy(o) { this.a = o.a; this.b = o.b; this.c = o.c; this.d = o.d; this.e = o.e; this.f = o.f; this.alpha = o.alpha; this.fill = o.fill; this.stroke = o.stroke; this.lw = o.lw; this.cap = o.cap; this.join = o.join; this.ml = o.ml; this.dash = o.dash; this.clip = o.clip; this.clipG = o.clipG; }
+  constructor() { this.a = this.d = 1; this.b = this.c = this.e = this.f = 0; this.alpha = 1; this.fill = this.stroke = '#000'; this.lw = 1; this.cap = 'butt'; this.join = 'miter'; this.ml = 10; this.dash = null; this.clip = 0; this.clipG = null; this.mk = 0; }
+  copy(o) { this.a = o.a; this.b = o.b; this.c = o.c; this.d = o.d; this.e = o.e; this.f = o.f; this.alpha = o.alpha; this.fill = o.fill; this.stroke = o.stroke; this.lw = o.lw; this.cap = o.cap; this.join = o.join; this.ml = o.ml; this.dash = o.dash; this.clip = o.clip; this.clipG = o.clipG; this.mk = o.mk; }   // clip = 스텐실 번호, mk = 가림 그림 번호 (<< 24)
 }
 
 const FRESH = new State();
@@ -101,11 +112,11 @@ export class GL2D {
     canvas.addEventListener('webglcontextrestored', () => { this.init(); this.lost = false; });
     this.st = new State(); this.stack = []; this.sp = 0;
     this.px = new Float64Array(4096); this.py = new Float64Array(4096); this.pn = 0; this.po = new Int32Array(4096);   // po = 점마다 바깥으로 벌어지는 양 (pack)
-      // 지금 경로의 점 (화면 픽셀)
     this.ss = []; this.sc = []; this.sn = 0; this.open = false; this.mx = this.my = 0;   // 조각 시작 위치·닫힘
-    this.owner = null;
+    this.owner = null; this.rx = new Float64Array(4); this.ry = new Float64Array(4); this.kx = new Float64Array(256); this.ky = new Float64Array(256);   // 사각형·점선용. 점 배열은 늘 같은 종류로 넘겨야 브라우저가 빠르게 돌림
     this.U = new Uint32Array(1 << 18); this.n = 0; this.circ = null; this.cx = this.cy = this.cr = 0;   // 점 기록, 지금 경로가 온전한 원 하나면 그 중심·반지름
-     this.runs = []; this.rn = 0; this.run0 = 0;
+    this.V = new Uint32Array(1 << 14); this.vn = 0; this.tab = new Uint32Array(256 * REC); this.mn = 0; this.ax2 = this.ay2 = this.ah2 = 0; this.inMask = this.fail = false;   // 가림 그림: 점 기록, 번호별 자리표, 번호 수, 다음 자리
+    this.runs = []; this.rn = 0; this.run0 = 0;
     this.topo = new Map();
     this.stats = { draws: 0, verts: 0, exact: 0, ear: 0 };
     this.init();
@@ -116,13 +127,15 @@ export class GL2D {
     gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS));
     gl.linkProgram(pr);
     if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error('셰이더 실패: ' + gl.getProgramInfoLog(pr));
-    gl.useProgram(pr); this.us = gl.getUniformLocation(pr, 's'); this.ub = gl.getUniformLocation(pr, 'b'); gl.uniform1i(gl.getUniformLocation(pr, 'D'), 1); gl.uniform1i(gl.getUniformLocation(pr, 'i'), 0);
+    gl.useProgram(pr); this.us = gl.getUniformLocation(pr, 's'); this.ub = gl.getUniformLocation(pr, 'b'); this.uc = gl.getUniformLocation(pr, 'c0'); this.uh = gl.getUniformLocation(pr, 'H'); this.um = gl.getUniformLocation(pr, 'mk'); gl.uniform1i(gl.getUniformLocation(pr, 'm'), 2); gl.uniform1i(gl.getUniformLocation(pr, 'D'), 1); gl.uniform1i(gl.getUniformLocation(pr, 'i'), 0);
     this.data = []; this.turn = 0;   // 기록 텍스처 셋을 돌려 씀: 아직 그리는 중인 것을 덮어쓰느라 기다리지 않게
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.disable(gl.DITHER); gl.disable(gl.CULL_FACE);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     this.big = new WeakMap();
     this.atlas = this.tex(gl.LINEAR); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, ATLAS, ATLAS, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     this.resetAtlas();
+    this.mask = this.tex(gl.NEAREST); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8, MASK, MASK);
+    this.fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, this.fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.mask, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindTexture(gl.TEXTURE_2D, this.atlas);
   }
   tex(f) {
     const gl = this.gl, t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
@@ -134,23 +147,22 @@ export class GL2D {
   room(k) { const m = (this.n + k + 2) * REC; if (m > this.U.length) { const u = new Uint32Array(Math.max(m, this.U.length * 2)); u.set(this.U.subarray(0, this.n * REC)); this.U = u; } }
   // 점 기록 하나 (넣기 전에 room으로 자리 확보). o = 벌어짐, h = 반폭
   put(t, x, y, ox, oy, h, c) {
-    const H = h * 128 + 0.5 | 0; this.raw4(this.n++ * REC, x, y, t << 21 | H << 26, H >> 6 << 21, pack(ox, oy), c);
+    const H = h * 64 + 0.5 | 0; this.raw4(this.n++ * REC, x, y, t << 19, (H > 8191 ? 8191 : H) << 19, pack(ox, oy), c);
   }
   raw4(i, x, y, a, b, o, c) {   // a, b = 종류와 반폭을 미리 자리에 맞춰 둔 것
-    const U = this.U; x = x * 128 + 1048576.5 | 0; y = y * 128 + 1048576.5 | 0;
-    if (x < 0) x = 0; else if (x > 2097151) x = 2097151; if (y < 0) y = 0; else if (y > 2097151) y = 2097151;
-    U[i] = x | a; U[i + 1] = y | b; U[i + 2] = o; U[i + 3] = c;
+    const U = this.U; x = x * 32 + 262144.5 | 0; y = y * 32 + 262144.5 | 0;
+    if (x < 0) x = 0; else if (x > 524287) x = 524287; if (y < 0) y = 0; else if (y > 524287) y = 524287;
+    U[i] = x | a | this.st.mk; U[i + 1] = y | b; U[i + 2] = o; U[i + 3] = c;
   }
 
   // ---- 한 장면 시작·끝 ----
   begin() {
     useGLPaths(true);
     const s = this.st; this.sp = 0; s.copy(FRESH);
-    this.n = this.rn = this.run0 = 0; this.nextClip = 1; this.curTex = this.atlas; this.owner = null; this.beginPath();
+    this.n = this.rn = this.run0 = 0; this.nextClip = 1; this.dropMasks(); this.curTex = this.atlas; this.owner = null; this.beginPath();
     const st = this.stats; st.draws = st.verts = st.exact = st.ear = 0;
     const gl = this.gl;
-    gl.viewport(0, 0, this.canvas.width, this.canvas.height); gl.uniform2f(this.us, 2 / this.canvas.width, 2 / this.canvas.height);
-    gl.disable(gl.STENCIL_TEST); gl.stencilMask(255); gl.clearStencil(0); gl.clearColor(0.957, 0.941, 0.902, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+    gl.viewport(0, 0, this.canvas.width, this.canvas.height); gl.disable(gl.STENCIL_TEST); gl.stencilMask(255); gl.clearStencil(0); gl.clearColor(0.957, 0.941, 0.902, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
   }
   end() { this.flush(); useGLPaths(false); }
   // 지금까지 모은 도형을 한 묶음으로 끊음. kind 0 = 색칠, 1 = clip 새김, 2 = 표시해 둔 곳의 clip 번호 바꾸기, 3 = 표시 지우기, 4 = 도는 횟수 세기(nonzero), 5 = 표시하기, 6 = 표시된 곳 칠하기, 7 = 스텐실 비우기
@@ -163,7 +175,8 @@ export class GL2D {
     this.cut();
     const gl = this.gl;
     if (this.rn && !this.lost) {
-      this.upload();
+      const n = this.n; if (this.vn) this.addMasks(); this.upload(); this.n = n; if (this.vn) this.drawMasks(n);
+      gl.uniform2f(this.us, 2 / this.canvas.width, 2 / this.canvas.height); gl.uniform1i(this.uh, this.canvas.height); gl.uniform1i(this.uc, n + this.vn);
       let tex = null, test = false, mode = -1, ref = -1, mask = true;
       for (let i = 0; i < this.rn; i++) {
         const r = this.runs[i], k = r.kind;
@@ -190,8 +203,38 @@ export class GL2D {
       if (!mask) gl.colorMask(true, true, true, true);
       gl.disable(gl.STENCIL_TEST);
     }
-    this.stats.verts += this.n;
-    this.n = this.rn = this.run0 = 0;
+    this.stats.verts += this.n + this.vn;
+    this.n = this.rn = this.run0 = 0; if (!this.st.mk) this.dropMasks();   // clip 안에서 끊겼으면 그 가림 모양은 다음 묶음에서도 필요
+  }
+  // ---- 가림 그림 ----
+  dropMasks() { this.vn = this.mn = this.ax2 = this.ay2 = this.ah2 = 0; }
+  // 지금 경로를 가림 그림의 빈자리에 그려 둠. 못 하는 경우(너무 큼, 꼬인 모양)는 false → 스텐실로
+  cover() {
+    const X = this.px, Y = this.py, s = this.st, W = this.canvas.width, H = this.canvas.height; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    if (this.circ) { const r = this.cr; x0 = this.cx - r; x1 = this.cx + r; y0 = this.cy - r; y1 = this.cy + r; }
+    else for (let i = 0; i < this.pn; i++) { const x = X[i], y = Y[i]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    x0 = Math.max(0, Math.floor(x0) - 1); y0 = Math.max(0, Math.floor(y0) - 1); x1 = Math.min(W, Math.ceil(x1) + 1); y1 = Math.min(H, Math.ceil(y1) + 1);
+    const w = Math.max(1, x1 - x0), h = Math.max(1, y1 - y0), out = !(x1 > x0 && y1 > y0); if (out) x0 = y0 = 0;
+    if (w > MASK / 2 || h > MASK / 2) return false;
+    this.ca = 1; if (!this.circ && this.sn > 1 && this.tangled()) return false;
+    if (this.mn > 254 || (this.ax2 + w > MASK && this.ay2 + this.ah2 + h > MASK) || this.ay2 + h > MASK) this.flush();
+    if (this.ax2 + w > MASK) { this.ax2 = 0; this.ay2 += this.ah2; this.ah2 = 0; }
+    const id = ++this.mn, T = this.tab, U = this.U, n = this.n, v0 = this.vn; this.U = this.V; this.n = v0; s.mk = id << 24; this.inMask = true; this.fail = false;
+    if (!out) this.paint(0xffffffff);
+    this.V = this.U; const v1 = this.n; this.U = U; this.n = n; this.inMask = false;
+    if (this.fail) { this.mn--; s.mk = 0; return false; }
+    const V = this.V, dx = (this.ax2 - x0) * 32, dy = (this.ay2 - y0) * 32; for (let i = v0 * REC; i < v1 * REC; i += REC) { V[i] += dx; V[i + 1] += dy; }
+    T[id * REC] = x0 | y0 << 16; T[id * REC + 1] = out ? 0 : w | h << 16; T[id * REC + 2] = this.ax2 | this.ay2 << 16;
+    this.vn = v1; this.ax2 += w; if (h > this.ah2) this.ah2 = h;
+    return true;
+  }
+  addMasks() { const v = this.vn, m = this.mn + 1; this.room(v + m); this.U.set(this.V.subarray(0, v * REC), this.n * REC); this.n += v; this.U.set(this.tab.subarray(0, m * REC), this.n * REC); this.n += m; }
+  drawMasks(at) {
+    const gl = this.gl, h = Math.min(MASK, this.ay2 + this.ah2);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, null); gl.bindFramebuffer(gl.FRAMEBUFFER, this.fb); gl.viewport(0, 0, MASK, MASK);
+    gl.enable(gl.SCISSOR_TEST); gl.scissor(0, MASK - h, MASK, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.disable(gl.SCISSOR_TEST);
+    gl.uniform2f(this.us, 2 / MASK, 2 / MASK); gl.uniform1i(this.uh, MASK); gl.uniform1i(this.um, 1); gl.uniform1i(this.uc, at + this.vn); gl.uniform1i(this.ub, at); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 5, this.vn); this.stats.draws++;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, this.canvas.width, this.canvas.height); gl.uniform1i(this.um, 0); gl.bindTexture(gl.TEXTURE_2D, this.mask); gl.activeTexture(gl.TEXTURE0);
   }
   upload() {
     const gl = this.gl, n = this.n + 2; this.room(0); this.U.fill(0, this.n * REC, n * REC);
@@ -355,6 +398,9 @@ export class GL2D {
   fill(p) {
     if (p instanceof GLPath) this.use(p);
     const col = this.color(this.st.fill); if (this.ca <= 0.002) return;
+    this.paint(col);
+  }
+  paint(col) {
     if (this.circ) { this.room(1); this.put(DISC, this.cx, this.cy, this.cr + 0.5, 0, this.cr, col); return; }
     if (this.sn > 1 && this.tangled()) { this.exact(col, this.mixed ? 4 : 5); return; }
     const sh = this.sn > 1 && this.pn <= 160 && this.shared();
@@ -387,13 +433,13 @@ export class GL2D {
   }
   // 볼록 다각형을 0, 1, n-1, 2, n-2… 순서의 띠로. 각 점의 벌어짐은 po에 미리. F = 옅게 하지 않을 변 표시
   zig(X, Y, a, n, col, F) {
-    this.room(n + 2); const PO = this.po, U = this.U; let l = 0, r = n, k = this.n * REC; this.n += n + 2;
+    this.room(n + 2); const PO = this.po, U = this.U, mk = this.st.mk; let l = 0, r = n, k = this.n * REC; this.n += n + 2;
     this.raw4(k, X[a], Y[a], F && F[a] ? INN1 : TRI1, HALF, PO[0], col); k += REC;
     for (let i = 0, j = 0; i < n; i++, k += REC) {
       // j → 띠에서 두 칸 뒤 점까지가 다각형의 변 하나
-      const w = i >= n - 1 ? 0 : F && F[a + (i & 1 ? j : (j || n) - 1)] ? INN1 : TRI1; let x = X[a + j] * 128 + 1048576.5 | 0, y = Y[a + j] * 128 + 1048576.5 | 0;
-      if (x < 0) x = 0; else if (x > 2097151) x = 2097151; if (y < 0) y = 0; else if (y > 2097151) y = 2097151;
-      U[k] = x | w; U[k + 1] = y | HALF; U[k + 2] = PO[j]; U[k + 3] = col;
+      const w = i >= n - 1 ? 0 : F && F[a + (i & 1 ? j : (j || n) - 1)] ? INN1 : TRI1; let x = X[a + j] * 32 + 262144.5 | 0, y = Y[a + j] * 32 + 262144.5 | 0;
+      if (x < 0) x = 0; else if (x > 524287) x = 524287; if (y < 0) y = 0; else if (y > 524287) y = 524287;
+      U[k] = x | w | mk; U[k + 1] = y | HALF; U[k + 2] = PO[j]; U[k + 3] = col;
       j = i & 1 ? --r : ++l;
     }
     U[k] = U[k - 4]; U[k + 1] = U[k - 3]; U[k + 2] = U[k - 2]; U[k + 3] = col;
@@ -443,7 +489,7 @@ export class GL2D {
       return;
     }
     const Q = T.s || (T.s = toStrips(T)), K = T.k, n = Q.length, PO = this.po; this.room(n); let k = this.n * REC; this.n += n;
-    for (let i = 0; i < n; i++) { const j = Q[i]; this.raw4(k, X[a + j], Y[a + j], K[i] << 21, HALF, ins ? PO[j] : 0, col); k += REC; }
+    for (let i = 0; i < n; i++) { const j = Q[i]; this.raw4(k, X[a + j], Y[a + j], K[i] << 19, HALF, ins ? PO[j] : 0, col); k += REC; }
   }
   // 볼록한지 + 면적(this.ar)
   convex(X, Y, a, n) {
@@ -479,7 +525,7 @@ export class GL2D {
   // 다각형 하나: 안쪽 면 + 1픽셀 폭으로 옅어지는 테두리
   poly(X, Y, a, n, col) {
     let T = null; this.bad = false;
-    if (!this.convex(X, Y, a, n)) { T = this.tris(X, Y, a, n); if (this.bad) return this.exact1(X, Y, a, n, col); }
+    if (!this.convex(X, Y, a, n)) { T = this.tris(X, Y, a, n); if (this.bad) { if (this.inMask) this.fail = true; else this.exact1(X, Y, a, n, col); return; } }
     if (this.ar === 0) return;
     const s = this.ar > 0 ? 0.5 : -0.5, PO = this.po;
     let px = X[a + n - 1], py = Y[a + n - 1], x = X[a], y = Y[a], dx = x - px, dy = y - py, l = Math.sqrt(dx * dx + dy * dy) || 1, ux = dy / l, uy = -dx / l;   // 바깥쪽 법선 (면적 > 0일 때)
@@ -489,7 +535,7 @@ export class GL2D {
       x = nx; y = ny; ux = wx; uy = wy;
     }
     if (!T) return this.zig(X, Y, a, n, col, null);
-    this.room(n + 1); let k = this.n * REC; this.n += n + 1; for (let i = 0; i <= n; i++, k += REC) { const j = i < n ? i : 0; this.raw4(k, X[a + j], Y[a + j], i < n ? EDGE << 21 : 0, HALF, PO[j], col); }
+    this.room(n + 1); let k = this.n * REC; this.n += n + 1; for (let i = 0; i <= n; i++, k += REC) { const j = i < n ? i : 0; this.raw4(k, X[a + j], Y[a + j], i < n ? EDG1 : 0, HALF, PO[j], col); }
     this.strips(X, Y, a, T, col, true);
   }
   exact1(X, Y, a, n, col) {   // 스스로 꼬인 다각형 하나
@@ -499,7 +545,7 @@ export class GL2D {
     const s2 = this.n; this.quad(x0 - 1, y0 - 1, x1 + 1, y1 + 1, col); this.push(6, s2, 2, c); this.run0 = this.n;
   }
   fillRect(x, y, w, h) {
-    const s = this.st, col = this.color(s.fill), X = this.rx || (this.rx = [0, 0, 0, 0]), Y = this.ry || (this.ry = [0, 0, 0, 0]); if (this.ca <= 0.002 || !w || !h) return;
+    const s = this.st, col = this.color(s.fill), X = this.rx, Y = this.ry; if (this.ca <= 0.002 || !w || !h) return;
     for (let i = 0; i < 4; i++) { const p = i === 1 || i === 2 ? x + w : x, q = i > 1 ? y + h : y; X[i] = s.a * p + s.c * q + s.e; Y[i] = s.b * p + s.d * q + s.f; }
     this.poly(X, Y, 0, 4, col);
   }
@@ -534,21 +580,22 @@ export class GL2D {
     }
   }
   dashed(X, Y, a, n, closed, k) {
-    const D = this.st.dash; let j = 0, left = D[0] * k, on = true, qx = [X[a]], qy = [Y[a]], sum = 0; for (const d of D) sum += d; if (!(sum > 0)) return this.line(X, Y, a, n, closed);
-    const put = () => { if (on && qx.length > 1) this.line(qx, qy, 0, qx.length, false); };
+    const D = this.st.dash; let j = 0, left = D[0] * k, on = true, m = 1, sum = 0; for (const d of D) sum += d; if (!(sum > 0)) return this.line(X, Y, a, n, closed);
+    if (this.kx.length < n + 4) { this.kx = new Float64Array(n * 2); this.ky = new Float64Array(n * 2); }
+    const qx = this.kx, qy = this.ky; qx[0] = X[a]; qy[0] = Y[a];
     for (let i = 1; i < n + (closed ? 1 : 0); i++) {
       let x = X[a + i - 1], y = Y[a + i - 1]; const X1 = X[a + i % n], Y1 = Y[a + i % n]; let L = Math.hypot(X1 - x, Y1 - y);
       if (L < 1e-9) continue;
       const ux = (X1 - x) / L, uy = (Y1 - y) / L;
-      while (L > left) { x += ux * left; y += uy * left; L -= left; if (on) { qx.push(x); qy.push(y); put(); } on = !on; j = (j + 1) % D.length; left = D[j] * k; qx = [x]; qy = [y]; }
-      left -= L; if (on) { qx.push(X1); qy.push(Y1); }
+      while (L > left) { x += ux * left; y += uy * left; L -= left; if (on) { qx[m] = x; qy[m++] = y; this.line(qx, qy, 0, m, false); } on = !on; j = (j + 1) % D.length; left = D[j] * k; qx[0] = x; qy[0] = y; m = 1; }
+      left -= L; if (on) { qx[m] = X1; qy[m++] = Y1; }
     }
-    put();
+    if (on && m > 1) this.line(qx, qy, 0, m, false);
   }
   // 선 하나: 점마다 기록 하나. 급하게 꺾인 곳은 끊고 이음새를 따로
   line(X, Y, a, n, closed) {
     if (this.M) return this.lineM(X, Y, a, n, closed);
-    const st = this.st, c = this.col, h = this.hw, wo = this.wo, jd = this.jd, H = h * 128 + 0.5 | 0, ha = SEG1 | H << 26, hb = H >> 6 << 21; this.room(n * 4 + 8); const U = this.U;
+    const st = this.st, c = this.col, h = this.hw, wo = this.wo, jd = this.jd, ha = SEG1 | st.mk, hb = Math.min(8191, h * 64 + 0.5 | 0) << 19; this.room(n * 4 + 8); const U = this.U;
     let x = X[a], y = Y[a], x1 = X[a + 1], y1 = Y[a + 1], l = Math.sqrt((x1 - x) * (x1 - x) + (y1 - y) * (y1 - y)) || 1e-9, dx = (x1 - x) / l, dy = (y1 - y) / l, fx = 0, fy = 0;
     if (closed) {   // 첫 점: 완만하면 시작과 끝이 같은 벌어짐을 쓰고, 급하면 이음새는 마지막에
       const px = X[a + n - 1], py = Y[a + n - 1], q = Math.sqrt((x - px) * (x - px) + (y - py) * (y - py)) || 1e-9, ex = (x - px) / q, ey = (y - py) / q, d = dx * ex + dy * ey;
@@ -560,8 +607,8 @@ export class GL2D {
       x = x1; y = y1; const j = i + 1 < n ? a + i + 1 : a; x1 = X[j]; y1 = Y[j]; let ex = x1 - x, ey = y1 - y; l = Math.sqrt(ex * ex + ey * ey) || 1e-9; ex /= l; ey /= l;
       const d = dx * ex + dy * ey;
       if (d > jd) {   // 대부분: put을 풀어 씀
-        const g = wo / (1 + d) * 128, k = this.n++ * REC; let p = x * 128 + 1048576.5 | 0, q = y * 128 + 1048576.5 | 0;
-        if (p < 0) p = 0; else if (p > 2097151) p = 2097151; if (q < 0) q = 0; else if (q > 2097151) q = 2097151;
+        const g = wo / (1 + d) * 128, k = this.n++ * REC; let p = x * 32 + 262144.5 | 0, q = y * 32 + 262144.5 | 0;
+        if (p < 0) p = 0; else if (p > 524287) p = 524287; if (q < 0) q = 0; else if (q > 524287) q = 524287;
         U[k] = p | ha; U[k + 1] = q | hb; U[k + 2] = (65536.5 - (dy + ey) * g | 0) & 65535 | (65536.5 + (dx + ex) * g | 0) << 16; U[k + 3] = c;
       }
       else { this.put(NONE, x, y, -dy * wo, dx * wo, h, c); this.bend(x, y, dx, dy, ex, ey, d); this.put(SEG, x, y, -ey * wo, ex * wo, h, c); }
@@ -615,6 +662,7 @@ export class GL2D {
   // ---- 잘라내기 ----
   clip(p) {
     if (p instanceof GLPath) this.use(p);
+    if (!this.st.mk && !this.st.clip && this.cover()) return;
     if (this.circ) this.spread(); this.cut(); const s = this.st, pts = [];
     if (!s.clip && this.nextClip > CLIP_MAX - 3) { this.push(7, 0, 0, 0); this.nextClip = 1; }   // 번호를 다 쓰면 비우고 처음부터 (겹친 clip용으로 조금 남김)
     for (let i = 0; i < this.sn; i++) { const n = this.len(i); if (n > 2) pts.push([this.ss[i], n]); }
