@@ -30,12 +30,21 @@ export function even(h, n) {
   }
   return o;
 }
-export function hull(p) {
-  p.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-  const lo = [], up = [];
-  for (const q of p) { while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
-  for (let i = p.length - 1; i >= 0; i--) { const q = p[i]; while (up.length > 1 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
-  lo.pop(); up.pop();
-  return lo.concat(up);
+const byXY = (a, b) => a[0] - b[0] || a[1] - b[1];
+export function hull(p) {   // 매 프레임 유닛마다 여러 번 불리므로 함수 호출 없이 풀어 씀
+  p.sort(byXY);
+  const n = p.length, o = []; let k = 0;
+  for (let i = 0; i < n; i++) {
+    const q = p[i], x = q[0], y = q[1];
+    while (k > 1) { const a = o[k - 2], b = o[k - 1]; if ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]) <= 0) k--; else break; }
+    o[k++] = q;
+  }
+  const t = k;   // 아래쪽 끝점은 위쪽의 시작점이기도 함
+  for (let i = n - 2; i >= 0; i--) {
+    const q = p[i], x = q[0], y = q[1];
+    while (k > t) { const a = o[k - 2], b = o[k - 1]; if ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]) <= 0) k--; else break; }
+    o[k++] = q;
+  }
+  o.length = Math.max(0, k - 1);
+  return o;
 }

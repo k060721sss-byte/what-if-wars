@@ -6,7 +6,7 @@
 import earcut from 'earcut';
 import { GLPath, useGLPaths } from './paths.js';
 
-const TAU = Math.PI * 2, TOL = 0.1;          // TOL: 곡선을 직선으로 나눌 때 허용 오차 (픽셀)
+const TAU = Math.PI * 2, TOL = 0.12;         // TOL: 곡선을 직선으로 나눌 때 허용 오차 (픽셀)
 const ATLAS = 2048, BIG = 600;               // 작은 이미지는 한 장(ATLAS)에 모아 둠. BIG보다 크면 따로
 const CLIP_MAX = 31;                         // 스텐실 8비트 = clip 번호(위 5비트) + 겹침 세기(아래 3비트)
 
@@ -42,6 +42,8 @@ class State {
   constructor() { this.a = this.d = 1; this.b = this.c = this.e = this.f = 0; this.alpha = 1; this.fill = this.stroke = '#000'; this.lw = 1; this.cap = 'butt'; this.join = 'miter'; this.ml = 10; this.dash = null; this.clip = 0; this.clipG = null; }
   copy(o) { this.a = o.a; this.b = o.b; this.c = o.c; this.d = o.d; this.e = o.e; this.f = o.f; this.alpha = o.alpha; this.fill = o.fill; this.stroke = o.stroke; this.lw = o.lw; this.cap = o.cap; this.join = o.join; this.ml = o.ml; this.dash = o.dash; this.clip = o.clip; this.clipG = o.clipG; }
 }
+
+const FRESH = new State();
 
 export class GL2D {
   // 못 쓰는 기기면 예외를 던짐 → 부르는 쪽에서 캔버스 2D로
@@ -100,7 +102,7 @@ export class GL2D {
   // ---- 한 장면 시작·끝 ----
   begin() {
     useGLPaths(true);
-    const s = this.st; this.sp = 0; s.copy(new State());
+    const s = this.st; this.sp = 0; s.copy(FRESH);
     this.vn = this.in = this.rn = this.run0 = 0; this.nextClip = 1; this.curTex = this.atlas; this.owner = null; this.beginPath();
     const st = this.stats; st.draws = st.verts = st.exact = st.ear = 0;
     const gl = this.gl;
@@ -218,8 +220,9 @@ export class GL2D {
     const s = this.st, cr = Math.cos(rot), sr = Math.sin(rot), ux = (s.a * cr + s.c * sr) * rx, uy = (s.b * cr + s.d * sr) * rx, vx = (s.c * cr - s.a * sr) * ry, vy = (s.d * cr - s.b * sr) * ry, ox = s.a * x + s.c * y + s.e, oy = s.b * x + s.d * y + s.f;
     const R = Math.max(Math.hypot(ux, uy), Math.hypot(vx, vy)), full = Math.abs(d) >= TAU - 1e-9;
     const n = Math.max(2, Math.ceil(Math.abs(d) / (R > TOL ? 2 * Math.acos(1 - TOL / R) : 1.6)));
+    const dc = Math.cos(d / n), ds = Math.sin(d / n); let c = Math.cos(a), e = Math.sin(a);   // 각도마다 sin·cos를 새로 구하지 않고 조금씩 돌림
     for (let i = 0; i <= n; i++) {
-      const t = a + d * i / n, c = Math.cos(t), e = Math.sin(t), X = ox + ux * c + vx * e, Y = oy + uy * c + vy * e;
+      const X = ox + ux * c + vx * e, Y = oy + uy * c + vy * e, c1 = c * dc - e * ds; e = e * dc + c * ds; c = c1;
       if (i) this.pt(X, Y); else if (this.open) this.cont(X, Y); else this.start(X, Y);
     }
     if (full && this.pn - this.ss[this.sn - 1] === n + 1) { this.pn--; this.sc[this.sn - 1] = 1; const i = this.ss[this.sn - 1]; this.mx = this.px[i]; this.my = this.py[i]; }   // 온전한 원은 닫힌 고리로 (이음매 없이)
@@ -374,6 +377,7 @@ export class GL2D {
     const f = this.fr; this.wo = hw + f; this.wi = Math.max(0, hw - f);
     if (hw < f) col = fade(col, 2 * hw / (hw + f));   // 1픽셀보다 가는 선은 옅게
     this.col = col; this.hw = hw; this.wd = this.M ? hw * sc : hw;
+    const ch = this.wd / (this.wd + TOL); this.jd = Math.max(0.3, 2 * ch * ch - 1);   // 꺾임이 이보다 완만하면(cos) 둥근 이음새를 따로 안 만들어도 차이가 TOL 픽셀 이하
     for (let i = 0; i < this.sn; i++) {
       const a = this.ss[i], c = this.sc[i], n = c === 1 ? this.len(i) : (i + 1 < this.sn ? this.ss[i + 1] : this.pn) - a;
       if (n < 2) { if (c === 2 && s.cap === 'round') { this.need(200, 900); this.pie(X[a], Y[a], 0, TAU); } continue; }
@@ -401,9 +405,9 @@ export class GL2D {
   pie(x, y, a0, d) {
     const n = Math.max(1, Math.ceil(Math.abs(d) / (this.wd > 0.4 ? 2 * Math.acos(1 - Math.min(0.5, TOL / this.wd)) : 1.6)));
     this.need(n * 2 + 3, n * 9); const v = this.vn, I = this.ix, c = this.col; let k = this.in;
-    this.e(x, y, c);
+    this.e(x, y, c); const dc = Math.cos(d / n), ds = Math.sin(d / n); let C1 = Math.cos(a0), S1 = Math.sin(a0);
     for (let i = 0; i <= n; i++) {
-      const t = a0 + d * i / n, C = Math.cos(t), S = Math.sin(t); this.e(x + C * this.wi, y + S * this.wi, c); this.e(x + C * this.wo, y + S * this.wo, 0);
+      const C = C1, S = S1; C1 = C * dc - S * ds; S1 = S * dc + C * ds; this.e(x + C * this.wi, y + S * this.wi, c); this.e(x + C * this.wo, y + S * this.wo, 0);
       if (i) { const p = v + i * 2 - 1, q = p + 2; I[k++] = v; I[k++] = p; I[k++] = q; I[k++] = p; I[k++] = p + 1; I[k++] = q + 1; I[k++] = p; I[k++] = q + 1; I[k++] = q; }
     }
     this.in = k;
@@ -423,14 +427,22 @@ export class GL2D {
         // 닫힘: 첫 이음새로 연결
         const px = X[a + 1], py = Y[a + 1]; l = Math.hypot(px - x, py - y) || 1e-9; this.joint(x, y, dx, dy, (px - x) / l, (py - y) / l, prev); return;
       }
-      const j = a + (i + 1) % n; x1 = X[j]; y1 = Y[j]; l = Math.hypot(x1 - x, y1 - y) || 1e-9; const ex = (x1 - x) / l, ey = (y1 - y) / l;
+      const j = i + 1 < n ? a + i + 1 : a + i + 1 - n; x1 = X[j]; y1 = Y[j]; let ex = x1 - x, ey = y1 - y; l = Math.sqrt(ex * ex + ey * ey) || 1e-9; ex /= l; ey /= l;
+      const q = dx * ex + dy * ey;
+      if (q > this.jd && !this.M) {   // 대부분의 점: 완만하게 꺾임 → joint와 같은 일을 함수 호출 없이 바로
+        const g = 1 / (1 + q), nx = -(dy + ey) * g, ny = (dx + ex) * g, v = this.vn, V = this.vf, U = this.vu, I = this.ix, W = this.white, wo = this.wo, wi = this.wi; let o = v * 4, k = this.in;
+        V[o] = x - nx * wo; V[o + 1] = y - ny * wo; U[o + 2] = W; U[o + 3] = 0; V[o + 4] = x - nx * wi; V[o + 5] = y - ny * wi; U[o + 6] = W; U[o + 7] = c;
+        V[o + 8] = x + nx * wi; V[o + 9] = y + ny * wi; U[o + 10] = W; U[o + 11] = c; V[o + 12] = x + nx * wo; V[o + 13] = y + ny * wo; U[o + 14] = W; U[o + 15] = 0;
+        for (let p = prev, r = v; r < v + 3; p++, r++) { I[k] = p; I[k + 1] = p + 1; I[k + 2] = r + 1; I[k + 3] = p; I[k + 4] = r + 1; I[k + 5] = r; k += 6; }
+        this.vn = v + 4; this.in = k; prev = v; dx = ex; dy = ey; continue;
+      }
       prev = this.joint(x, y, dx, dy, ex, ey, prev); dx = ex; dy = ey;
     }
   }
   // 두 선분이 만나는 곳. prev = 앞 선분 시작의 네 점(-1이면 연결 안 함). 다음 선분이 이어 붙일 네 점의 위치를 돌려줌
   joint(x, y, dx, dy, ex, ey, prev) {
     const d = dx * ex + dy * ey, c = this.col, s = this.st;
-    if (d > 0.88) {   // 완만하면 네 점을 함께 씀
+    if (d > this.jd) {   // 완만하면 네 점을 함께 씀
       const g = 1 / (1 + d), v = this.vn; this.col4(x, y, -(dy + ey) * g, (dx + ex) * g, c); if (prev >= 0) this.link(prev, v); return v;
     }
     let v = this.vn;

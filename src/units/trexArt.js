@@ -44,7 +44,18 @@ export function mouthAt(P) {
 
 const CIR = []; for (let i = 0; i < 24; i++) CIR.push([Math.cos(i / 24 * TAU), Math.sin(i / 24 * TAU)]);
 const ball = (p, r, o) => { for (const [c, s] of CIR) o.push([p[0] + c * r, p[1] + s * r]); return o; };
-const bone = (a, b, r0, r1) => hull(ball(b, r1, ball(a, r0, [])));
+// 두 원(24각형)을 감싼 모양. 24각형끼리는 변의 방향이 같아서, 변마다 더 바깥쪽 원을 고르기만 하면 볼록 껍질과 같음
+const EDGE = CIR.map((p, i) => { const q = CIR[(i + 1) % 24], m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], l = Math.hypot(m[0], m[1]); return [m[0] / l, m[1] / l, l]; });
+const bone = (a, b, r0, r1) => {
+  const o = [], dx = b[0] - a[0], dy = b[1] - a[1], dr = r1 - r0, L = EDGE[23]; let was = dx * L[0] + dy * L[1] + dr * L[2] > 0;
+  for (let i = 0; i < 24; i++) {
+    const e = EDGE[i], p = CIR[i], now = dx * e[0] + dy * e[1] + dr * e[2] > 0;
+    o.push(was ? [b[0] + p[0] * r1, b[1] + p[1] * r1] : [a[0] + p[0] * r0, a[1] + p[1] * r0]);
+    if (now !== was) o.push(now ? [b[0] + p[0] * r1, b[1] + p[1] * r1] : [a[0] + p[0] * r0, a[1] + p[1] * r0]);
+    was = now;
+  }
+  return o;
+};
 function trace(ctx, q) { ctx.moveTo(q[0][0], q[0][1]); for (let i = 1; i < q.length; i++) ctx.lineTo(q[i][0], q[i][1]); ctx.closePath(); }
 // 모서리를 굴린 다각형
 function round(ctx, q, r) {
@@ -58,6 +69,7 @@ function round(ctx, q, r) {
   ctx.closePath();
 }
 
+const node = (x, h, s, rv, rs) => ({ x, h, s, rv, rs, ux: 0, uh: 0, us: 0, sx: 0, ss: 0, tx: 0, th: 0, ts: 0, cx: 0, cy: 0, px: 0, py: 0, qx: 0, qy: 0, du: 0, dr: 0 });
 function rig(P, v, H) {
   const put = (x, h, s = 0) => { const q = v.p(x * H, -h * H, s * H); return [q.x, q.y]; };
   const hip = S.hip + P.hy, cp = Math.cos(P.pitch * D), sp = Math.sin(P.pitch * D), tb = (x, h) => [x * cp - h * sp, hip + x * sp + h * cp];
@@ -72,14 +84,13 @@ function rig(P, v, H) {
   // 마디 사이를 부드럽게 이음 (마디당 SUB칸)
   const N = [], n = key.length, cr = (p, q, r, t, k) => .5 * (2 * q + (r - p) * k + (2 * p - 5 * q + 4 * r - t) * k * k + (3 * q - p - 3 * r + t) * k * k * k);
   for (let i = 0; i < n - 1; i++) for (let j = 0; j < SUB; j++) {
-    const p = key[Math.max(0, i - 1)], q = key[i], r = key[i + 1], t = key[Math.min(n - 1, i + 2)], o = {};
-    for (const f of ['x', 'h', 's', 'rv', 'rs']) o[f] = cr(p[f], q[f], r[f], t[f], j / SUB);
-    N.push(o);
+    const p = key[Math.max(0, i - 1)], q = key[i], r = key[i + 1], t = key[Math.min(n - 1, i + 2)], k = j / SUB;
+    N.push(node(cr(p.x, q.x, r.x, t.x, k), cr(p.h, q.h, r.h, t.h, k), cr(p.s, q.s, r.s, t.s, k), cr(p.rv, q.rv, r.rv, t.rv, k), cr(p.rs, q.rs, r.rs, t.rs, k)));
   }
-  N.push({ ...key[n - 1] });
+  { const e = key[n - 1]; N.push(node(e.x, e.h, e.s, e.rv, e.rs)); }
   for (let i = 0; i < N.length; i++) {
     const p = N[Math.max(0, i - 1)], q = N[Math.min(N.length - 1, i + 1)], dx = q.x - p.x, dh = q.h - p.h, ds = q.s - p.s, l = Math.hypot(dx, dh, ds) || 1, b = Math.hypot(dx, ds) || 1e-6, st = dh / l, ct = b / l, cy = dx / b, sy = ds / b;
-    Object.assign(N[i], { ux: -st * cy, uh: ct, us: -st * sy, sx: -sy, ss: cy, tx: dx / l, th: dh / l, ts: ds / l });
+    const o = N[i]; o.ux = -st * cy; o.uh = ct; o.us = -st * sy; o.sx = -sy; o.ss = cy; o.tx = dx / l; o.th = dh / l; o.ts = ds / l;
   }
   // 겉면 점: 등뼈 위치 i, 둘레 f(0 = 등, 90 = 오른쪽 옆구리, 180 = 배), k = 반지름 배수. q.d > 0 이면 보이는 면
   //  자주 불려서 마디마다 화면에 눌러 둔 축(가운데 c, 위쪽 u, 옆쪽 r)을 미리 구해 두고 섞기만 함
